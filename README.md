@@ -10,8 +10,8 @@ What version 1 does is in [the design](docs/design/revival-v1.md).
 
 Steps 1 and 3 of the design's delivery plan, in the browser for now:
 
-- **The viewer.** Belief sets side by side as a live graph of theorems, in module circles inside package
-  circles, or as cards; the modules graph (what each module imports) and the packages graph (what each package
+- **The viewer.** Belief sets side by side as a live graph of theorems, in module circles, with each package a
+  faint shade behind its modules, or as cards; the modules graph (what each module imports) and the packages graph (what each package
   depends on); search by name, symbol or pattern.
 - **Reading.** A theorem's proposition laid out as a rule, one antecedent per line, and its proof step by step.
 - **Writing.** New and edited theorems, checked by Unilog as they are typed; new modules and packages.

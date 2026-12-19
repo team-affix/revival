@@ -20,7 +20,8 @@ test('shows each dependency by the CID in dpm.json, with the modules it holds', 
 test('draws each package round its modules in the theorem graph, and opens it from its name', async ({ page }) => {
     // my-beliefs: itself and four packages; kant-vs-mill: itself and four.
     await expect(page.locator('#stage .hull-label.pkg')).toHaveCount(10);
-    await expect(page.locator('#stage .hull-label.pkg', { hasText: 'my-beliefs · this package' })).toHaveCount(1);
+    // Each box's own package is "this package": the box already says which folder it is.
+    await expect(page.locator('#stage .hull-label.pkg', { hasText: 'this package' })).toHaveCount(2);
     const cid = depsOf('my-beliefs')[0]!;
     await page
         .locator('#stage .hull-label.pkg', { hasText: short(cid) })

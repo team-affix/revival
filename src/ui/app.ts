@@ -431,7 +431,7 @@ export function startApp(host: Host): void {
     const pkgRegion = (pkg: string) => `#pkg:${pkg}`;
     /** A package's name on a graph: an open folder's name, or a published package's short CID. */
     const pkgLabel = (pkg: string, owner: string, browse: boolean) =>
-        pkg === owner && !browse ? `${titleOf(pkg)} · this package` : titleOf(pkg);
+        pkg === owner && !browse ? 'this package' : titleOf(pkg);
     /**
      * Places items round a centre one (if there is one), far enough apart for their sizes. Returns where each one
      * goes, and how far they reach from the middle.

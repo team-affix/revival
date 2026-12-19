@@ -488,10 +488,8 @@ body.resizing .stage {
     fill: var(--c);
     fill-opacity: 0.05;
     stroke: var(--c);
-    stroke-opacity: 0.3;
-    stroke-width: 1.2;
-    stroke-dasharray: 2 6;
-    stroke-linecap: round;
+    stroke-opacity: 0.45;
+    stroke-width: 1.4;
 }
 .hull circle {
     pointer-events: none;
@@ -511,12 +509,10 @@ body.resizing .stage {
 .hull.mine circle {
     fill-opacity: 0.07;
 }
-/* A package: a thin solid line round its modules' dotted circles */
+/* A package: a thin solid line round its modules */
 .hull.pkg circle {
     fill-opacity: 0.025;
     stroke-opacity: 0.45;
-    stroke-width: 1.4;
-    stroke-dasharray: none;
 }
 .hull.pkg.mine circle {
     fill-opacity: 0.04;
@@ -527,6 +523,26 @@ body.resizing .stage {
 }
 .hull-label.pkg.pin {
     opacity: 0.6;
+}
+/* In the theorem graph a package is in the background: a faint shade behind its modules, with no line round it, and
+   its CID in small grey type. The theorems, and the modules they are in, are what that graph is for. */
+#stage .hull.pkg circle {
+    fill-opacity: 0.045;
+    stroke: none;
+}
+#stage .hull.pkg.mine circle {
+    fill-opacity: 0.06;
+}
+#stage .hull-label.pkg {
+    fill: var(--soft);
+    opacity: 0.75;
+    font-size: 11px;
+    font-weight: 400;
+}
+#stage .hull-label.pkg:hover,
+#stage .hull-label.pkg:focus-visible {
+    fill: var(--c);
+    opacity: 1;
 }
 code.cid {
     font-size: 11px;
@@ -553,7 +569,6 @@ code.cid {
 .hull.on circle {
     stroke-opacity: 0.9;
     stroke-width: 2;
-    stroke-dasharray: none;
     fill-opacity: 0.1;
 }
 .hull-label.on {
