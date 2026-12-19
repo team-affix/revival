@@ -17,18 +17,36 @@ test('shows each dependency by the CID in dpm.json, with the modules it holds', 
     await expect(kant.locator('code')).toHaveText(short((await kant.getAttribute('data-name'))!));
 });
 
-test('draws each package round its modules in the theorem graph, and opens it from its name', async ({ page }) => {
-    // my-beliefs: itself and four packages; kant-vs-mill: itself and four.
-    await expect(page.locator('#stage .hull-label.pkg')).toHaveCount(10);
-    // Each box's own package is "this package": the box already says which folder it is.
-    await expect(page.locator('#stage .hull-label.pkg', { hasText: 'this package' })).toHaveCount(2);
+test('draws each package once, as a box, with an arrow to each package it depends on', async ({ page }) => {
+    // Two drafts (the open folders), and the five packages they depend on between them: ethics-core, which both
+    // depend on, and which kant and mill depend on too, is one box.
+    await expect(page.locator('#stage .hull.box')).toHaveCount(2);
+    await expect(page.locator('#stage .hull.rect')).toHaveCount(5);
+    // my-beliefs → 3, kant-vs-mill → 4, kant → ethics-core, mill → ethics-core.
+    await expect(page.locator('#stage .box-link')).toHaveCount(9);
+    // A theorem both sets hold is drawn once.
+    await expect(page.locator('#stage .node').filter({ hasText: /^lying_is_wrong$/ })).toHaveCount(1);
     const cid = depsOf('my-beliefs')[0]!;
-    await page
-        .locator('#stage .hull-label.pkg', { hasText: short(cid) })
-        .first()
-        .click();
+    await page.locator('#stage .hull-label.pkg', { hasText: short(cid) }).click();
     await expect(page.locator('#v-packages')).toHaveClass(/on/);
     await expect(page.locator('#pside code.cid')).toHaveText(cid);
+});
+
+test("works in another draft from its box's name, and in a dependency only it holds from a theorem", async ({
+    page,
+}) => {
+    await expect(page.locator('#scopes .ws.cur')).toContainText('my-beliefs');
+    await page.locator('#stage .hull-label.box-label', { hasText: 'kant-vs-mill' }).click();
+    await expect(page.locator('#scopes .ws.cur')).toContainText('kant-vs-mill');
+    await page.locator('#stage .hull-label.box-label', { hasText: 'my-beliefs' }).click();
+    // Ethics.Mill is only in kant-vs-mill's set: choosing one of its theorems works there.
+    await page
+        .locator('#stage .node')
+        .filter({ hasText: /^saving_lives_permitted$/ })
+        .locator('.body')
+        .click({ force: true });
+    await expect(page.locator('#scopes .ws.cur')).toContainText('kant-vs-mill');
+    await expect(page.locator('#side h2')).toContainText('if saves_lives X, then permitted X');
 });
 
 test('shows every module in the Modules view, with what it imports and what imports it', async ({ page }) => {

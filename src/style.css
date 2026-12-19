@@ -1423,6 +1423,18 @@ body.nothing-open #new-btn {
 }
 
 /* Several belief sets, side by side: each a dashed box */
+/* An arrow from a package to one it depends on: from box to box */
+.box-link {
+    fill: none;
+    stroke: var(--soft);
+    stroke-opacity: 0.45;
+    stroke-width: 2;
+    pointer-events: none;
+}
+.box-arrowhead {
+    fill: var(--soft);
+    fill-opacity: 0.6;
+}
 .hull.box rect {
     fill: var(--c);
     fill-opacity: 0.02;

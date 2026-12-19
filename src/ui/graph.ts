@@ -1,6 +1,7 @@
 // A small force-directed graph in SVG, with no libraries: nodes repel each other, links pull like springs, and
-// each node drifts toward an anchor (its module's region). Drag a node to move it and the rest follow; drag the
-// background to pan; scroll to zoom. Used for both the theorems graph and the packages graph.
+// each node drifts toward an anchor (its module's region). Regions can be linked too, with an arrow from one box to
+// another. Drag a node to move it and the rest follow; drag the background to pan; scroll to zoom. Used for the
+// theorems, modules and packages graphs.
 
 const NS = 'http://www.w3.org/2000/svg';
 export type Make = <K extends keyof SVGElementTagNameMap>(
@@ -16,14 +17,17 @@ export const make: Make = (tag, attrs = {}, parent) => {
 };
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** Where a node drifts to. `lx`: its place relative to its box, for boxes laid out side by side. */
+/**
+ * Where a node drifts to, and how firmly (`s`, or `sx` and `sy` for each axis). With `in`, the place is from the
+ * middle of that box, which the graph moves as it lays its boxes out in rows.
+ */
 export interface Anchor {
     x: number;
     y: number;
     s?: number;
     sx?: number;
     sy?: number;
-    lx?: number;
+    in?: string;
 }
 
 /** A node as the app gives it. The graph adds its position (`Placed`) and keeps it across `setData`. */
@@ -61,26 +65,38 @@ interface Link<N> extends GraphLink {
 }
 
 /**
- * A region: a circle round its nodes (a module), a dashed box (`box`, a whole belief set), or a small rounded
- * rectangle (`rect`, a package).
+ * A region: a circle round its nodes (a module), a dashed box with its name at the top (`box`, an open folder), or a
+ * smaller rounded rectangle with its name at the bottom (`rect`, a package it depends on).
  */
 export interface GraphGroup {
     id: string;
     label: string;
     parent?: string | null;
     box?: boolean;
-    /** Drawn as a rounded rectangle close round what it holds, with its name inside at the bottom: a package. */
     rect?: boolean;
+    /**
+     * Lays the box out in rows of boxes, this one in row `row`: top to bottom, each row left to right in the order
+     * the groups are given, a gap apart, by the size each box really is. `at` is where it starts.
+     */
+    row?: number;
+    at?: { x: number; y: number };
     cls?: string;
     style?: string;
-    /** A box's horizontal offset, as it is packed beside the others. */
-    off?: number;
     /** What clicking its label does, for screen readers (by default: about this belief set, or this module). */
     what?: string;
     /** Its label goes under its circle, not over it: for a circle round circles that have labels of their own. */
     under?: boolean;
 }
+/** An arrow from one box to another: from a package to a package it depends on. */
+export interface GroupLink {
+    source: string;
+    target: string;
+    cls?: string;
+}
+
 interface Group<N> extends GraphGroup {
+    /** Where a box in rows is: what the anchors `in` it are from. */
+    pos: { x: number; y: number };
     depth: number;
     members: N[];
     lineage: Group<N>[];
@@ -123,6 +139,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     private links: Link<T & Placed>[] = [];
     private groups: Group<T & Placed>[] = [];
     private groupById = new Map<string, Group<T & Placed>>();
+    private groupLinks: (GroupLink & { el: SVGPathElement })[] = [];
     byId = new Map<string, T & Placed>();
     private k = 1;
     private tx = 0;
@@ -136,6 +153,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     private H = 0;
     private readonly view: SVGGElement;
     private readonly hullLayer: SVGGElement;
+    private readonly groupLinkLayer: SVGGElement;
     private readonly labelLayer: SVGGElement;
     private readonly linkLayer: SVGGElement;
     private readonly nodeLayer: SVGGElement;
@@ -173,8 +191,23 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             );
             make('path', { d: 'M0,1 L10,5 L0,9 z', class: `arrowhead ${hl}` }, m);
         }
+        const box = make(
+            'marker',
+            {
+                id: `${svg.id}-boxarrow`,
+                viewBox: '0 0 10 10',
+                refX: 9,
+                refY: 5,
+                markerWidth: 7,
+                markerHeight: 7,
+                orient: 'auto',
+            },
+            defs,
+        );
+        make('path', { d: 'M0,1 L10,5 L0,9 z', class: 'arrowhead box-arrowhead' }, box);
         this.view = make('g', { class: 'viewport' }, svg);
         this.hullLayer = make('g', { class: 'hulls' }, this.view);
+        this.groupLinkLayer = make('g', { class: 'box-links' }, this.view);
         this.labelLayer = make('g', { class: 'hull-labels' }, this.view);
         this.linkLayer = make('g', { class: 'links' }, this.view);
         this.nodeLayer = make('g', { class: 'nodes' }, this.view);
@@ -192,8 +225,16 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.draw();
     }
 
-    /** Replaces the graph. Nodes that were already there keep their place; new ones start beside what they link to. */
-    setData(input: T[], links: GraphLink[], groups: GraphGroup[] = [], { fit = false } = {}): void {
+    /**
+     * Replaces the graph. Nodes that were already there keep their place; new ones start beside what they link to.
+     * `groupLinks` are arrows between boxes.
+     */
+    setData(
+        input: T[],
+        links: GraphLink[],
+        groups: GraphGroup[] = [],
+        { fit = false, groupLinks = [] as GroupLink[] } = {},
+    ): void {
         const nodes = input as (T & Placed & { x?: number })[];
         const old = this.byId;
         this.byId = new Map(nodes.map((n) => [n.id, n]));
@@ -217,19 +258,21 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                 n.x = near.reduce((a, m) => a + m.x, 0) / near.length + jitter();
                 n.y = near.reduce((a, m) => a + m.y, 0) / near.length + jitter();
             } else {
-                n.x = (n.anchor?.x ?? 0) + jitter() * 2;
-                n.y = (n.anchor?.y ?? 0) + jitter() * 2;
+                const [ax, ay] = this.anchorOf(n, groups);
+                n.x = ax + jitter() * 2;
+                n.y = ay + jitter() * 2;
             }
             n.vx = n.vy = 0;
         }
         this.nodes = nodes;
-        // A box keeps where it had moved to.
-        for (const g of groups) {
-            const was = this.groupById.get(g.id);
-            if (g.box && was?.off !== undefined) g.off = was.off;
-        }
+        // A box in rows keeps where it had moved to.
+        for (const g of groups as Group<T & Placed>[])
+            g.pos = this.groupById.get(g.id)?.pos ?? { x: g.at?.x ?? 0, y: g.at?.y ?? 0 };
         this.groups = groups as Group<T & Placed>[];
         this.groupById = new Map(this.groups.map((g) => [g.id, g]));
+        this.groupLinks = groupLinks
+            .filter((l) => this.groupById.has(l.source) && this.groupById.has(l.target))
+            .map((l) => ({ ...l, el: null as unknown as SVGPathElement }));
         this.build();
         if (fit) {
             this.autoFit = true;
@@ -239,8 +282,19 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.reheat(added === nodes.length ? 1 : fit ? 0.7 : added ? 0.5 : 0.08);
     }
 
+    /** Where a node's anchor is now: from the middle of its box, if it is anchored in one. */
+    private anchorOf(n: T, groups: GraphGroup[] = this.groups): [number, number] {
+        const an = n.anchor;
+        if (!an) return [0, 0];
+        if (!an.in) return [an.x, an.y];
+        const g = groups.find((x) => x.id === an.in) as Group<T & Placed> | undefined;
+        const pos = g?.pos ?? this.groupById.get(an.in)?.pos ?? g?.at ?? { x: 0, y: 0 };
+        return [pos.x + an.x, pos.y + an.y];
+    }
+
     private build(): void {
         this.hullLayer.textContent = '';
+        this.groupLinkLayer.textContent = '';
         this.labelLayer.textContent = '';
         this.linkLayer.textContent = '';
         this.nodeLayer.textContent = '';
@@ -266,7 +320,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                 { class: `hull ${g.box ? 'box ' : g.rect ? 'rect ' : ''}${g.cls || ''}`, style: g.style || '' },
                 this.hullLayer,
             );
-            // A group with `box` is drawn as a dashed box (a whole belief set), one with `rect` as a smaller rounded
+            // A group with `box` is drawn as a dashed box (an open folder), one with `rect` as a smaller rounded
             // rectangle (a package); the others as circles (modules).
             g.circle = g.box || g.rect ? make('rect', { rx: g.box ? 22 : 14 }, g.el) : make('circle', {}, g.el);
             // Labels sit in a layer of their own, above every region, so no circle covers one.
@@ -278,13 +332,19 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                     'text-anchor': g.box || g.rect ? 'start' : 'middle',
                     tabindex: 0,
                     role: 'button',
-                    'aria-label': `${g.label}: ${g.what ?? (g.box ? 'about this belief set' : 'about this module')}`,
+                    'aria-label': `${g.label}: ${g.what ?? 'about this module'}`,
                     'data-group': g.id,
                 },
                 this.labelLayer,
             );
             g.text.textContent = g.label;
         }
+        for (const l of this.groupLinks)
+            l.el = make(
+                'path',
+                { class: `box-link ${l.cls || ''}`, 'marker-end': `url(#${this.svg.id}-boxarrow)` },
+                this.groupLinkLayer,
+            );
         for (const l of this.links)
             l.el = make(
                 'path',
@@ -375,8 +435,9 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             const an: Anchor = n.anchor || { x: 0, y: 0, s: 0.3 };
             const sx = (an.sx ?? an.s ?? 1) * o.anchor,
                 sy = (an.sy ?? an.s ?? 1) * o.anchor;
-            n.vx += (an.x - n.x) * sx * a;
-            n.vy += (an.y - n.y) * sy * a;
+            const [ax, ay] = this.anchorOf(n);
+            n.vx += (ax - n.x) * sx * a;
+            n.vy += (ay - n.y) * sy * a;
         }
         for (let i = 0; i < ns.length; i++) {
             const p = ns[i]!;
@@ -398,7 +459,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         // Regions that aren't nested in one another keep apart: each pushes the other's theorems away.
         if (this.groups.length > 1) {
             const hs = this.hulls();
-            this.pack(hs);
+            this.layRows(hs);
             for (let i = 0; i < hs.length; i++) {
                 for (let j = i + 1; j < hs.length; j++) {
                     const p = hs[i]!,
@@ -407,7 +468,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                     if (p.box || q.box) {
                         // Boxes keep apart from each other: the one with less overlap gives way, along that axis.
                         if (!p.box || !q.box) continue;
-                        const gap = p.g.rect || q.g.rect ? 16 : 48; // packages sit closer than belief sets
+                        const gap = 24;
                         const ox = Math.min(p.box.x1, q.box.x1) - Math.max(p.box.x0, q.box.x0) + gap;
                         const oy = Math.min(p.box.y1, q.box.y1) - Math.max(p.box.y0, q.box.y0) + gap;
                         if (ox <= 0 || oy <= 0) continue;
@@ -416,7 +477,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                             oy / (p.box.y1 - p.box.y0 + q.box.y1 - q.box.y0);
                         const sx = alongX ? Math.sign(q.cx - p.cx || 1) * ox : 0,
                             sy = alongX ? 0 : Math.sign(q.cy - p.cy || 1) * oy;
-                        const f = a * (p.g.rect ? 1 : 0.3); // packages give way firmly: they are small
+                        const f = a;
                         for (const n of p.g.members) {
                             n.vx -= sx * f;
                             n.vy -= sy * f;
@@ -460,24 +521,31 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     }
 
     /**
-     * Boxes sit side by side, left to right, a gap apart, by the size they really are: each box's nodes are anchored
-     * relative to it (`anchor.lx`), and the box's offset moves toward where its neighbours leave room for it.
+     * Boxes in rows: each moves toward its place in its row, by the size it really is now, so boxes never overlap
+     * however their theorems spread. Rows go top to bottom, centred; each row's boxes left to right, centred.
      */
-    private pack(hs: Hull<T & Placed>[]): void {
-        const boxes = hs.filter((h): h is Hull<T & Placed> & { box: Box } => !!h.box && h.g.off !== undefined);
-        if (boxes.length < 1) return;
-        const gap = 90;
-        const width = boxes.reduce((a, h) => a + h.box.x1 - h.box.x0, 0) + gap * (boxes.length - 1);
-        let x = -width / 2;
-        for (const h of boxes) {
-            const g = h.g,
-                w = h.box.x1 - h.box.x0;
-            const off = g.off!;
-            const want = off + (x - h.box.x0);
-            g.off = off + (want - off) * 0.08;
-            x += w + gap;
-            for (const n of g.members) if (n.anchor && n.anchor.lx !== undefined) n.anchor.x = n.anchor.lx + g.off;
-        }
+    private layRows(hs: Hull<T & Placed>[]): void {
+        const inRows = hs.filter((h): h is Hull<T & Placed> & { box: Box } => !!h.box && h.g.row !== undefined);
+        if (!inRows.length) return;
+        const order = new Map(this.groups.map((g, i) => [g, i]));
+        const rows = [...new Set(inRows.map((h) => h.g.row!))]
+            .sort((a, b) => a - b)
+            .map((r) => inRows.filter((h) => h.g.row === r).sort((a, b) => order.get(a.g)! - order.get(b.g)!));
+        const gapX = 60,
+            gapY = 110; // room for the arrows between rows
+        const height = (h: { box: Box }) => h.box.y1 - h.box.y0;
+        const width = (h: { box: Box }) => h.box.x1 - h.box.x0;
+        const heights = rows.map((row) => Math.max(...row.map(height)));
+        let y = -(heights.reduce((a, b) => a + b, 0) + gapY * (rows.length - 1)) / 2;
+        rows.forEach((row, i) => {
+            let x = -(row.reduce((a, h) => a + width(h), 0) + gapX * (row.length - 1)) / 2;
+            for (const h of row) {
+                h.g.pos.x += (x - h.box.x0) * 0.1;
+                h.g.pos.y += (y + (heights[i]! - height(h)) / 2 - h.box.y0) * 0.1;
+                x += width(h) + gapX;
+            }
+            y += heights[i]! + gapY;
+        });
     }
 
     private bounds(): Box {
@@ -606,7 +674,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         const set = (e: Element, attrs: Record<string, number>) => {
             for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
         };
-        for (const { g, cx, cy, R, box } of this.hulls()) {
+        const hulls = this.hulls();
+        for (const { g, cx, cy, R, box } of hulls) {
             g.el.style.display = g.text.style.display = '';
             if (box) {
                 set(g.circle, { x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 });
@@ -615,6 +684,33 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             }
             set(g.circle, { cx, cy, r: R });
             set(g.text, { x: cx, y: g.under ? cy + R + 17 : cy - R - 8 });
+        }
+        // An arrow from box to box: from where the line between their middles leaves one to where it meets the other.
+        const boxOf = new Map(hulls.filter((h) => h.box).map((h) => [h.g.id, h]));
+        const edge = (h: Hull<T & Placed>, dx: number, dy: number) => {
+            const b = h.box!;
+            const t = Math.min(
+                dx ? (b.x1 - b.x0) / 2 / Math.abs(dx) : Infinity,
+                dy ? (b.y1 - b.y0) / 2 / Math.abs(dy) : Infinity,
+            );
+            return [h.cx + dx * t, h.cy + dy * t] as const;
+        };
+        for (const l of this.groupLinks) {
+            const s = boxOf.get(l.source),
+                t = boxOf.get(l.target);
+            const dx = t && s ? t.cx - s.cx : 0,
+                dy = t && s ? t.cy - s.cy : 0,
+                d = Math.hypot(dx, dy);
+            if (!s || !t || !d) {
+                l.el.style.display = 'none';
+                continue;
+            }
+            const [x1, y1] = edge(s, dx / d, dy / d),
+                [x2, y2] = edge(t, -dx / d, -dy / d);
+            // Boxes that touch, or overlap, have no room for an arrow.
+            const room = (x2 - x1) * dx + (y2 - y1) * dy > 0;
+            l.el.style.display = room ? '' : 'none';
+            if (room) l.el.setAttribute('d', `M${x1},${y1} L${x2 - (dx / d) * 3},${y2 - (dy / d) * 3}`);
         }
         for (const l of this.links) {
             const s = l.s,

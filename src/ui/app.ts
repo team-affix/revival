@@ -15,7 +15,7 @@ import {
     type Theorem,
 } from '../model/source';
 import * as Unilog from '../unilog';
-import { ForceGraph, type GraphGroup, type GraphLink, type GraphNode, type Placed } from './graph';
+import { ForceGraph, type GraphGroup, type GraphLink, type GraphNode, type GroupLink, type Placed } from './graph';
 import { $, esc, field } from './html';
 import { panelWidth } from './panel-width';
 import { atomsOf, reading, statement, steps } from './words';
@@ -39,12 +39,14 @@ interface Load extends Omit<Unilog.Loaded, 'decls'> {
 interface TheoremNode extends GraphNode {
     t: 'theorem';
     d: Theorem;
-    ws: string;
+    /** The package that holds it: an open folder's name, or a CID. */
+    pkg: string;
     key: string;
 }
 /** A module with no theorems yet: a placeholder in its circle. */
 interface EmptyNode extends GraphNode {
     t: 'empty';
+    /** The open folder it is in. */
     ws: string;
     module: string;
 }
@@ -119,11 +121,15 @@ export function startApp(host: Host): void {
         browse: new Map<string, Load>(), // package name -> its load, for packages outside the tree
         form: null as { mode: FormMode; key?: string } | null, // while a form is open
         lastModule: null as string | null, // where the last theorem or module was added
-        shown: [] as { r: string; L: Load }[], // the belief sets the graph shows
+        shown: new Map<string, Theorem>(), // the theorems the graph shows, by graph id
     };
     const writing = () => !!state.form && (state.form.mode === 'new' || state.form.mode === 'edit');
-    // Graph ids: each belief set has its own copy of a theorem, so ids say which set: "root::Module.name".
-    const gid = (k: string, r = MINE) => `${r}::${k}`;
+    // Graph ids say which package holds a theorem: "<package>::Module.name". Each package is drawn once, so each of
+    // its theorems is too, however many open sets hold it. `L` is the load the key is from.
+    const gid = (k: string, L: Load = currentLoad()) => {
+        const d = L.byKey.get(k);
+        return `${d ? pkgOf(d) : MINE}::${k}`;
+    };
     const splitId = (id: string): [string, string] => {
         const i = id.indexOf('::');
         return [id.slice(0, i), id.slice(i + 2)];
@@ -162,7 +168,8 @@ export function startApp(host: Host): void {
     // DPM makes starts with "bafybei", so a short CID shows its end.
     const modulesOf = (name: string) => Object.keys(filesOf(name)).map(moduleOfPath).sort();
     const cidTag = (cid: string) => `${cid.slice(0, 4)}…${cid.slice(-6)}`;
-    const shortCid = (name: string) => (isLocal(name) ? 'package folder' : cidTag(cidOf(name)));
+    // An open folder is a draft: a package that can still be edited, and has no CID until it is published.
+    const shortCid = (name: string) => (isLocal(name) ? 'draft' : cidTag(cidOf(name)));
     const titleOf = (name: string) => (isLocal(name) ? name : shortCid(name));
     /** The modules a package holds itself, not those of the packages it depends on. */
     const holds = (name: string, most = 3) => {
@@ -247,7 +254,7 @@ export function startApp(host: Host): void {
             return void ($('pkg').innerHTML = `<b>No folder open</b><span>open a package folder to begin</span>`);
         const l = locals.get(MINE);
         $('pkg').innerHTML =
-            `<b>${esc(titleOf(MINE))}</b><span>${l ? `${esc(l.namespace)} · package folder` : esc(shortCid(MINE))}</span>`;
+            `<b>${esc(titleOf(MINE))}</b><span>${l ? `${esc(l.namespace)} · draft` : esc(shortCid(MINE))}</span>`;
     }
 
     // ---------- Scopes ----------
@@ -285,7 +292,7 @@ export function startApp(host: Host): void {
             `<button type="button" class="add" data-act="open-ws">+ Open or create</button>` +
             `<h3>In ${esc(titleOf(MINE))}</h3>` +
             `<button type="button" data-scope="all" class="${on('all')}">Complete belief set <span>${L.decls.length}</span></button>` +
-            `<h3>This package</h3>` +
+            `<h3>This draft</h3>` +
             mineMods
                 .map(
                     (m) =>
@@ -314,12 +321,12 @@ export function startApp(host: Host): void {
         if (s.kind === 'all' && state.open.length > 1)
             return [
                 'Open belief sets',
-                `${state.open.length} belief sets side by side, each in a dashed box: a package and everything it depends on. You are working in ${titleOf(MINE)}: click another box's name, or a theorem in it, to work there.`,
+                `${state.open.length} belief sets: each is a draft (a dashed box, which can be edited) and every package it depends on (a box of its own, with an arrow to it). A package two sets depend on is drawn once. You are working in ${titleOf(MINE)}: click another draft's name, or a theorem only it holds, to work there.`,
             ];
         if (s.kind === 'all')
             return [
                 'Complete belief set',
-                `Everything ${titleOf(MINE)} holds: its own theorems, and everything in the packages it depends on.`,
+                `Everything ${titleOf(MINE)} holds: its own theorems, in the dashed box (the draft, which can be edited), and everything in the packages it depends on, each a box of its own.`,
             ];
         if (s.kind === 'module') {
             const under = state.loaded.decls.filter((d) => underModule(d, s.name));
@@ -427,24 +434,19 @@ export function startApp(host: Host): void {
         mod: boolean;
         kids: Region[];
     }
-    /** A package's region in a graph, round its modules: its id within a belief set's ids. */
+    /** A package's box in a graph, round its modules. */
     const pkgRegion = (pkg: string) => `#pkg:${pkg}`;
-    /** A package's name on a graph: an open folder's name, or a published package's short CID. */
-    const pkgLabel = (pkg: string, owner: string, browse: boolean) =>
-        pkg === owner && !browse ? 'this package' : titleOf(pkg);
     /**
      * Places items round a centre one (if there is one), far enough apart for their sizes. Returns where each one
      * goes, and how far they reach from the middle.
      */
-    function arrange<I>(items: I[], centre: I | null, sizeOf: (i: I) => number, tight = false) {
+    function arrange<I>(items: I[], centre: I | null, sizeOf: (i: I) => number) {
         const mid = centre ?? (items.length === 1 ? items[0]! : null);
         const ring = items.filter((i) => i !== mid);
         const at = new Map<I, { x: number; y: number }>();
         if (mid != null) at.set(mid, { x: 0, y: 0 });
-        // Tight: just far enough for the ring to clear the middle and for its items to fit round it.
-        const loose = tight ? ring.reduce((a, i) => a + 2 * sizeOf(i), 0) / (2 * Math.PI) : 200 + 40 * ring.length;
         const R = ring.length
-            ? Math.max(loose, (mid != null ? sizeOf(mid) : 0) + Math.max(...ring.map(sizeOf)) + 40)
+            ? Math.max(200 + 40 * ring.length, (mid != null ? sizeOf(mid) : 0) + Math.max(...ring.map(sizeOf)) + 40)
             : 0;
         let halfW = mid != null ? sizeOf(mid) : 0,
             halfH = halfW;
@@ -459,23 +461,12 @@ export function startApp(host: Host): void {
         return { at, halfW, halfH };
     }
     /**
-     * A region for each package, round the regions of its modules. A package's modules are nested by their dotted
-     * names: Ethics.Kant and Ethics.Core, in one package, are circles inside an Ethics circle. A name part with a
-     * single module under it, and no theorems of its own, is folded into that module (Logic.Prelude is one
-     * circle). Returns the regions, and where each module's theorems gather.
+     * One package's regions: its modules, nested by their dotted names. Ethics.Kant and Ethics.Core, in one package,
+     * are circles inside an Ethics circle; a name part with a single module under it, and no theorems of its own, is
+     * folded into that module (Logic.Prelude is one circle). Returns the regions, where each module's theorems
+     * gather (from the package's middle), and how far they reach.
      */
-    function moduleRegions(
-        decls: Theorem[],
-        browse: boolean,
-        owner = MINE,
-        prefix = '',
-        boxed = false,
-        empties: string[] = [],
-    ) {
-        const pkgOfModule = new Map(decls.map((d) => [d.module, pkgOf(d)]));
-        for (const m of empties) pkgOfModule.set(m, owner);
-        const modulesIn = new Map<string, string[]>();
-        for (const [m, p] of pkgOfModule) (modulesIn.get(p) || modulesIn.set(p, []).get(p)!).push(m);
+    function packageRegions(pkg: string, mods: string[], count: (module: string) => number) {
         interface Trie {
             path: string;
             kids: Map<string, Trie>;
@@ -485,206 +476,272 @@ export function startApp(host: Host): void {
             const kids = [...t.kids.values()].map(fold);
             return !t.mod && kids.length === 1 && t.path ? kids[0]! : { path: t.path, mod: t.mod, kids };
         };
-        /** A package's top regions: its modules, nested by name. */
-        const regionsOf = (mods: string[]): Region[] => {
-            const root: Trie = { path: '', kids: new Map(), mod: false };
-            for (const m of mods) {
-                let t = root;
-                m.split('.').forEach((part, i, parts) => {
-                    if (!t.kids.has(part))
-                        t.kids.set(part, { path: parts.slice(0, i + 1).join('.'), kids: new Map(), mod: false });
-                    t = t.kids.get(part)!;
-                });
-                t.mod = true;
-            }
-            return fold(root).kids;
-        };
+        const root: Trie = { path: '', kids: new Map(), mod: false };
+        for (const m of mods) {
+            let t = root;
+            m.split('.').forEach((part, i, parts) => {
+                if (!t.kids.has(part))
+                    t.kids.set(part, { path: parts.slice(0, i + 1).join('.'), kids: new Map(), mod: false });
+                t = t.kids.get(part)!;
+            });
+            t.mod = true;
+        }
         const groups: GraphGroup[] = [];
-        const anchors = new Map<string, { x: number; y: number; s: number }>();
-        const count = new Map<string, number>();
-        for (const d of decls) count.set(d.module, (count.get(d.module) || 0) + 1);
+        const anchors = new Map<string, { x: number; y: number }>();
         const spread = (t: Region) => (t.kids.length > 1 || t.mod ? 40 + 20 * t.kids.length : 0);
         // Roughly how big a region will be, so that regions start far enough apart.
         const size = (t: Region): number => {
-            const own = 24 + 16 * Math.sqrt(t.mod ? count.get(t.path) || 0 : 0);
+            const own = 24 + 16 * Math.sqrt(t.mod ? count(t.path) : 0);
             return t.kids.length ? Math.max(own, spread(t) * 1.2 + Math.max(...t.kids.map(size)) + 20) : own;
         };
-        const visit = (t: Region, parent: Region | null, pkg: string, x: number, y: number) => {
-            const mine = pkg === owner && !browse;
+        const visit = (t: Region, parent: Region | null, x: number, y: number) => {
             groups.push({
-                id: prefix + t.path,
-                parent: prefix + (parent ? parent.path : pkgRegion(pkg)),
+                id: `${pkg}::${t.path}`,
+                parent: parent ? `${pkg}::${parent.path}` : pkgRegion(pkg),
                 label: parent ? t.path.slice(parent.path.length + 1) : t.path,
                 style: `--c:${colorOf(pkg)}`,
-                cls: `${t.mod ? 'module' : 'ns'}${mine ? ' mine' : ''}`,
+                cls: `${t.mod ? 'module' : 'ns'}${isLocal(pkg) ? ' mine' : ''}`,
             });
-            anchors.set(t.path, { x, y, s: 1 });
-            const n = t.kids.length;
+            anchors.set(t.path, { x, y });
             const rr = spread(t);
             t.kids.forEach((k, i) => {
-                const a = (i / n) * 2 * Math.PI - Math.PI / 2 + 0.3;
-                visit(k, t, pkg, x + rr * Math.cos(a) * 1.2, y + rr * Math.sin(a));
+                const a = (i / t.kids.length) * 2 * Math.PI - Math.PI / 2 + 0.3;
+                visit(k, t, x + rr * Math.cos(a) * 1.2, y + rr * Math.sin(a));
             });
         };
-        // Each package's modules round its middle; this package in the middle of the set, the others round it.
-        const pkgs = [...modulesIn.keys()].sort((a, b) => colorIndex(a) - colorIndex(b));
-        const inner = new Map(pkgs.map((p) => [p, arrange(regionsOf(modulesIn.get(p)!), null, size)]));
-        // How far a package reaches from its middle: to the corners of its rectangle, which sit outside its modules.
-        const reach = (p: string) => Math.hypot(inner.get(p)!.halfW + 14, inner.get(p)!.halfH + 28) + 22;
-        const outer = arrange(pkgs, !browse && pkgs.includes(owner) ? owner : null, reach, true);
-        for (const p of pkgs) {
-            const { x, y } = outer.at.get(p)!;
-            groups.push({
-                id: prefix + pkgRegion(p),
-                parent: boxed ? `${prefix}#box` : undefined,
-                label: pkgLabel(p, owner, browse),
-                style: `--c:${colorOf(p)}`,
-                cls: `pkg${p === owner && !browse ? ' mine' : ''}`,
-                what: 'show this package in the Packages view',
-                rect: true,
-            });
-            for (const [t, a] of inner.get(p)!.at) visit(t, null, p, x + a.x, y + a.y);
-        }
-        return { groups, anchors, halfW: outer.halfW, halfH: outer.halfH };
+        const top = arrange(fold(root).kids, null, size);
+        for (const [t, a] of top.at) visit(t, null, a.x, a.y);
+        return { groups, anchors, halfW: top.halfW, halfH: top.halfH };
     }
 
     /**
-     * The graph. In the complete view every open belief set is drawn, each in a dashed box, side by side: a theorem
-     * two sets both hold is drawn in each. Narrower views show only the set being worked in.
+     * Where each package's box goes: the open folders (or the package being browsed) in a row at the top, and what
+     * they depend on in rows below, each package in the row of its longest path from the top, so that every arrow
+     * points down. A row is ordered by where what depends on each of its packages is, which keeps arrows short.
+     */
+    function packagePlaces(pkgs: string[], top: string[], sizeOf: (p: string) => { w: number; h: number }) {
+        const depth = new Map<string, number>();
+        const walk = (p: string, d: number) => {
+            if (!known(p) || (depth.get(p) ?? -1) >= d) return;
+            depth.set(p, d);
+            for (const c of depsOf(p)) walk(c, d + 1);
+        };
+        for (const r of top) walk(r, 0);
+        const byDepth = new Map<number, string[]>();
+        for (const p of pkgs) {
+            const d = depth.get(p) ?? 0;
+            (byDepth.get(d) ?? byDepth.set(d, []).get(d)!).push(p);
+        }
+        const rows = [...byDepth.keys()].sort((a, b) => a - b).map((d) => byDepth.get(d)!);
+        const place = new Map<string, number>(); // across its row, from 0 to 1
+        rows.forEach((row, i) => {
+            const key = (p: string) => {
+                if (i === 0) return top.includes(p) ? top.indexOf(p) : top.length + colorIndex(p);
+                const ups = pkgs
+                    .filter((q) => place.has(q) && known(q) && depsOf(q).includes(p))
+                    .map((q) => place.get(q)!);
+                return ups.length ? ups.reduce((a, b) => a + b, 0) / ups.length : 2;
+            };
+            const keys = new Map(row.map((p) => [p, key(p)]));
+            row.sort((a, b) => keys.get(a)! - keys.get(b)! || colorIndex(a) - colorIndex(b));
+            row.forEach((p, j) => place.set(p, (j + 0.5) / row.length));
+        });
+        // Where each box starts: the graph then moves it into its row by the size it really is.
+        const gapX = 60,
+            gapY = 130; // room for the arrows
+        const heights = rows.map((row) => Math.max(...row.map((p) => sizeOf(p).h)));
+        const out = new Map<string, { x: number; y: number }>();
+        let y = -(heights.reduce((a, b) => a + b, 0) + gapY * (rows.length - 1)) / 2;
+        rows.forEach((row, i) => {
+            const ws = row.map((p) => sizeOf(p).w);
+            let x = -(ws.reduce((a, b) => a + b, 0) + gapX * (row.length - 1)) / 2;
+            row.forEach((p, j) => {
+                out.set(p, { x: x + ws[j]! / 2, y: y + heights[i]! / 2 });
+                x += ws[j]! + gapX;
+            });
+            y += heights[i]! + gapY;
+        });
+        return { at: out, rows };
+    }
+
+    /**
+     * The graph. Every package is drawn once, as a box round its modules: an open folder, whose theorems can be
+     * edited, as a dashed box; each package it depends on as a smaller box of its own, with an arrow from what depends
+     * to what it depends on. Two open folders that depend on one package point to the same box, so a theorem is drawn
+     * once however many sets hold it. The complete view draws every open belief set; narrower views draw what is in
+     * scope in the set being worked in (or in the package being browsed), and what links to it.
      */
     function renderGraph(fit = false) {
-        const browse = state.scope.kind === 'browse';
-        const boxed = state.scope.kind === 'all';
-        const roots = boxed ? state.open : [MINE];
-        const nodes: TNode[] = [],
-            links: GraphLink[] = [],
-            groups: GraphGroup[] = [];
-        const placed: {
-            r: string;
-            L: Load;
-            all: Theorem[];
-            ghosts: Set<string>;
-            empties: string[];
-            reg: ReturnType<typeof moduleRegions>;
-            box: GraphGroup | null;
-        }[] = [];
-        state.shown = [];
-        for (const r of roots) {
-            const L = r === MINE ? currentLoad() : loadOf(r);
-            const pre = `${r}::`;
-            const core = L.decls.filter(r === MINE ? inScope : () => true);
-            const ids = new Set(core.map((d) => d.key));
-            // Theorems outside the scope that link to it come along, small, so the links have somewhere to go.
-            const ghosts = new Set<string>();
-            for (const d of core)
-                for (const k of [...d.uses, ...(L.usedBy.get(d.key) || [])]) if (!ids.has(k)) ghosts.add(k);
-            const all = [...core, ...[...ghosts].map((k) => L.byKey.get(k)).filter((d): d is Theorem => !!d)];
-            // Modules with no theorems yet still get a circle, with a placeholder in it.
-            const s = state.scope;
-            const empties = browse
-                ? []
-                : modulesOf(r).filter(
-                      (m) =>
-                          !L.decls.some((d) => d.module === m) &&
-                          (s.kind === 'all' || (s.kind === 'module' && (m === s.name || m.startsWith(`${s.name}.`)))),
-                  );
-            const reg = moduleRegions(all, browse, r, pre, boxed, empties);
-            const box: GraphGroup | null = boxed
-                ? {
-                      id: `${pre}#box`,
-                      box: true,
-                      label: titleOf(r),
-                      style: `--c:${colorOf(r)}`,
-                      cls: `ws${r === MINE ? ' cur' : ''}`,
-                  }
-                : null;
-            if (box) groups.push(box);
-            groups.push(...reg.groups);
-            placed.push({ r, L, all, ghosts, empties, reg, box });
-            state.shown.push({ r, L });
-        }
-        // Belief sets side by side, left to right, in the order they were opened.
-        const gap = 180;
-        let x = -(placed.reduce((a, p) => a + 2 * p.reg.halfW, 0) + gap * (placed.length - 1)) / 2;
-        for (const { r, L, all, ghosts, empties, reg, box } of placed) {
-            const off = x + reg.halfW;
-            x += 2 * reg.halfW + gap;
-            // A box's own anchors are relative to it (lx): the graph moves boxes so that they sit side by side.
-            if (box) box.off = off;
-            const anchor = (m: string) => {
-                const a = reg.anchors.get(m) ?? { x: 0, y: 0 };
-                return { x: a.x + off, y: a.y, s: 1, lx: box ? a.x : undefined };
-            };
-            for (const d of all) {
-                const ghost = ghosts.has(d.key);
-                const p = pkgOf(d);
-                nodes.push({
-                    t: 'theorem',
-                    id: gid(d.key, r),
-                    d,
-                    ws: r,
-                    key: d.key,
-                    group: `${r}::${d.module}`,
-                    r: ghost ? 7 : radius(d, L),
-                    anchor: anchor(d.module),
-                    labelWidth: d.name.length * 7,
-                    cls: `t ${d.kind === 'axiom' ? 'ax' : 'inf'}${d.prop === 'false' ? ' contra' : ''}${p === r && !browse ? ' mine' : ''}${ghost ? ' ghost' : ''}${browse ? ' outside' : ''}`,
-                    style: `--c:${colorOf(p)}`,
-                    aria: `${d.prop === 'false' ? 'Contradiction' : d.kind === 'axiom' ? 'Axiom' : 'Inference'} ${d.name}: ${d.prop}${boxed && state.open.length > 1 ? `, in ${titleOf(r)}` : ''}`,
-                });
+        const s = state.scope;
+        const browse = s.kind === 'browse';
+        const views =
+            s.kind === 'all'
+                ? state.open.map((r) => ({ r, L: r === MINE ? state.loaded : loadOf(r) }))
+                : [{ r: browse ? s.name : MINE, L: currentLoad() }];
+        const shown = new Map<string, { d: Theorem; L: Load; ghost: boolean }>();
+        // The set being worked in goes first: a theorem two sets hold is sized by how much it is used there.
+        for (const { L } of [...views].sort((a, b) => Number(b.r === MINE) - Number(a.r === MINE))) {
+            const core = L.decls.filter(inScope);
+            const keys = new Set(core.map((d) => d.key));
+            for (const d of core) {
+                const id = gid(d.key, L);
+                if (shown.get(id)?.ghost !== false) shown.set(id, { d, L, ghost: false });
             }
-            for (const m of empties) {
+            // Theorems outside the scope that link to it come along, small, so the links have somewhere to go.
+            for (const d of core)
+                for (const k of [...d.uses, ...(L.usedBy.get(d.key) || [])]) {
+                    const g = L.byKey.get(k);
+                    if (g && !keys.has(k) && !shown.has(gid(k, L))) shown.set(gid(k, L), { d: g, L, ghost: true });
+                }
+        }
+        // Modules of an open folder with no theorems yet still get a circle, with a placeholder in it.
+        const empties = new Map<string, string[]>();
+        if (!browse)
+            for (const { r, L } of views) {
+                const ms = modulesOf(r).filter(
+                    (m) =>
+                        !L.decls.some((d) => d.module === m && pkgOf(d) === r) &&
+                        (s.kind === 'all' || (s.kind === 'module' && (m === s.name || m.startsWith(`${s.name}.`)))),
+                );
+                if (ms.length) empties.set(r, ms);
+            }
+
+        const modules = new Map<string, Set<string>>();
+        const count = new Map<string, number>();
+        const add = (p: string, m: string) => (modules.get(p) ?? modules.set(p, new Set()).get(p)!).add(m);
+        for (const { d } of shown.values()) {
+            add(pkgOf(d), d.module);
+            count.set(`${pkgOf(d)}::${d.module}`, (count.get(`${pkgOf(d)}::${d.module}`) ?? 0) + 1);
+        }
+        for (const [r, ms] of empties) for (const m of ms) add(r, m);
+        const pkgs = [...modules.keys()];
+        const inner = new Map(
+            pkgs.map((p) => [p, packageRegions(p, [...modules.get(p)!].sort(), (m) => count.get(`${p}::${m}`) ?? 0)]),
+        );
+        // A box is a little bigger than its modules: room for its name, and for theorems to move.
+        const { at, rows } = packagePlaces(
+            pkgs,
+            views.map((v) => v.r),
+            (p) => ({
+                w: 2 * inner.get(p)!.halfW + (isLocal(p) ? 90 : 60),
+                h: 2 * inner.get(p)!.halfH + (isLocal(p) ? 130 : 90),
+            }),
+        );
+        // A theorem gathers in its module, from the middle of its package's box, wherever the box moves to.
+        const anchor = (p: string, m: string) => {
+            const a = inner.get(p)!.anchors.get(m) ?? { x: 0, y: 0 };
+            return { x: a.x, y: a.y, s: 1, in: pkgRegion(p) };
+        };
+
+        const groups: GraphGroup[] = [];
+        const groupLinks: GroupLink[] = [];
+        for (const p of rows.flat()) {
+            const row = rows.findIndex((r) => r.includes(p));
+            groups.push(
+                isLocal(p)
+                    ? {
+                          id: pkgRegion(p),
+                          row,
+                          at: at.get(p),
+                          box: true,
+                          label: titleOf(p),
+                          style: `--c:${colorOf(p)}`,
+                          cls: `ws${p === MINE ? ' cur' : ''}`,
+                          what: p === MINE ? 'the draft being worked in' : 'work in this draft',
+                      }
+                    : {
+                          id: pkgRegion(p),
+                          row,
+                          at: at.get(p),
+                          rect: true,
+                          label: titleOf(p),
+                          style: `--c:${colorOf(p)}`,
+                          cls: 'pkg',
+                          what: 'show this package in the Packages view',
+                      },
+                ...inner.get(p)!.groups,
+            );
+            if (known(p))
+                for (const c of depsOf(p))
+                    if (modules.has(c)) groupLinks.push({ source: pkgRegion(p), target: pkgRegion(c) });
+        }
+
+        const nodes: TNode[] = [],
+            links: GraphLink[] = [];
+        for (const [id, { d, L, ghost }] of shown) {
+            const p = pkgOf(d);
+            nodes.push({
+                t: 'theorem',
+                id,
+                d,
+                pkg: p,
+                key: d.key,
+                group: `${p}::${d.module}`,
+                r: ghost ? 7 : radius(d, L),
+                anchor: anchor(p, d.module),
+                labelWidth: d.name.length * 7,
+                cls: `t ${d.kind === 'axiom' ? 'ax' : 'inf'}${d.prop === 'false' ? ' contra' : ''}${isLocal(p) ? ' mine' : ''}${ghost ? ' ghost' : ''}${browse ? ' outside' : ''}`,
+                style: `--c:${colorOf(p)}`,
+                aria: `${d.prop === 'false' ? 'Contradiction' : d.kind === 'axiom' ? 'Axiom' : 'Inference'} ${d.name}: ${d.prop}, in ${titleOf(p)}`,
+            });
+            // Links across modules pull gently, so each module's theorems stay together in their region.
+            for (const u of d.uses) {
+                const target = gid(u, L);
+                if (shown.has(target))
+                    links.push({
+                        source: id,
+                        target,
+                        strength: target === `${p}::${u}` && L.byKey.get(u)?.module === d.module ? undefined : 0.03,
+                    });
+            }
+        }
+        for (const [r, ms] of empties)
+            for (const m of ms)
                 nodes.push({
                     t: 'empty',
-                    id: gid(`+${m}`, r),
+                    id: `${r}::+${m}`,
                     ws: r,
                     module: m,
                     group: `${r}::${m}`,
                     r: 10,
-                    anchor: anchor(m),
+                    anchor: anchor(r, m),
                     labelWidth: 100,
                     cls: 'empty',
                     style: `--c:${colorOf(r)}`,
                     aria: `${m}: a module with no theorems yet`,
                 });
-            }
-            // Links across modules pull gently, so each module's theorems stay together in their region.
-            const moduleOf = new Map(all.map((d) => [d.key, d.module]));
-            for (const d of all)
-                for (const u of d.uses)
-                    links.push({
-                        source: gid(d.key, r),
-                        target: gid(u, r),
-                        strength: moduleOf.get(u) === d.module ? undefined : 0.03,
-                    });
-        }
-        tgraph.setData(nodes, links, groups, { fit });
+        state.shown = new Map([...shown].map(([id, v]) => [id, v.d]));
+        tgraph.setData(nodes, links, groups, { fit, groupLinks });
         highlightGraph();
     }
 
-    /** A click in the graph. A theorem in another box moves the work there, unless a theorem is being written. */
+    /** The open set that holds a package: the one being worked in if it can, or else the first that does. */
+    const setHolding = (pkg: string) =>
+        state.loaded.names.includes(pkg) ? MINE : state.open.find((r) => loadOf(r).names.includes(pkg));
+
+    /** A click in the graph. A theorem only another open set holds moves the work there, unless a form is open. */
     function graphClick(id: string | null): void {
         if (!id) {
             if (!state.form) select(null);
             return;
         }
-        const [r, key] = splitId(id);
+        const [pkg, key] = splitId(id);
         if (key.startsWith('+')) {
             if (state.form) return;
-            activate(r);
+            activate(pkg);
             render();
             return selectModule(key.slice(1));
         }
-        if (r === MINE) return pick(key);
+        if (currentLoad().byKey.has(key) && gid(key) === id) return pick(key);
         if (writing()) {
-            // A theorem shown in another set can go in the proof only if this set holds it too.
-            if (state.loaded.byKey.has(key)) return pick(key);
             $('f-status').className = 'status bad';
             $('f-status').textContent =
                 `${key} isn't in ${titleOf(MINE)}'s belief set, so a proof there can't use it. Open it and use "Edit a copy" to write your own version.`;
             return;
         }
         if (state.form) return;
+        const r = setHolding(pkg);
+        if (!r) return;
         activate(r);
         render();
         select(key);
@@ -692,31 +749,39 @@ export function startApp(host: Host): void {
 
     function groupClick(id: string): void {
         if (state.form) return;
-        const [r, path] = splitId(id);
-        if (path.startsWith('#pkg:')) {
-            state.pkgSel = path.slice('#pkg:'.length);
+        if (id.startsWith('#pkg:')) {
+            const p = id.slice('#pkg:'.length);
+            if (isLocal(p) && state.open.includes(p)) {
+                activate(p);
+                state.sel = null;
+                state.modSel = null;
+                return render();
+            }
+            state.pkgSel = p;
             return setView('packages');
         }
-        if (path === '#box') {
-            activate(r);
-            state.sel = null;
-            state.modSel = null;
-            return render();
-        }
-        if (r !== MINE) {
-            activate(r);
-            render();
+        const [pkg, path] = splitId(id);
+        if (state.scope.kind !== 'browse') {
+            const r = isLocal(pkg) ? pkg : setHolding(pkg);
+            if (r && r !== MINE) {
+                activate(r);
+                render();
+            }
         }
         selectModule(path);
+    }
+
+    /** A module's region in the graph, or a name part's (like Ethics): in the package that holds what is under it. */
+    function regionOf(m: string): string {
+        const d = currentLoad().decls.find((x) => underModule(x, m));
+        return `${d ? pkgOf(d) : MINE}::${m}`;
     }
 
     function highlightGraph() {
         const L = currentLoad();
         const off = new Set<string>();
-        if (state.kindFilter !== 'all')
-            for (const { r, L: l } of state.shown)
-                for (const d of l.decls) if (d.kind !== state.kindFilter) off.add(gid(d.key, r));
-        tgraph.markGroup(state.sel || !state.modSel ? null : gid(state.modSel));
+        if (state.kindFilter !== 'all') for (const [id, d] of state.shown) if (d.kind !== state.kindFilter) off.add(id);
+        tgraph.markGroup(state.sel || !state.modSel ? null : regionOf(state.modSel));
         if (!state.sel && state.modSel) {
             // A module is selected: its theorems stay lit, and so does what they link to.
             const m = state.modSel;
@@ -724,9 +789,6 @@ export function startApp(host: Host): void {
             return tgraph.highlight('', lit, off);
         }
         const rel = new Set([...related(L).keys()].map((k) => gid(k)));
-        // The same theorem in the other open sets lights up too: they hold it as well.
-        if (state.sel)
-            for (const { r, L: l } of state.shown) if (r !== MINE && l.byKey.has(state.sel)) rel.add(gid(state.sel, r));
         tgraph.highlight(state.sel ? gid(state.sel) : null, rel, off);
     }
 
@@ -744,9 +806,9 @@ export function startApp(host: Host): void {
             t.innerHTML = `<b>${esc(n.module)}</b><small>A module of ${esc(titleOf(n.ws))} with no theorems yet. Click to see it.</small>`;
         else {
             const d = n.d;
-            const usable = n.ws === MINE || state.loaded.byKey.has(n.key);
+            const usable = state.loaded.byKey.has(n.key) && gid(n.key, state.loaded) === n.id;
             t.innerHTML =
-                `<b>${reading(d.view || d.prop)}</b>${d.desc ? `<p>${esc(d.desc)}</p>` : ''}<small>${d.prop === 'false' ? 'Contradiction' : d.kind === 'axiom' ? 'Axiom' : '∴ Inference'} · ${esc(d.key)}${state.open.length > 1 ? ` · in ${esc(titleOf(n.ws))}` : ''}</small>` +
+                `<b>${reading(d.view || d.prop)}</b>${d.desc ? `<p>${esc(d.desc)}</p>` : ''}<small>${d.prop === 'false' ? 'Contradiction' : d.kind === 'axiom' ? 'Axiom' : '∴ Inference'} · ${esc(d.key)} · in ${esc(titleOf(n.pkg))}</small>` +
                 (writing()
                     ? usable
                         ? `<em>Click to use it in the proof</em>`
@@ -834,7 +896,7 @@ export function startApp(host: Host): void {
         const pkgs = decls.length ? [...new Set(decls.map(pkgOf))] : [MINE];
         const ax = decls.filter((d) => d.kind === 'axiom').length;
         const pkgLine = (p: string) =>
-            `${dot(p)}${p === MINE ? `${esc(titleOf(MINE))} (this package)` : isLocal(p) ? esc(p) : `<code>${esc(shortCid(p))}</code>`}`;
+            `${dot(p)}${p === MINE ? `${esc(titleOf(MINE))} (this draft)` : isLocal(p) ? esc(p) : `<code>${esc(shortCid(p))}</code>`}`;
         const link = (d: Theorem) =>
             `<li><button type="button" data-key="${esc(d.key)}">${dot(pkgOf(d))}<span>${reading(d.view || d.prop)}<small>${esc(d.name)}${d.kind === 'axiom' ? '' : ' · ∴'}</small></span></button></li>`;
         let body = '';
@@ -1039,7 +1101,7 @@ export function startApp(host: Host): void {
                 : `<p class="note">${browse ? 'It is in a package outside the set.' : isLocal(pkg) ? '' : "It is in a published package, fixed by its CID, so it can't be changed."}${targets.length ? ` <b>Edit a copy</b> starts a new theorem from it in an open belief set.` : ''}</p>`) +
             `<h3>About</h3>` +
             `<dl class="facts"><dt>Name</dt><dd><code>${esc(d.name)}</code></dd><dt>Module</dt><dd>${esc(d.module)}</dd>` +
-            `<dt>Package</dt><dd>${dot(pkg)}${isLocal(pkg) ? `${esc(pkg)}${mine ? ' (this package)' : ''}` : `<code>${esc(shortCid(pkg))}</code>`}</dd><dt>File</dt><dd><code>${esc(relFile(d.file))}:${d.line}</code></dd></dl>` +
+            `<dt>Package</dt><dd>${dot(pkg)}${isLocal(pkg) ? `${esc(pkg)}${mine ? ' (this draft)' : ''}` : `<code>${esc(shortCid(pkg))}</code>`}</dd><dt>File</dt><dd><code>${esc(relFile(d.file))}:${d.line}</code></dd></dl>` +
             (d.kind === 'axiom'
                 ? `<p class="note">Stated without proof.${browse ? '' : ' It is in the set because its package is.'}</p>`
                 : `<h3>Rests on ${rests.length} axiom${rests.length === 1 ? '' : 's'}</h3><ul class="links">${rests.map(link).join('')}</ul>`) +
@@ -1063,9 +1125,9 @@ export function startApp(host: Host): void {
         $('side').innerHTML =
             `<div class="side-head"><span class="badge root" style="--c:${colorOf(r)}">Belief set</span><span class="grow"></span></div>` +
             `<h2>${esc(titleOf(r))}</h2>` +
-            `<p class="note">A package folder on this computer, which Revival shows and writes to. Everything in it, and in every package it depends on, is in the set.</p>` +
+            `<p class="note">A draft: a package folder on this computer, which can be edited, and has no CID until it is published. Everything in it, and in every package it depends on, is in its belief set.</p>` +
             `<dl class="facts"><dt>Folder</dt><dd><code>${esc(r)}/</code></dd>${l ? `<dt>Namespace</dt><dd>${esc(l.namespace)}</dd>` : ''}` +
-            `<dt>Theorems</dt><dd>${all.length}: ${own} in this package, ${all.length - own} from its dependencies</dd>` +
+            `<dt>Theorems</dt><dd>${all.length}: ${own} in this draft, ${all.length - own} from its dependencies</dd>` +
             `<dt>Axioms</dt><dd>${ax}: stated without proof</dd><dt>Inferences</dt><dd>${all.length - ax}: proved from others</dd>` +
             `<dt>Depends on</dt><dd>${
                 depsOf(r)
@@ -1079,7 +1141,7 @@ export function startApp(host: Host): void {
             `<div class="btn-row"><button class="primary" type="button" data-act="new">+ New theorem</button>` +
             `<button class="ghost" type="button" data-act="close-ws" data-ws="${esc(r)}">Close this belief set</button>` +
             `</div>` +
-            `<p class="note">Click a theorem to see what it rests on, what uses it, and its source.${l ? ' A theorem in this package can be edited there.' : ''} Unilog decides which kind each one is: a theorem with no proof is an axiom.</p>`;
+            `<p class="note">Click a theorem to see what it rests on, what uses it, and its source.${l ? ' A theorem in this draft can be edited there.' : ''} Unilog decides which kind each one is: a theorem with no proof is an axiom.</p>`;
     }
 
     /** On a contradiction: what keeping a refutation of it in each of the open package folders would say. */
@@ -1561,7 +1623,7 @@ export function startApp(host: Host): void {
         if (state.view !== 'beliefs') setView('beliefs');
         $('side').innerHTML = `<div id="form">
       <div class="side-head"><h2>Open a belief set</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
-      <p class="tipline">Each belief set opens in a box of its own, beside the others: a package folder, and everything it depends on. Revival opens every one the same way.</p>
+      <p class="tipline">A package folder opens as a draft, which can be edited: its belief set is the draft and every package it depends on. Revival opens every one the same way.</p>
       ${openPathForm(closedSets())}
       <div class="btn-row"><button type="button" class="ghost" data-act="open-samples">Open the samples</button><button type="button" class="ghost" data-act="new-pkg">+ New package</button></div>
       <p class="note">In the desktop app, this will be a folder picker. A package someone has published is opened the same way, once DPM has put its source in a folder. Opening a set makes it a dependency of nothing, so none of it joins another set.</p></div>`;

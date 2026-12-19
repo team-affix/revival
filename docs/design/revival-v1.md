@@ -192,10 +192,17 @@ packages that hold the modules and what each depends on ([below](#packages)).
   - **My package**, each **dependency** and each package you're **browsing**, down to single modules.
 - **Middle: a live graph of the statements.** Each theorem is a node, and each proof links to what it uses,
   with an arrow. The graph is force-directed and alive, as in Obsidian: nodes push each other apart, links
-  pull, and theorems gather in regions by module, each a circle with a thin solid line. Each package is a small
-  rounded rectangle round its modules, with its short CID inside at the bottom in small grey type ("this
-  package" for the folder the set is opened from): the same shape as the dashed box round a whole belief set,
-  which is itself a package, with everything it depends on.
+  pull, and theorems gather in regions by module, each a circle with a thin solid line. Modules are drawn
+  inside their package, and packages never inside each other: a package's ID is its CID, so a package that two
+  others depend on (a diamond) is one package, and it is drawn once.
+  - **A draft** is the root package of an open set: the package folder on this computer that you can edit,
+    with no CID until it is published. It is a dashed rounded rectangle labelled with its folder, holding the
+    modules and theorems you can change, and nothing else.
+  - **Each package it depends on** is its own rounded rectangle with a thin line, holding that package's modules,
+    with its short CID inside at the bottom in small grey type.
+  - **Arrows go from each box to the boxes of the packages it depends on**, so the boxes form a DAG: drafts in
+    the top row, then each package one row below the lowest package that depends on it. Two open drafts can
+    point to the same package box.
   Inside a package, module circles nest by the module's dotted name: `Ethics.Kant` and `Ethics.Core`, in one
   package, are circles inside an `Ethics` circle, and a name part with a single module under it is folded into
   it (`Logic.Prelude` is one circle). A node's colour says which package it comes from, and clicking a
@@ -373,12 +380,13 @@ something about yours.
 - **Every open set is a package folder, and Revival writes to each the same way.** A package someone else has
   published is opened the same way, once DPM has put its source in a folder. In every set, the dependencies stay
   as published: they are fixed by their CIDs.
-- **Each open set is a dashed box** in the graph, around its package circles, labelled with its folder. The boxes sit side by side and never contain one another. A theorem that two sets both hold, like a shared
-  dependency, is drawn in each box, and selecting it in one lights it up in the others.
+- **Each open set is a draft and its dependencies.** In the graph its draft is a dashed box labelled with its
+  folder, with arrows to the boxes of the packages it depends on. No box is ever inside another. A package
+  that two sets both depend on is drawn once, with an arrow from each, and its theorems with it.
 - **You work in one set at a time.** The left column lists the open sets, and below them the scopes of the one
-  you're working in; the panel, search, cards, New theorem and New module are about that set. Clicking another box's name,
-  or a theorem in it, moves the work there. While you write a theorem, clicking one in another box puts its
-  name in the proof only if your set holds it too: otherwise the panel says so, and **Edit a copy** is the way
+  you're working in; the panel, search, cards, New theorem and New module are about that set. Clicking another draft's name,
+  or a theorem in it, moves the work there, and so does clicking a theorem that only another set holds.
+  While you write a theorem, clicking one puts its name in the proof only if your set holds it too: otherwise the panel says so, and **Edit a copy** is the way
   to bring it over.
 - **Open or create** opens another package folder (a folder picker, in the app), or makes a **New package**:
   a name, a namespace, and what it depends on. Opening a set makes it a dependency of nothing, so none of it
