@@ -513,8 +513,9 @@ The first screen offers:
 Since the package is the whole state, moving to another computer means opening it there: a copy of the folder
 (a USB stick or git work fine), or its CID, once published.
 
-Revival may also keep caches, such as verdicts already computed, the last CID it published, and which
-packages you were browsing. They save time, and losing them loses nothing.
+Revival keeps nothing of its own on disk: no settings file, and no list of what was open. It starts with nothing
+open, every time, and what you open lives in memory until you close it or Revival. Everything that lasts is in
+the package folders.
 
 ### Finding statements to respond to
 

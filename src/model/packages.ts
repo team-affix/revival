@@ -15,6 +15,8 @@ export interface Package {
 /** A package folder on this computer, opened as a belief set. It isn't published, so its folder name stands for it. */
 export interface Folder {
     name: string;
+    /** Where it is on disk. A folder made in Revival, and not yet written to disk, has none. */
+    path?: string;
     /** The first part of its modules' names, so they can't clash with other packages' modules. */
     namespace: string;
     /** What its dpm.json says it depends on. */
@@ -22,10 +24,29 @@ export interface Folder {
     files: Files;
 }
 
-/** Everything Revival read from disk: the folders it opened, and every published package it found. */
+/** A folder as it was read from disk, with every package installed in its deps/. */
+export interface Opened {
+    folder: Folder;
+    packages: Package[];
+}
+
+/** What Revival has open, and every published package it has found: kept in memory only, while it runs. */
 export interface Library {
     folders: Folder[];
     packages: Package[];
+}
+
+/**
+ * The part of Revival that can read the disk: in Node, outside the page (for now the dev server; later the desktop
+ * app's main process). The page asks it for folders, and it says when a file in one of them changes.
+ */
+export interface Host {
+    /** Reads a package folder, by its path on this computer. */
+    open(path: string): Promise<Opened>;
+    /** The sample folders, and the packages that stand in for those an IPFS node holds. */
+    samples(): Promise<{ folders: Opened[]; pinned: Package[] }>;
+    /** Calls `changed` with a folder's path whenever a file in it changes on disk. */
+    watch(changed: (path: string) => void): void;
 }
 
 /**

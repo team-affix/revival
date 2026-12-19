@@ -62,9 +62,11 @@
   <aside id="pside"></aside>
 </main>
 
+<main id="welcome" class="view" aria-label="Open a package folder"></main>
+
 <div id="tip" hidden></div>
 
-<p class="sample-note">Package folders read from disk through DPM: real packages, with real CIDs. Theorems are checked by the real Unilog checker, running in this page. Changes made here aren't written to disk yet: they are kept in this browser, until a file on disk changes. <button type="button" class="linkish" data-act="reset">Go back to what is on disk</button></p>
+<p class="sample-note">Package folders read from disk through DPM. Theorems are checked by the real Unilog checker, running in this page. Changes made here aren't written to disk yet: they last until the folder changes on disk, or Revival is closed. <button type="button" class="linkish" data-act="reset">Go back to what is on disk</button></p>
 
 <script type="module" src="/src/main.ts"></script>
 </body>

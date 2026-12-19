@@ -1,10 +1,17 @@
 // Loads a belief set's tree from samples/ with Unilog, as Revival does: every module of every package in it.
-import { readLibrary, readOpened } from '../host/disk';
-import type { Files } from '../src/model/packages';
+import { readFolder, readPinned } from '../host/disk';
+import type { Files, Library, Package } from '../src/model/packages';
 import { moduleOfPath } from '../src/model/source';
 import { load } from '../src/unilog';
 
-export const library = readLibrary(readOpened('samples/revival.json'));
+/** The samples, as Revival has them once they are opened: both folders, and every package found. */
+export const library: Library = (() => {
+    const opened = ['samples/sets/my-beliefs', 'samples/sets/kant-vs-mill'].map((dir) => readFolder(dir));
+    const packages = new Map<string, Package>();
+    for (const p of [...opened.flatMap((o) => o.packages), ...readPinned('samples/pinned')])
+        if (!packages.has(p.cid)) packages.set(p.cid, p);
+    return { folders: opened.map((o) => o.folder), packages: [...packages.values()] };
+})();
 const all = [
     ...library.folders.map((f) => ({ id: f.name, ...f })),
     ...library.packages.map((p) => ({ id: p.cid, ...p })),

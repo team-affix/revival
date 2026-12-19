@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, openSamples, test } from './fixtures';
 
 test('fits the window without scrolling sideways', async ({ page }) => {
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -40,8 +40,9 @@ test('drags the side panel wider and narrower', async ({ page }) => {
     expect(await width()).toBeCloseTo(before + 150, -1);
     await drag(60);
     expect(await width()).toBeCloseTo(before + 90, -1);
-    // Kept across a reload.
+    // Kept across a reload: the one thing Revival keeps.
     await page.reload();
+    await openSamples(page);
     expect(await width()).toBeCloseTo(before + 90, -1);
     // Double-click puts it back.
     await page.locator('#beliefs .grip').dblclick({ position: { x: 6, y: 20 } });

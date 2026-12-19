@@ -2,7 +2,7 @@
 // forms for writing theorems, modules and packages. Everything about a theorem (whether it checks, axiom or
 // inference, what it proves, what it rests on) comes from Unilog; this draws it and edits it.
 import { refutation } from '../model/refutation';
-import type { Files, Folder, Library } from '../model/packages';
+import type { Files, Folder, Host, Opened, Package } from '../model/packages';
 import {
     appendDecl,
     declText,
@@ -19,8 +19,6 @@ import { ForceGraph, type GraphGroup, type GraphLink, type GraphNode, type Place
 import { $, esc, field } from './html';
 import { panelWidth } from './panel-width';
 import { atomsOf, reading, statement, steps } from './words';
-
-const KEY = 'revival-v2';
 
 type View = 'beliefs' | 'modules' | 'packages';
 type Mode = 'graph' | 'cards';
@@ -68,29 +66,25 @@ interface ModNode extends GraphNode {
     status: string;
 }
 
-interface Saved {
-    /** Which version of the folders on disk the saved files were edited from: if the disk changed, they are dropped. */
-    disk?: string;
-    locals?: Folder[];
-    open?: string[];
-    active?: string;
-    view?: View;
-    mode?: Mode;
-}
-
-export function startApp(library: Library): void {
-    const byName = new Map(library.packages.map((p) => [p.cid, p]));
-    const FIRST = library.folders[0]!.name; // the folder Revival starts in
+export function startApp(host: Host): void {
+    // Revival keeps nothing between runs. It starts with nothing open; what is opened lives here, in memory, until
+    // it is closed or Revival is.
+    const packages: Package[] = []; // every published package found so far, installed in an opened folder or pinned
+    const byName = new Map<string, Package>();
+    const addPackages = (ps: Package[]) => {
+        for (const p of ps)
+            if (!byName.has(p.cid)) {
+                byName.set(p.cid, p);
+                packages.push(p);
+            }
+    };
     // Package folders on this computer: the sources Revival opens, each as a belief set, and writes to. Every one is
     // opened the same way: Revival doesn't know whose is whose. What they depend on is fixed by its CID.
     const locals = new Map<string, Folder>();
-    const freshLocals = () => {
-        locals.clear();
-        for (const f of library.folders) locals.set(f.name, { ...f, deps: [...f.deps], files: { ...f.files } });
-    };
-    freshLocals();
-    const DEFAULT_OPEN = library.folders.map((f) => f.name);
-    let MINE = FIRST; // the root of the belief set being worked in: one of the open ones
+    /** Each opened folder as it was last read from disk, so that what was changed here can be dropped. */
+    const onDisk = new Map<string, Folder>();
+    let FIRST = ''; // the first folder opened, which gets the fire colour
+    let MINE = ''; // the root of the belief set being worked in: one of the open ones, or none while none is open
     const isLocal = (n: string) => locals.has(n);
     const local = (n: string): Folder => {
         const l = locals.get(n);
@@ -109,8 +103,8 @@ export function startApp(library: Library): void {
     const PALETTE = ['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)', 'var(--p5)', 'var(--p6)', 'var(--p7)'];
 
     const state = {
-        files: filesOf(FIRST), // the files of the package being worked in
-        open: [...DEFAULT_OPEN], // the belief sets open side by side: each a root package
+        files: {} as Files, // the files of the package being worked in
+        open: [] as string[], // the belief sets open side by side: each a root package
         loads: new Map<string, Load>(), // root -> its last load that checked
         view: 'beliefs' as View,
         mode: 'graph' as Mode,
@@ -181,8 +175,8 @@ export function startApp(library: Library): void {
         name === FIRST
             ? -1
             : isLocal(name)
-              ? library.packages.length + [...locals.keys()].filter((n) => n !== FIRST).indexOf(name)
-              : library.packages.findIndex((p) => p.cid === name);
+              ? packages.length + [...locals.keys()].filter((n) => n !== FIRST).indexOf(name)
+              : packages.findIndex((p) => p.cid === name);
     const colorOf = (name: string): string =>
         name === FIRST ? 'var(--fire)' : PALETTE[colorIndex(name) % PALETTE.length]!;
 
@@ -245,10 +239,12 @@ export function startApp(library: Library): void {
         state.modSel = null;
         state.pkgSel = r;
         if (state.scope.kind !== 'all') state.scope = { kind: 'all' };
-        persist();
+        if (state.loaded.problems[0]) showBanner(state.loaded.problems[0]);
     }
 
     function renderTop() {
+        if (!MINE)
+            return void ($('pkg').innerHTML = `<b>No folder open</b><span>open a package folder to begin</span>`);
         const l = locals.get(MINE);
         $('pkg').innerHTML =
             `<b>${esc(titleOf(MINE))}</b><span>${l ? `${esc(l.namespace)} · package folder` : esc(shortCid(MINE))}</span>`;
@@ -277,7 +273,7 @@ export function startApp(library: Library): void {
             s.kind === k && (n === undefined || ('name' in s && s.name === n)) ? ' on' : '';
         const mineMods = Object.keys(state.files).map(moduleOfPath).sort();
         const deps = L.names.filter((n) => n !== MINE);
-        const outside = library.packages.map((p) => p.cid).filter((n) => !L.names.includes(n));
+        const outside = packages.map((p) => p.cid).filter((n) => !L.names.includes(n));
         $('scopes').innerHTML =
             `<h3>Open belief sets</h3>` +
             state.open
@@ -968,7 +964,6 @@ export function startApp(library: Library): void {
         if (!moduleDraft) return;
         const { name, file, text } = moduleDraft;
         state.files[file] = text;
-        persist();
         reload();
         state.form = null;
         moduleDraft = null;
@@ -1081,9 +1076,7 @@ export function startApp(library: Library): void {
                 ? `<h3>${contras.length === 1 ? 'A contradiction' : `${contras.length} contradictions`}</h3><p class="note">This set proves <b>false</b>: the beliefs ${contras.length === 1 ? 'it rests' : 'they rest'} on can't all be true together. Click one to see which, and to keep a refutation in another open set.</p><ul class="links">${contras.map(link).join('')}</ul>`
                 : `<p class="note">No theorem in it proves <b>false</b>.</p>`) +
             `<div class="btn-row"><button class="primary" type="button" data-act="new">+ New theorem</button>` +
-            (state.open.length > 1
-                ? `<button class="ghost" type="button" data-act="close-ws" data-ws="${esc(r)}">Close this belief set</button>`
-                : '') +
+            `<button class="ghost" type="button" data-act="close-ws" data-ws="${esc(r)}">Close this belief set</button>` +
             `</div>` +
             `<p class="note">Click a theorem to see what it rests on, what uses it, and its source.${l ? ' A theorem in this package can be edited there.' : ''} Unilog decides which kind each one is: a theorem with no proof is an axiom.</p>`;
     }
@@ -1398,7 +1391,6 @@ export function startApp(library: Library): void {
             return;
         }
         state.files[file] = text;
-        persist();
         reload();
         checkForm();
         $('f-status').insertAdjacentHTML(
@@ -1432,7 +1424,6 @@ export function startApp(library: Library): void {
         const { file, text, key } = draft;
         const wasNew = state.form?.mode === 'new';
         state.files[file] = text;
-        persist();
         reload();
         state.form = null;
         draft = null;
@@ -1473,7 +1464,6 @@ export function startApp(library: Library): void {
         const L = check(file, text);
         if (L.problems.length) return say(clean(L.problems[0]!.message));
         state.files[file] = text;
-        persist();
         reload();
         state.form = null;
         state.sel = null;
@@ -1483,18 +1473,98 @@ export function startApp(library: Library): void {
 
     // ---------- Opening belief sets, and new packages ----------
 
+    const copy = (f: Folder): Folder => ({ ...f, deps: [...f.deps], files: { ...f.files } });
+    /** Takes in a folder as it was read from disk. One opened before keeps its name; a new one gets its folder's
+     * name, or, if an open folder already has that, the name with a number after it. */
+    function takeIn(o: Opened): string {
+        addPackages(o.packages);
+        let name = [...onDisk.values()].find((f) => f.path === o.folder.path)?.name;
+        if (!name) {
+            const base = o.folder.name.replace(/[^\w.-]+/g, '-') || 'folder';
+            name = base;
+            for (let i = 2; known(name); i++) name = `${base}-${i}`;
+        }
+        const f = { ...o.folder, name };
+        onDisk.set(name, f);
+        locals.set(name, copy(f));
+        FIRST ||= name;
+        return name;
+    }
+    /** After a folder changed: every belief set is loaded again, as it is needed. */
+    function refresh() {
+        state.loads.clear();
+        state.browse.clear();
+        if (!MINE) return;
+        state.files = filesOf(MINE);
+        reload();
+        if (!state.loads.has(MINE)) state.loads.set(MINE, state.loaded);
+    }
+    const openStatus = (text: string, bad = false) => {
+        const el = document.querySelector('.open-path .status');
+        if (!el) return;
+        el.className = `status${bad ? ' bad' : ''}`;
+        el.textContent = text;
+    };
+    /** Opens folders, each as a belief set beside the others, and works in the first. */
+    function show(names: string[]) {
+        for (const n of names) if (!state.open.includes(n)) state.open.push(n);
+        refresh();
+        state.form = null;
+        document.body.classList.remove('composing');
+        activate(names[0]!);
+        state.scope = { kind: 'all' };
+        state.sel = null;
+        state.modSel = null;
+        if (state.view !== 'beliefs') setView('beliefs');
+        else render(true);
+    }
+    async function openPath(path: string) {
+        if (!path.trim()) return openStatus('Give the path of a package folder.', true);
+        openStatus('Opening…');
+        try {
+            show([takeIn(await host.open(path))]);
+        } catch (e) {
+            openStatus((e as Error).message, true);
+        }
+    }
+    async function openSamples() {
+        openStatus('Opening the samples…');
+        try {
+            const { folders, pinned } = await host.samples();
+            addPackages(pinned);
+            show(folders.map(takeIn));
+        } catch (e) {
+            openStatus((e as Error).message, true);
+        }
+    }
+
+    const openPathForm = (closed: string[]) => `<form class="open-path" autocomplete="off" spellcheck="false">
+        <label for="o-path">Folder <span>its path on this computer: a package folder, with a dpm.json</span></label>
+        <div class="path-row"><input id="o-path" placeholder="~/my-beliefs"><button type="submit" class="primary">Open</button></div>
+        <p class="status" aria-live="polite"></p></form>
+      ${closed.length ? `<h3>Opened before, now closed</h3><ul class="links">${closed.map(closedRow).join('')}</ul>` : ''}`;
+    const closedRow = (n: string) =>
+        `<li><button type="button" data-act="open-pkg" data-pkg="${esc(n)}">${dot(n)}<span>${esc(titleOf(n))}<small>${esc(locals.get(n)?.path ?? 'made here, not on disk')}</small></span></button></li>`;
+    const closedSets = () => [...locals.keys()].filter((n) => !state.open.includes(n));
+
+    /** What Revival shows while no folder is open. */
+    const welcome = () => `<div class="welcome-card">
+      <h1>Open a package folder</h1>
+      <p>Each folder opens as a belief set: its own modules, and every package it depends on, as DPM installed them in its <code>deps/</code>. Open as many as you like, side by side.</p>
+      ${openPathForm(closedSets())}
+      <div class="btn-row"><button type="button" class="ghost" data-act="open-samples">Open the samples</button></div>
+      <p class="note">Nothing is kept between runs: what you open stays open until you close it, or Revival. In the desktop app, this will be a folder picker.</p></div>`;
+
     function openOpenPanel() {
         state.form = { mode: 'open' };
         if (state.view !== 'beliefs') setView('beliefs');
-        const row = (n: string) =>
-            `<li><button type="button" data-act="open-pkg" data-pkg="${esc(n)}">${dot(n)}<span>${esc(titleOf(n))}<small>${esc(n)}/ · ${loadOf(n).decls.length} theorems in its set</small></span></button></li>`;
-        const closed = [...locals.keys()].filter((n) => !state.open.includes(n));
         $('side').innerHTML = `<div id="form">
       <div class="side-head"><h2>Open a belief set</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
       <p class="tipline">Each belief set opens in a box of its own, beside the others: a package folder, and everything it depends on. Revival opens every one the same way.</p>
-      <h3>Package folders on this computer</h3>${closed.length ? `<ul class="links">${closed.map(row).join('')}</ul>` : '<p class="note">All of them are open.</p>'}
-      <div class="btn-row"><button type="button" class="ghost" data-act="new-pkg">+ New package</button></div>
-      <p class="note">In the app, this is a folder picker. A package someone has published is opened the same way, once DPM has put its source in a folder. Opening a set makes it a dependency of nothing, so none of it joins another set.</p></div>`;
+      ${openPathForm(closedSets())}
+      <div class="btn-row"><button type="button" class="ghost" data-act="open-samples">Open the samples</button><button type="button" class="ghost" data-act="new-pkg">+ New package</button></div>
+      <p class="note">In the desktop app, this will be a folder picker. A package someone has published is opened the same way, once DPM has put its source in a folder. Opening a set makes it a dependency of nothing, so none of it joins another set.</p></div>`;
+        field('o-path').focus();
     }
 
     const BIRDS = ['Wren', 'Kite', 'Tern', 'Finch', 'Lark', 'Rook', 'Swift', 'Plover'];
@@ -1511,7 +1581,7 @@ export function startApp(library: Library): void {
       <label for="k-ns">Namespace <span>the first part of its modules' names, so they can't clash with others'</span></label>
       <input id="k-ns" value="${esc(ns)}">
       <label>Depends on <span>all of each is in the new package's set</span></label>
-      <div class="checks">${library.packages.map((p) => `<label title="${esc(p.cid)}"><input type="checkbox" value="${esc(p.cid)}"${p.cid === dep ? ' checked' : ''}>${dot(p.cid)}<code>${esc(titleOf(p.cid))}</code> <small>${esc(holds(p.cid))}</small></label>`).join('')}</div>
+      <div class="checks">${packages.map((p) => `<label title="${esc(p.cid)}"><input type="checkbox" value="${esc(p.cid)}"${p.cid === dep ? ' checked' : ''}>${dot(p.cid)}<code>${esc(titleOf(p.cid))}</code> <small>${esc(holds(p.cid))}</small></label>`).join('')}</div>
       <p class="status" id="k-status" aria-live="polite"></p>
       <p class="note">In the app, Revival would ask DPM to create the package and fetch what it depends on.</p>
       <div class="actions"><button type="button" class="ghost" data-act="cancel">Cancel</button>
@@ -1562,14 +1632,24 @@ export function startApp(library: Library): void {
         state.loads.set(k.name, L);
         state.form = null;
         activate(k.name);
-        persist();
         render(true);
     }
 
     function closeSet(r: string) {
         state.open = state.open.filter((x) => x !== r);
         if (r === MINE && state.open[0]) activate(state.open[0]);
-        persist();
+        if (!state.open.length) {
+            // The last one: back to where Revival starts.
+            MINE = '';
+            state.pkgSel = '';
+            state.form = null;
+            state.sel = null;
+            state.modSel = null;
+            state.scope = { kind: 'all' };
+            state.loaded = null as unknown as Load;
+            $('banner').hidden = true;
+            document.body.classList.remove('composing');
+        }
         render(true);
     }
 
@@ -1600,7 +1680,7 @@ export function startApp(library: Library): void {
     const holderOf = (n: string) => state.open.map(loadOf).find((L) => L.names.includes(n));
     const pkgCount = (n: string) => (holderOf(n) || browseLoad(n)).decls.filter((d) => pkgOf(d) === n).length;
     function pkgRelated(n: string) {
-        const all = [...locals.keys(), ...library.packages.map((p) => p.cid)];
+        const all = [...locals.keys(), ...packages.map((p) => p.cid)];
         return new Set([...depsOf(n), ...all.filter((m) => depsOf(m).includes(n))]);
     }
 
@@ -1611,7 +1691,7 @@ export function startApp(library: Library): void {
     function pkgLayout() {
         const roots = state.open;
         const tree = [...new Set(roots.flatMap((r) => loadOf(r).names))];
-        const pins = library.packages.map((p) => p.cid).filter((n) => !tree.includes(n));
+        const pins = packages.map((p) => p.cid).filter((n) => !tree.includes(n));
         const depth = new Map(roots.map((r) => [r, 0]));
         const walk = (n: string) =>
             depsOf(n).forEach((c) => {
@@ -1697,7 +1777,7 @@ export function startApp(library: Library): void {
         const decls = (holder || browseLoad(n)).decls.filter((d) => pkgOf(d) === n);
         const mods = [...new Set([...decls.map((d) => d.module), ...modulesOf(n)])].sort();
         const sets = state.open.filter((r) => r !== n && loadOf(r).names.includes(n));
-        const users = [...locals.keys(), ...library.packages.map((p) => p.cid)].filter(
+        const users = [...locals.keys(), ...packages.map((p) => p.cid)].filter(
             (m) => depsOf(m).includes(n) && state.open.some((r) => loadOf(r).names.includes(m)),
         );
         const ax = decls.filter((d) => d.kind === 'axiom').length;
@@ -1912,47 +1992,6 @@ export function startApp(library: Library): void {
         box.hidden = false;
     }
 
-    // ---------- Persistence ----------
-
-    // What was read from disk, as a short fingerprint. Edits made here are kept with the fingerprint of the disk
-    // they were made from, so that a change on disk (a file saved in an editor, a dpm install) wins over them.
-    const DISK = (() => {
-        let h = 0x811c9dc5;
-        for (const c of JSON.stringify(library)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
-        return h.toString(36);
-    })();
-    const snapshot = (): Saved => ({
-        disk: DISK,
-        locals: [...locals.values()],
-        open: state.open,
-        active: MINE,
-        view: state.view,
-        mode: state.mode,
-    });
-    function persist() {
-        try {
-            localStorage.setItem(KEY, JSON.stringify(snapshot()));
-        } catch {
-            // Not kept: changes still apply until the page is closed.
-        }
-    }
-    function restore() {
-        let data: Saved | null = null;
-        try {
-            data = JSON.parse(localStorage.getItem(KEY) || 'null') as Saved | null;
-        } catch {
-            // Nothing kept, or something unreadable: start from the library.
-        }
-        if (data?.disk === DISK && data.locals?.length) for (const l of data.locals) locals.set(l.name, l);
-        const open = (data?.open || DEFAULT_OPEN).filter(isLocal);
-        state.open = open.length ? open : [FIRST];
-        MINE = data?.active && state.open.includes(data.active) ? data.active : state.open[0]!;
-        state.files = filesOf(MINE);
-        state.pkgSel = MINE;
-        if (data?.view) state.view = data.view;
-        if (data?.mode) state.mode = data.mode;
-    }
-
     // ---------- Wiring ----------
 
     function setView(v: View) {
@@ -1968,6 +2007,9 @@ export function startApp(library: Library): void {
     }
     function render(fit = false) {
         renderTop();
+        document.body.classList.toggle('nothing-open', !MINE);
+        $('welcome').innerHTML = MINE ? '' : welcome();
+        if (!MINE) return;
         if (state.view === 'beliefs') {
             renderScopes();
             renderHead();
@@ -1998,14 +2040,16 @@ export function startApp(library: Library): void {
         if (state.sel && state.mode === 'graph') tgraph.focus(gid(state.sel));
     }
 
+    /** Drops what was changed here: every open folder goes back to what was last read from disk. */
     function reset() {
-        freshLocals();
-        state.open = [...DEFAULT_OPEN];
+        for (const n of [...locals.keys()]) if (!onDisk.has(n)) locals.delete(n); // made here: not on disk
+        for (const [n, f] of onDisk) locals.set(n, copy(f));
+        state.open = state.open.filter(isLocal);
+        if (!isLocal(FIRST)) FIRST = [...locals.keys()][0] ?? '';
+        MINE = isLocal(MINE) ? MINE : (state.open[0] ?? '');
         state.loads.clear();
         state.browse.clear();
-        MINE = FIRST;
-        state.files = filesOf(FIRST);
-        state.pkgSel = FIRST;
+        state.pkgSel = MINE;
         state.scope = { kind: 'all' };
         state.form = null;
         state.sel = null;
@@ -2013,8 +2057,10 @@ export function startApp(library: Library): void {
         state.lastModule = null;
         document.body.classList.remove('composing');
         state.loaded = null as unknown as Load;
-        reload();
-        persist();
+        if (MINE) {
+            state.files = filesOf(MINE);
+            reload();
+        }
         render(true);
     }
 
@@ -2073,6 +2119,7 @@ export function startApp(library: Library): void {
             checkForm();
         }
         if (a === 'reset') reset();
+        if (a === 'open-samples') void openSamples();
         if (a === 'mod') {
             state.modGraphSel = el.dataset.id ?? null;
             if (state.view === 'modules') {
@@ -2204,7 +2251,23 @@ export function startApp(library: Library): void {
     $('pstage').addEventListener('dblclick', () => pgraph.refit());
     $('mstage').addEventListener('dblclick', () => mgraph.refit());
 
-    restore();
-    reload();
+    document.addEventListener('submit', (e) => {
+        const form = e.target instanceof HTMLFormElement && e.target.classList.contains('open-path') ? e.target : null;
+        if (!form) return;
+        e.preventDefault();
+        void openPath(form.querySelector('input')?.value ?? '');
+    });
+    // A file changed on disk, in an opened folder: it is read again, and wins over what was changed here.
+    host.watch((path) => {
+        if (![...onDisk.values()].some((f) => f.path === path)) return;
+        host.open(path).then(
+            (o) => {
+                takeIn(o);
+                refresh();
+                render();
+            },
+            () => undefined, // Gone, or not a package folder any more: what is open stays as it was.
+        );
+    });
     setView(state.view);
 }

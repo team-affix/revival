@@ -1,4 +1,4 @@
-import { clickTheorem, expect, test } from './fixtures';
+import { clickTheorem, expect, openSamples, test } from './fixtures';
 
 test('opens both sample belief sets side by side', async ({ page }) => {
     await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*19/, /kant-vs-mill\s*8/]);
@@ -67,10 +67,21 @@ test('shows quantifiers by their own name', async ({ page }) => {
     await expect(page.locator('#side .pretty')).toHaveText(/for every X\s*exists Y\s*loves X Y/);
 });
 
-test('keeps changes when the page is opened again', async ({ page }) => {
-    await page.locator('[data-act="new-module"]').click();
-    await page.fill('#m-name', 'Heron7f3a.Kept');
-    await page.locator('#m-add').click();
+test('keeps changes in memory only: they go when Revival is opened again, or on going back to the disk', async ({
+    page,
+}) => {
+    const addModule = async (name: string) => {
+        await page.locator('[data-act="new-module"]').click();
+        await page.fill('#m-name', name);
+        await page.locator('#m-add').click();
+        await expect(page.locator('#scopes')).toContainText(name);
+    };
+    await addModule('Heron7f3a.Kept');
+    await page.locator('.sample-note [data-act="reset"]').click();
+    await expect(page.locator('#scopes')).not.toContainText('Heron7f3a.Kept');
+    await addModule('Heron7f3a.Kept');
     await page.reload();
-    await expect(page.locator('#scopes')).toContainText('Heron7f3a.Kept');
+    await expect(page.locator('#welcome')).toBeVisible();
+    await openSamples(page);
+    await expect(page.locator('#scopes')).not.toContainText('Heron7f3a.Kept');
 });

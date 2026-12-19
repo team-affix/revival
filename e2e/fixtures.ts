@@ -1,16 +1,28 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
-/** Each test starts from the sample, with nothing kept from an earlier one. */
-export const test = base.extend({
+/** Revival as it starts: with nothing open. Each test fails if the page throws. */
+export const fresh = base.extend({
     page: async ({ page }, use) => {
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('/');
-        await page.evaluate(() => localStorage.clear());
-        await page.reload();
-        await expect(page.locator('#stage .node').first()).toBeVisible();
+        await expect(page.locator('#welcome')).toBeVisible();
         await use(page);
         expect(errors, 'errors in the page').toEqual([]);
+    },
+});
+
+/** Opens the sample folders, as the button on the first screen does. */
+export async function openSamples(page: Page) {
+    await page.locator('#welcome [data-act="open-samples"]').click();
+    await expect(page.locator('#stage .node').first()).toBeVisible();
+}
+
+/** Each test starts with the samples open, and nothing else. */
+export const test = fresh.extend({
+    page: async ({ page }, use) => {
+        await openSamples(page);
+        await use(page);
     },
 });
 export { expect };
