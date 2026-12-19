@@ -1,5 +1,5 @@
-// The side panel's width. Drag its left edge (or use the arrow keys on it) to resize it; its button widens it to
-// half the window, or puts it back. Kept in this browser, apart from the belief sets.
+// The side panel's width. Drag its left edge or the button on it (or use the arrow keys on it) to resize it; a click
+// on the button widens it to half the window, or puts it back. Kept in this browser, apart from the belief sets.
 import { $ } from './html';
 
 const KEY = 'revival-side-width';
@@ -45,21 +45,31 @@ export function panelWidth(): void {
     for (const g of document.querySelectorAll<HTMLElement>('.grip')) {
         const view = g.parentElement as HTMLElement;
         const onWiden = (e: Event) => e.target instanceof Element && !!e.target.closest('.widen');
+        // A press anywhere on the grip, its button included, that moves a few pixels is a drag. One that does not
+        // move is a click: on the button, it widens the panel or puts it back.
+        let dragged = false;
         g.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0 || onWiden(e)) return;
+            if (e.button !== 0) return;
             e.preventDefault();
+            dragged = false;
             const right = view.getBoundingClientRect().right;
-            // Follow the pointer on the whole window, not only on the grip: if a browser does not capture the
-            // pointer, or lets the capture go, the drag still follows the pointer and still ends when it is let go.
-            try {
-                g.setPointerCapture(e.pointerId);
-            } catch {
-                // No capture: the window's listeners below are enough.
-            }
-            g.classList.add('drag');
-            document.body.classList.add('resizing');
             const move = (ev: PointerEvent) => {
-                if (ev.pointerId === e.pointerId) set(right - ev.clientX, false);
+                if (ev.pointerId !== e.pointerId) return;
+                if (!dragged) {
+                    if (Math.abs(ev.clientX - e.clientX) < 4) return;
+                    dragged = true;
+                    // Capture the pointer only now: captured from the press, a click on the button would go to the
+                    // grip. And follow it on the whole window, not only on the grip: if a browser does not capture
+                    // it, or lets the capture go, the drag still follows the pointer and still ends when it is let go.
+                    try {
+                        g.setPointerCapture(e.pointerId);
+                    } catch {
+                        // No capture: the window's listeners are enough.
+                    }
+                    g.classList.add('drag');
+                    document.body.classList.add('resizing');
+                }
+                set(right - ev.clientX, false);
             };
             const up = (ev: Event) => {
                 if (ev instanceof PointerEvent && ev.pointerId !== e.pointerId) return;
@@ -67,6 +77,7 @@ export function panelWidth(): void {
                 removeEventListener('pointerup', up);
                 removeEventListener('pointercancel', up);
                 removeEventListener('blur', up);
+                if (!dragged) return;
                 g.classList.remove('drag');
                 document.body.classList.remove('resizing');
                 set(width);
@@ -90,7 +101,13 @@ export function panelWidth(): void {
             else return;
             e.preventDefault();
         });
-        g.querySelector('.widen')?.addEventListener('click', () => {
+        g.querySelector('.widen')?.addEventListener('click', (e: Event) => {
+            // The click that ends a drag started on the button is not a click on it. A click from the keyboard
+            // (detail 0) always is.
+            if (dragged && (e as MouseEvent).detail !== 0) {
+                dragged = false;
+                return;
+            }
             if (g.classList.contains('wide')) set(null);
             else set(Math.max(560, view.clientWidth * 0.5));
         });

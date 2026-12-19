@@ -48,6 +48,25 @@ test('drags the side panel wider and narrower', async ({ page }) => {
     expect(await width()).toBe(before);
 });
 
+test('drags the side panel by its button, which still widens it when clicked', async ({ page }) => {
+    test.skip(page.viewportSize()!.width <= 720, 'On a phone the panel is under the graph, full width.');
+    const width = async () => (await page.locator('#side').boundingBox())!.width;
+    const button = page.locator('#beliefs .widen');
+    const before = await width();
+    const b = (await button.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 - 100, b.y + b.height / 2, { steps: 8 });
+    await page.mouse.up();
+    expect(await width()).toBeCloseTo(before + 100, -1);
+    // The drag was not also a click. Clicks still work: the panel is wide now, so one puts it back, and the next
+    // widens it to half the window.
+    await button.click();
+    expect(await width()).toBe(before);
+    await button.click();
+    expect(await width()).toBeGreaterThan(before + 150);
+});
+
 test('resizes the side panel from the keyboard', async ({ page }) => {
     test.skip(page.viewportSize()!.width <= 720, 'On a phone the panel is under the graph, full width.');
     const width = async () => (await page.locator('#side').boundingBox())!.width;

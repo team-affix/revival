@@ -302,6 +302,9 @@ body.resizing {
     cursor: col-resize;
     user-select: none;
 }
+body.resizing .widen {
+    cursor: col-resize;
+}
 body.resizing .stage {
     pointer-events: none;
 }
