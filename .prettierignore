@@ -1,0 +1,6 @@
+dist
+node_modules
+package-lock.json
+sample
+*.md
+index.html

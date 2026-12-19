@@ -1,0 +1,10 @@
+# My own beliefs. "New theorem" in Revival adds them here, and edits saved here show up in Revival.
+import Ethics.Kant;
+import Ethics.MurdererAtTheDoor;
+
+harm_is_wrong : \X. harms X => wrong X;
+honesty_matters : \X. lies X => harms X;
+
+# Kant's rule applied to the murderer at the door.
+lie_is_wrong = lying_is_wrong lie_to_murderer;
+lie_harms = honesty_matters lie_to_murderer;

@@ -1,0 +1,36 @@
+{
+    "name": "revival",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Revival: explore, argue and keep your beliefs as Unilog packages, shared with DPM.",
+    "license": "MIT",
+    "author": "Team Affix",
+    "type": "module",
+    "engines": {
+        "node": ">=22.12"
+    },
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview",
+        "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+        "test": "vitest run",
+        "e2e": "vite build && playwright test",
+        "lint": "eslint .",
+        "format": "prettier --write ."
+    },
+    "dependencies": {
+        "@team-affix/unilog": "https://github.com/team-affix/unilog/releases/download/v0.3.5/team-affix-unilog-0.3.5.tgz"
+    },
+    "devDependencies": {
+        "@eslint/js": "^9.39.5",
+        "@playwright/test": "1.63.0",
+        "@types/node": "^22.20.8",
+        "eslint": "^9.39.5",
+        "prettier": "^3.10.3",
+        "typescript": "^5.9.3",
+        "typescript-eslint": "^8.76.0",
+        "vite": "^7.3.8",
+        "vitest": "^5.1.2"
+    }
+}
