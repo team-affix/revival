@@ -49,19 +49,32 @@ export function panelWidth(): void {
             if (e.button !== 0 || onWiden(e)) return;
             e.preventDefault();
             const right = view.getBoundingClientRect().right;
-            g.setPointerCapture(e.pointerId);
+            // Follow the pointer on the whole window, not only on the grip: if a browser does not capture the
+            // pointer, or lets the capture go, the drag still follows the pointer and still ends when it is let go.
+            try {
+                g.setPointerCapture(e.pointerId);
+            } catch {
+                // No capture: the window's listeners below are enough.
+            }
             g.classList.add('drag');
             document.body.classList.add('resizing');
-            const move = (ev: PointerEvent) => set(right - ev.clientX, false);
-            const up = () => {
-                g.removeEventListener('pointermove', move);
+            const move = (ev: PointerEvent) => {
+                if (ev.pointerId === e.pointerId) set(right - ev.clientX, false);
+            };
+            const up = (ev: Event) => {
+                if (ev instanceof PointerEvent && ev.pointerId !== e.pointerId) return;
+                removeEventListener('pointermove', move);
+                removeEventListener('pointerup', up);
+                removeEventListener('pointercancel', up);
+                removeEventListener('blur', up);
                 g.classList.remove('drag');
                 document.body.classList.remove('resizing');
                 set(width);
             };
-            g.addEventListener('pointermove', move);
-            g.addEventListener('pointerup', up, { once: true });
-            g.addEventListener('pointercancel', up, { once: true });
+            addEventListener('pointermove', move);
+            addEventListener('pointerup', up);
+            addEventListener('pointercancel', up);
+            addEventListener('blur', up);
         });
         g.addEventListener('dblclick', (e) => {
             if (!onWiden(e)) set(null);

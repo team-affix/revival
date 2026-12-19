@@ -23,3 +23,38 @@ test('widens the side panel, and puts it back', async ({ page }) => {
     await page.locator('#beliefs .widen').click();
     expect(await width()).toBe(before);
 });
+
+test('drags the side panel wider and narrower', async ({ page }) => {
+    test.skip(page.viewportSize()!.width <= 720, 'On a phone the panel is under the graph, full width.');
+    const width = async () => (await page.locator('#side').boundingBox())!.width;
+    const drag = async (by: number) => {
+        const g = (await page.locator('#beliefs .grip').boundingBox())!;
+        const y = g.y + 20; // above the button
+        await page.mouse.move(g.x + g.width / 2, y);
+        await page.mouse.down();
+        await page.mouse.move(g.x + g.width / 2 + by, y, { steps: 8 });
+        await page.mouse.up();
+    };
+    const before = await width();
+    await drag(-150);
+    expect(await width()).toBeCloseTo(before + 150, -1);
+    await drag(60);
+    expect(await width()).toBeCloseTo(before + 90, -1);
+    // Kept across a reload.
+    await page.reload();
+    expect(await width()).toBeCloseTo(before + 90, -1);
+    // Double-click puts it back.
+    await page.locator('#beliefs .grip').dblclick({ position: { x: 6, y: 20 } });
+    expect(await width()).toBe(before);
+});
+
+test('resizes the side panel from the keyboard', async ({ page }) => {
+    test.skip(page.viewportSize()!.width <= 720, 'On a phone the panel is under the graph, full width.');
+    const width = async () => (await page.locator('#side').boundingBox())!.width;
+    const before = await width();
+    await page.locator('#beliefs .grip').focus();
+    await page.keyboard.press('ArrowLeft');
+    expect(await width()).toBe(before + 40);
+    await page.keyboard.press('ArrowRight');
+    expect(await width()).toBe(before);
+});
