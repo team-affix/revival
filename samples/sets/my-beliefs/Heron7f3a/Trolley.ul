@@ -1,0 +1,5 @@
+# My view of the trolley problem: killing is wrong, even to save lives.
+import Ethics.Trolley;
+
+killing_is_wrong : \X. kills X => wrong X;
+pulling_the_lever_is_wrong = killing_is_wrong pulling_the_lever_kills;

@@ -1,0 +1,4 @@
+# The trolley problem: a runaway trolley will kill five people, unless you pull a lever that turns it onto
+# another track, where it kills one.
+pulling_the_lever_kills : kills pulling_the_lever;
+pulling_the_lever_saves : saves_lives pulling_the_lever;

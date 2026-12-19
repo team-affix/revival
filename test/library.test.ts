@@ -12,7 +12,7 @@ describe('reading package folders from disk', () => {
         const mine = library.folders.find((f) => f.name === 'my-beliefs')!;
         expect(mine.namespace).toBe('Heron7f3a');
         expect(mine.path).toBe(path.resolve('samples/sets/my-beliefs'));
-        expect(Object.keys(mine.files)).toEqual(['Heron7f3a/Beliefs.ul']);
+        expect(Object.keys(mine.files).sort()).toEqual(['Heron7f3a/Beliefs.ul', 'Heron7f3a/Trolley.ul']);
         const deps = JSON.parse(fs.readFileSync('samples/sets/my-beliefs/dpm.json', 'utf8')) as { deps: string[] };
         expect(mine.deps).toEqual(deps.deps);
         expect([...mine.deps].sort()).toEqual(
@@ -21,7 +21,7 @@ describe('reading package folders from disk', () => {
     });
 
     it('finds every package installed in deps/, and every pinned one, each once, by CID', () => {
-        expect(library.packages).toHaveLength(7);
+        expect(library.packages).toHaveLength(6);
         for (const p of library.packages) expect(p.cid).toMatch(/^bafy[a-z2-7]+$/);
         // Every package any of them depends on is there.
         const cids = new Set(library.packages.map((p) => p.cid));
@@ -30,6 +30,10 @@ describe('reading package folders from disk', () => {
         const kant = library.packages.find((p) => p.cid === holding('Ethics.Kant'))!;
         expect(Object.keys(kant.files)).toEqual(['Ethics/Kant.ul']);
         expect(kant.deps).toEqual([holding('Ethics.Core')]);
+        // A package can hold several modules: these two are in one package, so they have one CID.
+        expect(holding('Ethics.Trolley')).toBe(holding('Ethics.MurdererAtTheDoor'));
+        const cases = library.packages.find((p) => p.cid === holding('Ethics.Trolley'))!;
+        expect(Object.keys(cases.files).sort()).toEqual(['Ethics/MurdererAtTheDoor.ul', 'Ethics/Trolley.ul']);
     });
 
     it('fails, as DPM does, on a folder whose dependencies are not installed', () => {
@@ -62,9 +66,7 @@ describe('reading package folders from disk', () => {
 
     it('reads pinned packages by their CIDs, and nothing else in that folder', () => {
         const pinned = readPinned('samples/pinned');
-        expect(pinned.map((p) => p.cid).sort()).toEqual(
-            ['Ethics.Mill', 'Arithmetic.Peano', 'Logic.Quantifiers'].map(holding).sort(),
-        );
+        expect(pinned.map((p) => p.cid).sort()).toEqual(['Ethics.Mill', 'Arithmetic.Peano'].map(holding).sort());
     });
 
     it('names a folder with no modules yet from its folder name', () => {

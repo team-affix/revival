@@ -47,6 +47,17 @@ export function host(samples: Samples): Plugin {
                     return;
                 changed(dir);
             });
+            // A folder in it went while it was being looked at (deleted, or deps/ replaced by dpm install). Left
+            // alone, this error would stop the server: instead, watch again once things settle, if it is still there.
+            w.on('error', () => {
+                w.close();
+                watching.delete(dir);
+                setTimeout(() => {
+                    if (!fs.existsSync(dir)) return;
+                    watch(dir);
+                    changed(dir);
+                }, 500);
+            });
             watching.set(dir, w);
         } catch {
             // It can't be watched: a change shows when the folder is opened again.

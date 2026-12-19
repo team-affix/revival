@@ -19,12 +19,12 @@ test('starts with nothing open, and nothing to show but a way to open a folder',
 
 test('opens a package folder by its path, with what it depends on', async ({ page }) => {
     await open(page, mine);
-    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*19/]);
+    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/]);
     await expect(page.locator('#stage .hull.box')).toHaveCount(1);
     // Another, beside it, from the panel.
     await page.locator('[data-act="open-ws"]').click();
     await open(page, path.resolve('samples/sets/kant-vs-mill'));
-    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*19/, /kant-vs-mill\s*8/]);
+    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/, /kant-vs-mill\s*10/]);
     // The same folder again is the one already open.
     await page.locator('[data-act="open-ws"]').click();
     await open(page, mine);
@@ -45,7 +45,7 @@ test('closing the last belief set goes back to the start, where it can be opened
     await page.locator('[data-act="close-ws"]').first().click();
     await expect(page.locator('#welcome')).toBeVisible();
     await page.locator('#welcome [data-act="open-pkg"]', { hasText: 'my-beliefs' }).click();
-    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*19/]);
+    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/]);
 });
 
 test('shows a change made on disk, in a folder that is open', async ({ page }) => {
@@ -53,12 +53,12 @@ test('shows a change made on disk, in a folder that is open', async ({ page }) =
     fs.cpSync(mine, dir, { recursive: true });
     try {
         await open(page, dir);
-        await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*19/]);
+        await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/]);
         fs.appendFileSync(
             path.join(dir, 'Heron7f3a', 'Beliefs.ul'),
             '\nsaved_in_an_editor : \\X. lies X => wrong X;\n',
         );
-        await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*20/]);
+        await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*37/]);
     } finally {
         fs.rmSync(path.dirname(dir), { recursive: true });
     }

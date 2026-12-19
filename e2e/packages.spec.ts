@@ -34,8 +34,9 @@ test('draws each package round its modules in the theorem graph, and opens it fr
 test('shows every module in the Modules view, with what it imports and what imports it', async ({ page }) => {
     await page.locator('#v-modules').click();
     const nodes = page.locator('#mstage .node');
-    await expect(nodes).toHaveCount(9);
-    await expect(page.locator('#mstage .hull-label.pkg')).toHaveCount(9);
+    await expect(nodes).toHaveCount(12);
+    // One circle per package, round every module it holds: 12 modules in 8 packages.
+    await expect(page.locator('#mstage .hull-label.pkg')).toHaveCount(8);
     await nodes
         .filter({ has: page.locator('text.label', { hasText: /^Ethics\.Kant$/ }) })
         .locator('.body')

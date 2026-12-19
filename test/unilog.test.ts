@@ -6,7 +6,7 @@ describe('loading a package with Unilog', () => {
         for (const root of [
             'my-beliefs',
             'kant-vs-mill',
-            ...['Logic.Quantifiers', 'Arithmetic.Peano', 'Ethics.Mill'].map(holding),
+            ...['Logic.Quantifiers', 'Arithmetic.Order', 'Ethics.Mill'].map(holding),
         ])
             expect(tree(root).problems, root).toEqual([]);
     });

@@ -61,6 +61,21 @@ save as you make it.
 | `samples/sources/<label>/` | The published packages' own folders, before `dpm pack`. The label is only a folder name: a package has no name, and Revival never reads these. |
 | `samples/make.json` | Which package depends on which, by label, for the script below. |
 
+A package can hold any number of modules, and the samples have both kinds:
+
+| Package (label) | Its modules |
+| --- | --- |
+| `logic` | `Logic.Prelude`, `Logic.Quantifiers` (which imports `Logic.Prelude`, in the same package) |
+| `ethics-cases` | `Ethics.MurdererAtTheDoor`, `Ethics.Trolley` |
+| `arithmetic` (pinned) | `Arithmetic.Peano`, `Arithmetic.Order` |
+| `ethics-core`, `kant`, `mill` | one each: `Ethics.Core`, `Ethics.Kant`, `Ethics.Mill` |
+| `my-beliefs` (a folder) | `Heron7f3a.Beliefs`, `Heron7f3a.Trolley` |
+| `kant-vs-mill` (a folder) | `Debate.Clash` |
+
+Depending on a package puts all of its modules in the set, whichever of them are imported: my-beliefs depends
+on `logic` and imports neither of its modules, yet both are in its set; kant-vs-mill holds `Ethics.Trolley`,
+though only `Ethics.MurdererAtTheDoor` is imported.
+
 To change a published package, edit it in `samples/sources/`, then make the samples again. Its CID changes, and
 so do the CIDs of everything that depends on it:
 

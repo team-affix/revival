@@ -1848,7 +1848,8 @@ export function startApp(host: Host): void {
     const mgraph = new ForceGraph<ModNode>($<SVGSVGElement>('mstage'), {
         linkDistance: 70,
         charge: 900,
-        anchor: 0.12,
+        anchor: 0.25,
+        linkStrength: 0.04, // imports only nudge: where a module sits is its package's place
         collide: 26,
         labelRoom: 30,
         renderNode(g, n, make) {
@@ -1873,6 +1874,20 @@ export function startApp(host: Host): void {
         const { place, statusOf, clsOf, tree } = pkgLayout();
         const mods = allModules();
         if (state.modGraphSel && !mods.has(state.modGraphSel)) state.modGraphSel = null;
+        // Each package gets a place of its own, so that its modules stay together in its circle: the packages at one
+        // depth are spread down their column, and pinned packages along a band above them all.
+        const pkgs = [...new Set([...mods.values()].map((m) => m.pkg))].sort((a, b) => colorIndex(a) - colorIndex(b));
+        const spot = new Map<string, { x: number; y: number; sx: number; sy: number }>();
+        const columns = new Map<number, string[]>();
+        for (const p of pkgs.filter((p) => tree.includes(p))) {
+            const x = place(p, 420, 260).x;
+            (columns.get(x) ?? columns.set(x, []).get(x)!).push(p);
+        }
+        for (const [x, ps] of columns)
+            ps.forEach((p, i) => spot.set(p, { x, y: (i - (ps.length - 1) / 2) * 215, sx: 1, sy: 1 }));
+        const top = Math.min(0, ...[...spot.values()].map((a) => a.y)) - 250;
+        const pinned = pkgs.filter((p) => !tree.includes(p));
+        pinned.forEach((p, i) => spot.set(p, { x: (i - (pinned.length - 1) / 2) * 320, y: top, sx: 1, sy: 1 }));
         const nodes: ModNode[] = [...mods.values()].map((m) => {
             const count = theoremsOf(m.pkg, m.module).length;
             return {
@@ -1884,7 +1899,7 @@ export function startApp(host: Host): void {
                 status: statusOf(m.pkg),
                 r: 13 + 2.6 * Math.sqrt(count),
                 group: pkgRegion(m.pkg),
-                anchor: place(m.pkg, 330, 240),
+                anchor: spot.get(m.pkg),
                 labelWidth: m.module.length * 7.5,
                 cls: `p m ${clsOf(m.pkg)}`,
                 style: `--c:${colorOf(m.pkg)}`,

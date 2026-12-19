@@ -1,7 +1,7 @@
 import { clickTheorem, expect, openSamples, test } from './fixtures';
 
 test('opens both sample belief sets side by side', async ({ page }) => {
-    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*19/, /kant-vs-mill\s*8/]);
+    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/, /kant-vs-mill\s*10/]);
     await expect(page.locator('#stage .hull.box')).toHaveCount(2);
     await expect(page.locator('#side h2')).toHaveText('my-beliefs');
 });
@@ -43,7 +43,7 @@ test('writes a new theorem, checked as it is typed', async ({ page }) => {
     await expect(page.locator('#f-prop')).toHaveValue('wrong answering_the_murderer');
     await page.locator('#f-add').click();
     await expect(page.locator('#side .badge')).toHaveText('∴ Inference');
-    await expect(page.locator('#scopes .ws').first()).toContainText('20');
+    await expect(page.locator('#scopes .ws').first()).toContainText('37');
 });
 
 test('adds a module, shown before it has theorems', async ({ page }) => {
