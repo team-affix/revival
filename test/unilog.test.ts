@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { tree } from './load';
+import { holding, tree } from './load';
 
 describe('loading a package with Unilog', () => {
-    it('checks every package in the sample', () => {
-        for (const root of ['my-beliefs', 'kant-vs-mill', 'quantifiers', 'peano', 'mill'])
+    it('checks every folder and package in samples/', () => {
+        for (const root of [
+            'my-beliefs',
+            'kant-vs-mill',
+            ...['Logic.Quantifiers', 'Arithmetic.Peano', 'Ethics.Mill'].map(holding),
+        ])
             expect(tree(root).problems, root).toEqual([]);
     });
 
@@ -31,7 +35,7 @@ describe('loading a package with Unilog', () => {
     });
 
     it('keeps the gap a quantifier is handed, for showing', () => {
-        const L = tree('quantifiers');
+        const L = tree(holding('Logic.Quantifiers'));
         const d = L.byKey.get('Logic.Quantifiers.nobody_is_perfect')!;
         expect(d.prop).toBe('none perfect');
         expect(d.view).toBe('none \\X. perfect X');

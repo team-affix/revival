@@ -17,9 +17,11 @@
         "test": "vitest run",
         "e2e": "vite build && playwright test",
         "lint": "eslint .",
-        "format": "prettier --write ."
+        "format": "prettier --write .",
+        "samples": "node scripts/make-samples.mjs"
     },
     "dependencies": {
+        "@team-affix/dpm": "https://github.com/team-affix/dpm/releases/download/v0.7.1/team-affix-dpm-0.7.1.tgz",
         "@team-affix/unilog": "https://github.com/team-affix/unilog/releases/download/v0.3.5/team-affix-unilog-0.3.5.tgz"
     },
     "devDependencies": {

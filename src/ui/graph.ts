@@ -70,6 +70,10 @@ export interface GraphGroup {
     style?: string;
     /** A box's horizontal offset, as it is packed beside the others. */
     off?: number;
+    /** What clicking its label does, for screen readers (by default: about this belief set, or this module). */
+    what?: string;
+    /** Its label goes under its circle, not over it: for a circle round circles that have labels of their own. */
+    under?: boolean;
 }
 interface Group<N> extends GraphGroup {
     depth: number;
@@ -268,7 +272,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                     'text-anchor': g.box ? 'start' : 'middle',
                     tabindex: 0,
                     role: 'button',
-                    'aria-label': `${g.label}: ${g.box ? 'about this belief set' : 'about this module'}`,
+                    'aria-label': `${g.label}: ${g.what ?? (g.box ? 'about this belief set' : 'about this module')}`,
                     'data-group': g.id,
                 },
                 this.labelLayer,
@@ -588,7 +592,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                 continue;
             }
             set(g.circle, { cx, cy, r: R });
-            set(g.text, { x: cx, y: cy - R - 8 });
+            set(g.text, { x: cx, y: g.under ? cy + R + 17 : cy - R - 8 });
         }
         for (const l of this.links) {
             const s = l.s,

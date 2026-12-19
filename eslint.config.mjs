@@ -20,4 +20,10 @@ export default tseslint.config(
             '@typescript-eslint/no-non-null-assertion': 'off',
         },
     },
+    {
+        // Scripts run by Node, in plain JavaScript: no types to check them against.
+        files: ['scripts/**/*.mjs'],
+        extends: [tseslint.configs.disableTypeChecked],
+        languageOptions: { globals: { console: 'readonly', process: 'readonly' } },
+    },
 );

@@ -1,6 +1,8 @@
 # Design: Revival version 1
 
 Status: in progress. Steps 1 and 3 of the delivery plan are built, in the browser for now; the rest is a proposal.
+The folders it opens are real DPM projects on disk, read through DPM's library; it doesn't yet write to them,
+or talk to IPFS.
 
 This is what the first version of Revival does, and no more. [Revival](revival.md) and
 [the Revival experience](revival-experience.md) describe where it may go later. Where they differ from this
@@ -152,8 +154,9 @@ So the files are the only record. If you edit `Stances.ul` by hand, or write a m
 
 ### The main window
 
-Revival has two views, switched at the top of the window: **Beliefs**, the statements themselves (below), and
-**Packages**, the packages they come from ([below](#packages)).
+Revival has three views, switched at the top of the window: **Beliefs**, the statements themselves (below);
+**Modules**, the modules that hold them and what each imports ([below](#modules)); and **Packages**, the
+packages that hold the modules and what each depends on ([below](#packages)).
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -189,10 +192,12 @@ Revival has two views, switched at the top of the window: **Beliefs**, the state
   - **My package**, each **dependency** and each package you're **browsing**, down to single modules.
 - **Middle: a live graph of the statements.** Each theorem is a node, and each proof links to what it uses,
   with an arrow. The graph is force-directed and alive, as in Obsidian: nodes push each other apart, links
-  pull, and theorems gather in regions by module. Regions nest by the module's dotted name: `Ethics.Kant`
-  and `Ethics.Core` are circles inside an `Ethics` circle, even when they come from different packages, and a
-  name part with a single module under it is folded into it (`Logic.Prelude` is one circle). A node's colour
-  says which package it comes from. Each region's name is clickable: it opens the module in the right-hand
+  pull, and theorems gather in regions by module. Each package is a circle with a thin solid line, named under
+  it by its short CID (or, for an open folder, its folder name), round the dotted circles of its modules.
+  Inside a package, module circles nest by the module's dotted name: `Ethics.Kant` and `Ethics.Core`, in one
+  package, are circles inside an `Ethics` circle, and a name part with a single module under it is folded into
+  it (`Logic.Prelude` is one circle). A node's colour says which package it comes from, and clicking a
+  package's name shows it in the Packages view. Each region's name is clickable: it opens the module in the right-hand
   panel (its package and file, what it imports and what imports it, its theorems, and **Show only this
   module**). Clicking a name part like `Ethics` shows the modules under it, which can come from several
   packages: a package can hold several modules, and modules that share a name part can come from different
@@ -366,8 +371,7 @@ something about yours.
 - **Every open set is a package folder, and Revival writes to each the same way.** A package someone else has
   published is opened the same way, once DPM has put its source in a folder. In every set, the dependencies stay
   as published: they are fixed by their CIDs.
-- **Each open set is a dashed box** in the graph, around its module circles, labelled with the package and
-  folder. The boxes sit side by side and never contain one another. A theorem that two sets both hold, like a shared
+- **Each open set is a dashed box** in the graph, around its package circles, labelled with its folder. The boxes sit side by side and never contain one another. A theorem that two sets both hold, like a shared
   dependency, is drawn in each box, and selecting it in one lights it up in the others.
 - **You work in one set at a time.** The left column lists the open sets, and below them the scopes of the one
   you're working in; the panel, search, cards, New theorem and New module are about that set. Clicking another box's name,
@@ -441,6 +445,21 @@ Each comes with **Agree** and **Disagree**. Agreeing writes the proof into your 
 record. Disagreeing creates a conflict, which shows you which premise you'd have to give up. Going back and
 forth like this is how someone refines their view without writing anything.
 
+### Modules
+
+Every module on this computer, as a live graph like the others: each module is a node, sized by how many
+theorems it holds, inside a circle for the package that holds it, with arrows from each module to what it
+imports. Packages are placed as in the Packages view: the open folders on the left, what they depend on to the
+right, and pinned packages outside every tree in a band above.
+
+Revival finds what an import names the way Unilog does: in the importing package, then in the packages it
+depends on. Selecting a module shows its package (with its full CID), its file, its axioms and inferences, what
+it imports and what imports it, each a link, and **Show its theorems**.
+
+This is where packages and modules part ways. A package can depend on a package that none of its modules
+imports: in the samples, the package holding `Ethics.Kant` depends on the one holding `Ethics.Core`, but
+`Ethics.Kant` imports nothing. The Packages view shows that dependency; the Modules view shows no arrow.
+
 ### Packages
 
 A view of the packages themselves, drawn as a live graph you can move around in, not a list. Like the
@@ -460,8 +479,11 @@ right from the open package, and pinned packages outside the tree float in a ban
                                      ⚠ 1 conflict
 ```
 
-- **Names.** A package has no name of its own: it is its CID. So Revival names a package by the modules it
-  holds (`Ethics.Kant`), with the start of its CID under it. The open package is named by its folder.
+- **Names.** A package has no name of its own: it is its CID. So Revival shows a package by its CID, with the
+  modules it holds itself under it (`Ethics.Kant`): not those of the packages it depends on, which have nodes
+  of their own. Every CID DPM makes starts with `bafybei`, so the short form shows its end (`bafy…k5uqru`);
+  the full CID is in the package's details. An open folder isn't published, so it has no CID yet: it is
+  named by its folder.
 - **Your tree.** The open package is the root, and every package it depends on is a node, with arrows from
   each package to what it depends on. Every node in the tree is believed. A node's size shows how many
   statements it holds, and a mark shows any conflict in it.

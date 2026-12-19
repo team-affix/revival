@@ -1,0 +1,9 @@
+{
+    "roots": [
+        ".",
+        "deps/*"
+    ],
+    "check": [
+        "Debate"
+    ]
+}

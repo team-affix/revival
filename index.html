@@ -14,6 +14,7 @@
   <div class="pkg" id="pkg"></div>
   <nav class="views" aria-label="View">
     <button id="v-beliefs" class="on" type="button">Theorems</button>
+    <button id="v-modules" type="button">Modules</button>
     <button id="v-packages" type="button">Packages</button>
   </nav>
   <div class="search">
@@ -44,6 +45,14 @@
   <aside id="side"></aside>
 </main>
 
+<main id="modules" class="view" hidden>
+  <section id="mcanvas">
+    <svg id="mstage" class="stage" role="img" aria-label="Module graph: every module, in its package"></svg>
+    <p class="hint">Drag modules to move them. Arrows point to what a module imports. Each solid circle is a package; packages in a dashed band above are pinned on this computer but not in any open set.</p>
+  </section>
+  <div class="grip" data-grip="mside" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" tabindex="0"><button type="button" class="widen" aria-label="Widen the panel" title="Widen the panel"></button></div>
+  <aside id="mside"></aside>
+</main>
 <main id="packages" class="view" hidden>
   <section id="pcanvas">
     <svg id="pstage" class="stage" role="img" aria-label="Dependency graph of my-beliefs"></svg>
@@ -55,7 +64,7 @@
 
 <div id="tip" hidden></div>
 
-<p class="sample-note">Sample packages from Unilog's examples, with made-up CIDs. Theorems are checked by the real Unilog checker, running in this page. Changes are kept in this browser only. <button type="button" class="linkish" data-act="reset">Reset the sample</button></p>
+<p class="sample-note">Package folders read from disk through DPM: real packages, with real CIDs. Theorems are checked by the real Unilog checker, running in this page. Changes made here aren't written to disk yet: they are kept in this browser, until a file on disk changes. <button type="button" class="linkish" data-act="reset">Go back to what is on disk</button></p>
 
 <script type="module" src="/src/main.ts"></script>
 </body>

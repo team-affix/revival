@@ -1,5 +1,5 @@
 import './style.css';
-import { sample } from './model/sample';
+import library from 'virtual:revival/library';
 import { startApp } from './ui/app';
 
-startApp(sample);
+startApp(library);

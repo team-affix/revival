@@ -1,0 +1,17 @@
+{
+    "about": "Read only by scripts/make-samples.mjs, never by Revival. Packages have no names: these labels are the folder names under sources/, used here to say which package depends on which before their CIDs exist.",
+    "packages": {
+        "ethics-core": [],
+        "logic-prelude": [],
+        "murderer-at-the-door": [],
+        "peano": [],
+        "kant": ["ethics-core"],
+        "mill": ["ethics-core"],
+        "quantifiers": ["logic-prelude"]
+    },
+    "sets": {
+        "my-beliefs": ["kant", "murderer-at-the-door", "logic-prelude"],
+        "kant-vs-mill": ["ethics-core", "kant", "mill", "murderer-at-the-door"]
+    },
+    "pinned": ["mill", "peano", "quantifiers"]
+}

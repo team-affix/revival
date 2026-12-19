@@ -20,9 +20,9 @@ import { $, esc, field } from './html';
 import { panelWidth } from './panel-width';
 import { atomsOf, reading, statement, steps } from './words';
 
-const KEY = 'revival-v1';
+const KEY = 'revival-v2';
 
-type View = 'beliefs' | 'packages';
+type View = 'beliefs' | 'modules' | 'packages';
 type Mode = 'graph' | 'cards';
 type Kind = 'all' | 'axiom' | 'inference';
 type Scope = { kind: 'all' } | { kind: 'module' | 'package' | 'browse'; name: string };
@@ -59,7 +59,18 @@ interface PkgNode extends GraphNode {
     status: string;
 }
 
+/** A module in the modules graph: its id is `<package>::<module>`, since two packages could hold the same name. */
+interface ModNode extends GraphNode {
+    t: 'mod';
+    pkg: string;
+    module: string;
+    count: number;
+    status: string;
+}
+
 interface Saved {
+    /** Which version of the folders on disk the saved files were edited from: if the disk changed, they are dropped. */
+    disk?: string;
     locals?: Folder[];
     open?: string[];
     active?: string;
@@ -67,18 +78,18 @@ interface Saved {
     mode?: Mode;
 }
 
-export function startApp(sample: Library): void {
-    const byName = new Map(sample.packages.map((p) => [p.name, p]));
-    const FIRST = sample.folders[0]!.name; // the folder Revival starts in
+export function startApp(library: Library): void {
+    const byName = new Map(library.packages.map((p) => [p.cid, p]));
+    const FIRST = library.folders[0]!.name; // the folder Revival starts in
     // Package folders on this computer: the sources Revival opens, each as a belief set, and writes to. Every one is
     // opened the same way: Revival doesn't know whose is whose. What they depend on is fixed by its CID.
     const locals = new Map<string, Folder>();
     const freshLocals = () => {
         locals.clear();
-        for (const f of sample.folders) locals.set(f.name, { ...f, deps: [...f.deps], files: { ...f.files } });
+        for (const f of library.folders) locals.set(f.name, { ...f, deps: [...f.deps], files: { ...f.files } });
     };
     freshLocals();
-    const DEFAULT_OPEN = sample.folders.map((f) => f.name);
+    const DEFAULT_OPEN = library.folders.map((f) => f.name);
     let MINE = FIRST; // the root of the belief set being worked in: one of the open ones
     const isLocal = (n: string) => locals.has(n);
     const local = (n: string): Folder => {
@@ -108,6 +119,8 @@ export function startApp(sample: Library): void {
         sel: null as string | null, // selected theorem's key
         modSel: null as string | null, // selected module (or name part, like Ethics), from a region's label
         pkgSel: MINE,
+        modGraphSel: null as string | null, // selected module in the modules graph: "<package>::<module>"
+
         loaded: null as unknown as Load, // the last load that checked: set by reload() before anything is shown
         browse: new Map<string, Load>(), // package name -> its load, for packages outside the tree
         form: null as { mode: FormMode; key?: string } | null, // while a form is open
@@ -150,23 +163,28 @@ export function startApp(sample: Library): void {
               ? `${name}/${localPath(file)}`
               : `deps/${cidOf(name)}/${localPath(file)}`;
     };
-    // A package has no name of its own, only its CID, so Revival names it by the modules it holds. (The sample
-    // gives each package a short id, like "kant", but only to tie the sample together: it is never shown.)
+    // A package has no name of its own, only its CID, so Revival shows it by its CID, with the modules it holds
+    // beside it. An open folder isn't published, so it has no CID yet: its folder name stands for it. Every CID
+    // DPM makes starts with "bafybei", so a short CID shows its end.
     const modulesOf = (name: string) => Object.keys(filesOf(name)).map(moduleOfPath).sort();
-    const titleOf = (name: string) => {
-        if (isLocal(name)) return name;
+    const cidTag = (cid: string) => `${cid.slice(0, 4)}…${cid.slice(-6)}`;
+    const shortCid = (name: string) => (isLocal(name) ? 'package folder' : cidTag(cidOf(name)));
+    const titleOf = (name: string) => (isLocal(name) ? name : shortCid(name));
+    /** The modules a package holds itself, not those of the packages it depends on. */
+    const holds = (name: string, most = 3) => {
         const ms = modulesOf(name);
-        return ms.length > 2 ? `${ms[0]} + ${ms.length - 1} more` : ms.join(', ');
+        return ms.length > most ? `${ms.slice(0, most - 1).join(', ')} + ${ms.length - most + 1} more` : ms.join(', ');
     };
-    const shortCid = (name: string) => (isLocal(name) ? 'package folder' : `${cidOf(name).slice(0, 12)}…`);
-    const colorOf = (name: string): string =>
+    /** Where a package comes in the order Revival gives colours: the first open folder, the published packages,
+     * then the other folders. */
+    const colorIndex = (name: string): number =>
         name === FIRST
-            ? 'var(--fire)'
-            : PALETTE[
-                  (isLocal(name)
-                      ? sample.packages.length + [...locals.keys()].filter((n) => n !== FIRST).indexOf(name)
-                      : sample.packages.findIndex((p) => p.name === name)) % PALETTE.length
-              ]!;
+            ? -1
+            : isLocal(name)
+              ? library.packages.length + [...locals.keys()].filter((n) => n !== FIRST).indexOf(name)
+              : library.packages.findIndex((p) => p.cid === name);
+    const colorOf = (name: string): string =>
+        name === FIRST ? 'var(--fire)' : PALETTE[colorIndex(name) % PALETTE.length]!;
 
     /** Loads a tree with Unilog: every module in every package of it is held, not only what is imported. */
     function loadTree(root: string, mine: Files = state.files): Load {
@@ -247,6 +265,9 @@ export function startApp(sample: Library): void {
     }
 
     const dot = (n: string) => `<i class="dot" style="--c:${colorOf(n)}"></i>`;
+    /** A package in a list: its short CID, and the modules it holds under it. */
+    const pkgName = (n: string) =>
+        `<em class="pk"><code>${esc(titleOf(n))}</code><small>${esc(holds(n, 2)) || 'no modules'}</small></em>`;
 
     function renderScopes() {
         const L = state.loaded;
@@ -256,7 +277,7 @@ export function startApp(sample: Library): void {
             s.kind === k && (n === undefined || ('name' in s && s.name === n)) ? ' on' : '';
         const mineMods = Object.keys(state.files).map(moduleOfPath).sort();
         const deps = L.names.filter((n) => n !== MINE);
-        const outside = sample.packages.map((p) => p.name).filter((n) => !L.names.includes(n));
+        const outside = library.packages.map((p) => p.cid).filter((n) => !L.names.includes(n));
         $('scopes').innerHTML =
             `<h3>Open belief sets</h3>` +
             state.open
@@ -280,14 +301,14 @@ export function startApp(sample: Library): void {
             deps
                 .map(
                     (n) =>
-                        `<button type="button" data-scope="package" data-name="${esc(n)}" class="${on('package', n)}" title="${esc(cidOf(n))}">${dot(n)}${esc(titleOf(n))} <span>${count((d) => pkgOf(d) === n)}</span></button>`,
+                        `<button type="button" data-scope="package" data-name="${esc(n)}" class="${on('package', n)}" title="${esc(cidOf(n))}">${dot(n)}${pkgName(n)} <span>${count((d) => pkgOf(d) === n)}</span></button>`,
                 )
                 .join('') +
             `<h3>Pinned, outside the set</h3>` +
             outside
                 .map(
                     (n) =>
-                        `<button type="button" data-scope="browse" data-name="${esc(n)}" class="browse${on('browse', n)}" title="${esc(cidOf(n))}">${esc(titleOf(n))} <span>browse</span></button>`,
+                        `<button type="button" data-scope="browse" data-name="${esc(n)}" class="browse${on('browse', n)}" title="${esc(cidOf(n))}">${pkgName(n)} <span>browse</span></button>`,
                 )
                 .join('');
     }
@@ -317,10 +338,13 @@ export function startApp(sample: Library): void {
             ];
         }
         if (s.kind === 'package')
-            return [titleOf(s.name), `A dependency, so all of it is in the set: deps/${cidOf(s.name)}`];
+            return [
+                `Package ${titleOf(s.name)}`,
+                `Holds ${holds(s.name, 99)}. A dependency, so all of it is in the set: deps/${cidOf(s.name)}`,
+            ];
         return [
-            titleOf(s.name),
-            `Pinned on this computer (${cidOf(s.name)}) but not a dependency: nothing here is in the set.`,
+            `Package ${titleOf(s.name)}`,
+            `Holds ${holds(s.name, 99)}. Pinned on this computer (${cidOf(s.name)}) but not a dependency: nothing here is in the set.`,
         ];
     }
 
@@ -407,10 +431,42 @@ export function startApp(sample: Library): void {
         mod: boolean;
         kids: Region[];
     }
+    /** A package's region in a graph, round its modules: its id within a belief set's ids. */
+    const pkgRegion = (pkg: string) => `#pkg:${pkg}`;
+    /** A package's name on a graph: an open folder's name, or a published package's short CID. */
+    const pkgLabel = (pkg: string, owner: string, browse: boolean) =>
+        pkg === owner && !browse ? `${titleOf(pkg)} · this package` : titleOf(pkg);
     /**
-     * A region for each module, nested by its dotted name: Ethics.Kant and Ethics.Core are circles inside an
-     * Ethics circle. A name part with a single module under it, and no theorems of its own, is folded into that
-     * module (Logic.Prelude is one circle). Returns the regions, and where each module's theorems gather.
+     * Places items round a centre one (if there is one), far enough apart for their sizes. Returns where each one
+     * goes, and how far they reach from the middle.
+     */
+    function arrange<I>(items: I[], centre: I | null, sizeOf: (i: I) => number, tight = false) {
+        const mid = centre ?? (items.length === 1 ? items[0]! : null);
+        const ring = items.filter((i) => i !== mid);
+        const at = new Map<I, { x: number; y: number }>();
+        if (mid != null) at.set(mid, { x: 0, y: 0 });
+        // Tight: just far enough for the ring to clear the middle and for its items to fit round it.
+        const loose = tight ? ring.reduce((a, i) => a + 2 * sizeOf(i), 0) / (2 * Math.PI) : 200 + 40 * ring.length;
+        const R = ring.length
+            ? Math.max(loose, (mid != null ? sizeOf(mid) : 0) + Math.max(...ring.map(sizeOf)) + 40)
+            : 0;
+        let halfW = mid != null ? sizeOf(mid) : 0,
+            halfH = halfW;
+        ring.forEach((t, i) => {
+            const a = (i / ring.length) * 2 * Math.PI - Math.PI / 2 + (mid != null ? 0.5 : 0);
+            const x = R * Math.cos(a) * 1.3,
+                y = R * Math.sin(a);
+            at.set(t, { x, y });
+            halfW = Math.max(halfW, Math.abs(x) + sizeOf(t));
+            halfH = Math.max(halfH, Math.abs(y) + sizeOf(t));
+        });
+        return { at, halfW, halfH };
+    }
+    /**
+     * A region for each package, round the regions of its modules. A package's modules are nested by their dotted
+     * names: Ethics.Kant and Ethics.Core, in one package, are circles inside an Ethics circle. A name part with a
+     * single module under it, and no theorems of its own, is folded into that module (Logic.Prelude is one
+     * circle). Returns the regions, and where each module's theorems gather.
      */
     function moduleRegions(
         decls: Theorem[],
@@ -422,27 +478,31 @@ export function startApp(sample: Library): void {
     ) {
         const pkgOfModule = new Map(decls.map((d) => [d.module, pkgOf(d)]));
         for (const m of empties) pkgOfModule.set(m, owner);
+        const modulesIn = new Map<string, string[]>();
+        for (const [m, p] of pkgOfModule) (modulesIn.get(p) || modulesIn.set(p, []).get(p)!).push(m);
         interface Trie {
             path: string;
             kids: Map<string, Trie>;
             mod: boolean;
         }
-        const root: Trie = { path: '', kids: new Map(), mod: false };
-        for (const m of pkgOfModule.keys()) {
-            let t = root;
-            m.split('.').forEach((part, i, parts) => {
-                if (!t.kids.has(part))
-                    t.kids.set(part, { path: parts.slice(0, i + 1).join('.'), kids: new Map(), mod: false });
-                t = t.kids.get(part)!;
-            });
-            t.mod = true;
-        }
         const fold = (t: Trie): Region => {
             const kids = [...t.kids.values()].map(fold);
             return !t.mod && kids.length === 1 && t.path ? kids[0]! : { path: t.path, mod: t.mod, kids };
         };
-        const top = fold(root).kids;
-        const modsUnder = (t: Region): string[] => [...(t.mod ? [t.path] : []), ...t.kids.flatMap(modsUnder)];
+        /** A package's top regions: its modules, nested by name. */
+        const regionsOf = (mods: string[]): Region[] => {
+            const root: Trie = { path: '', kids: new Map(), mod: false };
+            for (const m of mods) {
+                let t = root;
+                m.split('.').forEach((part, i, parts) => {
+                    if (!t.kids.has(part))
+                        t.kids.set(part, { path: parts.slice(0, i + 1).join('.'), kids: new Map(), mod: false });
+                    t = t.kids.get(part)!;
+                });
+                t.mod = true;
+            }
+            return fold(root).kids;
+        };
         const groups: GraphGroup[] = [];
         const anchors = new Map<string, { x: number; y: number; s: number }>();
         const count = new Map<string, number>();
@@ -453,17 +513,13 @@ export function startApp(sample: Library): void {
             const own = 24 + 16 * Math.sqrt(t.mod ? count.get(t.path) || 0 : 0);
             return t.kids.length ? Math.max(own, spread(t) * 1.2 + Math.max(...t.kids.map(size)) + 20) : own;
         };
-        const visit = (t: Region, parent: Region | null, x: number, y: number) => {
-            const pkgs = new Set(modsUnder(t).map((m) => pkgOfModule.get(m)));
-            const one = pkgs.size === 1 ? [...pkgs][0] : null;
-            const mine = one === owner && !browse;
+        const visit = (t: Region, parent: Region | null, pkg: string, x: number, y: number) => {
+            const mine = pkg === owner && !browse;
             groups.push({
                 id: prefix + t.path,
-                parent: parent ? prefix + parent.path : boxed ? `${prefix}#box` : undefined,
-                label:
-                    (parent ? t.path.slice(parent.path.length + 1) : t.path) +
-                    (mine && !parent && !boxed ? ' · this package' : ''),
-                style: `--c:${one ? colorOf(one) : 'var(--soft)'}`,
+                parent: prefix + (parent ? parent.path : pkgRegion(pkg)),
+                label: parent ? t.path.slice(parent.path.length + 1) : t.path,
+                style: `--c:${colorOf(pkg)}`,
                 cls: `${t.mod ? 'module' : 'ns'}${mine ? ' mine' : ''}`,
             });
             anchors.set(t.path, { x, y, s: 1 });
@@ -471,28 +527,28 @@ export function startApp(sample: Library): void {
             const rr = spread(t);
             t.kids.forEach((k, i) => {
                 const a = (i / n) * 2 * Math.PI - Math.PI / 2 + 0.3;
-                visit(k, t, x + rr * Math.cos(a) * 1.2, y + rr * Math.sin(a));
+                visit(k, t, pkg, x + rr * Math.cos(a) * 1.2, y + rr * Math.sin(a));
             });
         };
-        // This package's modules in the middle, the rest around them.
-        const isMine = (t: Region) => !browse && modsUnder(t).every((m) => pkgOfModule.get(m) === owner);
-        const centre = top.find(isMine) || (top.length === 1 ? top[0]! : null);
-        const ring = top.filter((t) => t !== centre);
-        if (centre) visit(centre, null, 0, 0);
-        const R = ring.length
-            ? Math.max(200 + 40 * ring.length, (centre ? size(centre) : 0) + Math.max(...ring.map(size)) + 40)
-            : 0;
-        let halfW = centre ? size(centre) : 0,
-            halfH = halfW;
-        ring.forEach((t, i) => {
-            const a = (i / ring.length) * 2 * Math.PI - Math.PI / 2 + (centre ? 0.5 : 0);
-            const x = R * Math.cos(a) * 1.3,
-                y = R * Math.sin(a);
-            visit(t, null, x, y);
-            halfW = Math.max(halfW, Math.abs(x) + size(t));
-            halfH = Math.max(halfH, Math.abs(y) + size(t));
-        });
-        return { groups, anchors, halfW, halfH };
+        // Each package's modules round its middle; this package in the middle of the set, the others round it.
+        const pkgs = [...modulesIn.keys()].sort((a, b) => colorIndex(a) - colorIndex(b));
+        const inner = new Map(pkgs.map((p) => [p, arrange(regionsOf(modulesIn.get(p)!), null, size)]));
+        const reach = (p: string) => Math.max(inner.get(p)!.halfW, inner.get(p)!.halfH) + 30;
+        const outer = arrange(pkgs, !browse && pkgs.includes(owner) ? owner : null, reach, true);
+        for (const p of pkgs) {
+            const { x, y } = outer.at.get(p)!;
+            groups.push({
+                id: prefix + pkgRegion(p),
+                parent: boxed ? `${prefix}#box` : undefined,
+                label: pkgLabel(p, owner, browse),
+                style: `--c:${colorOf(p)}`,
+                cls: `pkg${p === owner && !browse ? ' mine' : ''}`,
+                what: 'show this package in the Packages view',
+                under: true,
+            });
+            for (const [t, a] of inner.get(p)!.at) visit(t, null, p, x + a.x, y + a.y);
+        }
+        return { groups, anchors, halfW: outer.halfW, halfH: outer.halfH };
     }
 
     /**
@@ -640,6 +696,10 @@ export function startApp(sample: Library): void {
     function groupClick(id: string): void {
         if (state.form) return;
         const [r, path] = splitId(id);
+        if (path.startsWith('#pkg:')) {
+            state.pkgSel = path.slice('#pkg:'.length);
+            return setView('packages');
+        }
         if (path === '#box') {
             activate(r);
             state.sel = null;
@@ -673,14 +733,16 @@ export function startApp(sample: Library): void {
         tgraph.highlight(state.sel ? gid(state.sel) : null, rel, off);
     }
 
-    function tip(n: ((TNode | PkgNode) & Placed) | null, e: Event) {
+    function tip(n: ((TNode | PkgNode | ModNode) & Placed) | null, e: Event) {
         const t = $('tip');
         if (!n) {
             t.hidden = true;
             return;
         }
-        if (n.t === 'pkg')
-            t.innerHTML = `<b>${esc(modulesOf(n.id).join(', '))}</b><small>${n.count} theorems · ${esc(n.status)} · ${esc(isLocal(n.id) ? 'not published' : cidOf(n.id))}</small>`;
+        if (n.t === 'mod')
+            t.innerHTML = `<b>${esc(n.module)}</b><small>${n.count} theorems · in ${esc(titleOf(n.pkg))} · ${esc(n.status)}</small>`;
+        else if (n.t === 'pkg')
+            t.innerHTML = `<b>${esc(isLocal(n.id) ? n.id : cidOf(n.id))}</b><small>Holds ${esc(holds(n.id, 99) || 'no modules')} · ${n.count} theorems · ${esc(n.status)}${isLocal(n.id) ? ' · not published' : ''}</small>`;
         else if (n.t === 'empty')
             t.innerHTML = `<b>${esc(n.module)}</b><small>A module of ${esc(titleOf(n.ws))} with no theorems yet. Click to see it.</small>`;
         else {
@@ -1449,7 +1511,7 @@ export function startApp(sample: Library): void {
       <label for="k-ns">Namespace <span>the first part of its modules' names, so they can't clash with others'</span></label>
       <input id="k-ns" value="${esc(ns)}">
       <label>Depends on <span>all of each is in the new package's set</span></label>
-      <div class="checks">${sample.packages.map((p) => `<label><input type="checkbox" value="${esc(p.name)}"${p.name === dep ? ' checked' : ''}>${dot(p.name)}${esc(titleOf(p.name))} <small>${esc(shortCid(p.name))}</small></label>`).join('')}</div>
+      <div class="checks">${library.packages.map((p) => `<label title="${esc(p.cid)}"><input type="checkbox" value="${esc(p.cid)}"${p.cid === dep ? ' checked' : ''}>${dot(p.cid)}<code>${esc(titleOf(p.cid))}</code> <small>${esc(holds(p.cid))}</small></label>`).join('')}</div>
       <p class="status" id="k-status" aria-live="polite"></p>
       <p class="note">In the app, Revival would ask DPM to create the package and fetch what it depends on.</p>
       <div class="actions"><button type="button" class="ghost" data-act="cancel">Cancel</button>
@@ -1538,15 +1600,18 @@ export function startApp(sample: Library): void {
     const holderOf = (n: string) => state.open.map(loadOf).find((L) => L.names.includes(n));
     const pkgCount = (n: string) => (holderOf(n) || browseLoad(n)).decls.filter((d) => pkgOf(d) === n).length;
     function pkgRelated(n: string) {
-        const all = [...locals.keys(), ...sample.packages.map((p) => p.name)];
+        const all = [...locals.keys(), ...library.packages.map((p) => p.cid)];
         return new Set([...depsOf(n), ...all.filter((m) => depsOf(m).includes(n))]);
     }
 
-    function renderPkgGraph(fit: boolean) {
-        // Every open belief set's tree: their roots on the left, what they depend on to the right.
+    /**
+     * Where each package goes: every open belief set's tree, their roots on the left and what they depend on to the
+     * right, by depth; pinned packages outside every tree in a band above.
+     */
+    function pkgLayout() {
         const roots = state.open;
         const tree = [...new Set(roots.flatMap((r) => loadOf(r).names))];
-        const pins = sample.packages.map((p) => p.name).filter((n) => !tree.includes(n));
+        const pins = library.packages.map((p) => p.cid).filter((n) => !tree.includes(n));
         const depth = new Map(roots.map((r) => [r, 0]));
         const walk = (n: string) =>
             depsOf(n).forEach((c) => {
@@ -1557,11 +1622,36 @@ export function startApp(sample: Library): void {
                 }
             });
         roots.forEach(walk);
+        const place = (n: string, dx: number, dy: number) => {
+            const inTree = tree.includes(n);
+            const root = roots.includes(n);
+            const dp = inTree ? (depth.get(n) ?? 0) : Math.max(0, ...depsOf(n).map((c) => depth.get(c) ?? 1)) - 0.5;
+            return {
+                x: dp * dx,
+                y: root ? 60 + (roots.indexOf(n) - (roots.length - 1) / 2) * dy : inTree ? 60 : -230 * (dy / 170),
+                sx: 1,
+                sy: root ? 1 : inTree ? 0.35 : 1.5,
+            };
+        };
+        const statusOf = (n: string) =>
+            roots.includes(n)
+                ? n === MINE
+                    ? 'the set being worked in'
+                    : 'an open belief set'
+                : tree.includes(n)
+                  ? 'a dependency, in a set'
+                  : 'pinned, outside every open set';
+        const clsOf = (n: string) =>
+            roots.includes(n) ? `root${n === MINE ? ' cur' : ''}` : tree.includes(n) ? 'tree' : 'pin';
+        return { roots, tree, pins, place, statusOf, clsOf };
+    }
+
+    function renderPkgGraph(fit: boolean) {
+        const { roots, tree, pins, place } = pkgLayout();
         // Dependencies flow left to right by depth; pinned packages outside the tree float in a band above.
         const nodes: PkgNode[] = [...tree, ...pins].map((n) => {
             const inTree = tree.includes(n);
             const root = roots.includes(n);
-            const dp = inTree ? (depth.get(n) ?? 0) : Math.max(0, ...depsOf(n).map((c) => depth.get(c) ?? 1)) - 0.5;
             const count = pkgCount(n);
             return {
                 t: 'pkg',
@@ -1570,13 +1660,8 @@ export function startApp(sample: Library): void {
                 r: 20 + 3.2 * Math.sqrt(count),
                 title: titleOf(n),
                 labelWidth: titleOf(n).length * 8.5,
-                anchor: {
-                    x: dp * 210,
-                    y: root ? 60 + (roots.indexOf(n) - (roots.length - 1) / 2) * 170 : inTree ? 60 : -230,
-                    sx: 1,
-                    sy: root ? 1 : inTree ? 0.35 : 1.5,
-                },
-                sub: shortCid(n),
+                anchor: place(n, 210, 170),
+                sub: holds(n, 2) || 'no modules',
                 status: root
                     ? n === MINE
                         ? 'the set being worked in'
@@ -1602,13 +1687,17 @@ export function startApp(sample: Library): void {
         pgraph.highlight(state.pkgSel, pkgRelated(state.pkgSel));
     }
 
+    /** A package to click, in a side panel: its short CID (or folder name), and the modules it holds. */
+    const pkgChip = (n: string) =>
+        `<button type="button" class="chip" data-act="pkg-of" data-pkg="${esc(n)}" title="${esc(isLocal(n) ? n : cidOf(n))}: ${esc(holds(n, 99))}">${dot(n)}${esc(titleOf(n))}</button>`;
+
     function renderPkgSide() {
         const n = state.pkgSel;
         const holder = holderOf(n);
         const decls = (holder || browseLoad(n)).decls.filter((d) => pkgOf(d) === n);
         const mods = [...new Set([...decls.map((d) => d.module), ...modulesOf(n)])].sort();
         const sets = state.open.filter((r) => r !== n && loadOf(r).names.includes(n));
-        const users = [...locals.keys(), ...sample.packages.map((p) => p.name)].filter(
+        const users = [...locals.keys(), ...library.packages.map((p) => p.cid)].filter(
             (m) => depsOf(m).includes(n) && state.open.some((r) => loadOf(r).names.includes(m)),
         );
         const ax = decls.filter((d) => d.kind === 'axiom').length;
@@ -1620,25 +1709,156 @@ export function startApp(sample: Library): void {
               : ['browse', 'Pinned, outside every open set'];
         $('pside').innerHTML =
             `<span class="badge ${status[0]}" style="--c:${colorOf(n)}">${esc(status[1])}</span><h2>${esc(titleOf(n))}</h2>` +
-            `<dl class="facts">${isLocal(n) ? `<dt>Folder</dt><dd><code>${esc(n)}/</code></dd><dt>Namespace</dt><dd>${esc(local(n).namespace)}</dd>` : `<dt>CID</dt><dd><code>${esc(cidOf(n))}</code></dd>`}` +
+            `<dl class="facts">${isLocal(n) ? `<dt>Folder</dt><dd><code>${esc(n)}/</code></dd><dt>Namespace</dt><dd>${esc(local(n).namespace)}</dd>` : `<dt>CID</dt><dd><code class="cid">${esc(cidOf(n))}</code></dd>`}` +
             `<dt>Axioms</dt><dd>${ax}</dd><dt>Inferences</dt><dd>${decls.length - ax}</dd>` +
-            `<dt>Modules</dt><dd>${mods.map(esc).join(', ') || 'none'}</dd>` +
-            `<dt>Depends on</dt><dd>${
-                depsOf(n)
-                    .map((m) => esc(titleOf(m)))
-                    .join('; ') || 'nothing'
-            }</dd>` +
-            (users.length ? `<dt>Used by</dt><dd>${users.map((m) => esc(titleOf(m))).join('; ')}</dd>` : '') +
+            `<dt>Modules</dt><dd>${mods.length ? `<div class="chips">${mods.map((m) => `<button type="button" class="chip" data-act="mod" data-id="${esc(modId(n, m))}">${esc(m)}</button>`).join('')}</div>` : 'none'}</dd>` +
+            `<dt>Depends on</dt><dd>${depsOf(n).length ? `<div class="chips">${depsOf(n).map(pkgChip).join('')}</div>` : 'nothing'}</dd>` +
+            (users.length ? `<dt>Used by</dt><dd><div class="chips">${users.map(pkgChip).join('')}</div></dd>` : '') +
             `</dl>` +
             (isLocal(n)
                 ? ''
-                : `<p class="note">A package has no name, only its CID. Revival names it by the modules it holds.</p>`) +
+                : `<p class="note">A package has no name, only its CID. Revival shows the end of its CID, and the modules it holds itself: those of the packages it depends on are in those packages.</p>`) +
             `<div class="btn-row"><button type="button" class="primary" data-act="show-pkg" data-pkg="${esc(n)}">Show its theorems</button>` +
             (open || !isLocal(n)
                 ? ''
                 : `<button type="button" class="ghost" data-act="open-pkg" data-pkg="${esc(n)}">Open it beside the others</button>`) +
             (isLocal(n) ? '' : `<button type="button" class="ghost" data-copy="${esc(cidOf(n))}">Copy CID</button>`) +
             `</div>`;
+    }
+
+    // ---------- Modules graph ----------
+
+    const modId = (pkg: string, m: string) => `${pkg}::${m}`;
+    const filesNow = (pkg: string): Files => (pkg === MINE ? state.files : filesOf(pkg));
+    interface ModuleInfo {
+        id: string;
+        pkg: string;
+        module: string;
+        file: string;
+        /** The modules it imports, as Unilog finds them from its package: ids, or the name when none is found. */
+        imports: string[];
+    }
+    /** Every module on this computer: those in the open sets' trees, then those of pinned packages outside them. */
+    function allModules(): Map<string, ModuleInfo> {
+        const { tree, pins } = pkgLayout();
+        const out = new Map<string, ModuleInfo>();
+        const named = new Map<string, string[]>(); // package -> its modules
+        for (const pkg of [...tree, ...pins]) named.set(pkg, Object.keys(filesNow(pkg)).map(moduleOfPath));
+        // Unilog looks for an imported module in the package's own tree: the package, then what it depends on.
+        const find = (pkg: string, name: string) => {
+            const p = treeOf(pkg).find((q) => named.get(q)?.includes(name));
+            return p == null ? name : modId(p, name);
+        };
+        for (const pkg of [...tree, ...pins])
+            for (const [file, text] of Object.entries(filesNow(pkg))) {
+                const module = moduleOfPath(file);
+                const id = modId(pkg, module);
+                out.set(id, { id, pkg, module, file, imports: importsOf(text).map((m) => find(pkg, m)) });
+            }
+        return out;
+    }
+    const theoremsOf = (pkg: string, module: string) =>
+        (holderOf(pkg) || browseLoad(pkg)).decls.filter((d) => pkgOf(d) === pkg && d.module === module);
+    const modRelated = (mods: Map<string, ModuleInfo>, id: string) =>
+        new Set([
+            ...(mods.get(id)?.imports ?? []),
+            ...[...mods.values()].filter((m) => m.imports.includes(id)).map((m) => m.id),
+        ]);
+
+    const mgraph = new ForceGraph<ModNode>($<SVGSVGElement>('mstage'), {
+        linkDistance: 70,
+        charge: 900,
+        anchor: 0.12,
+        collide: 26,
+        labelRoom: 30,
+        renderNode(g, n, make) {
+            make('circle', { class: 'body', r: n.r }, g);
+            make('text', { class: 'count', y: 5 }, g).textContent = String(n.count);
+            make('text', { class: 'label', y: n.r + 16 }, g).textContent = n.module;
+        },
+        onClick: (id) => {
+            state.modGraphSel = id;
+            renderModSide();
+            const mods = allModules();
+            mgraph.highlight(id, id ? modRelated(mods, id) : new Set());
+        },
+        onGroupClick: (id) => {
+            state.pkgSel = id.slice('#pkg:'.length);
+            setView('packages');
+        },
+        onHover: tip,
+    });
+
+    function renderModGraph(fit: boolean) {
+        const { place, statusOf, clsOf, tree } = pkgLayout();
+        const mods = allModules();
+        if (state.modGraphSel && !mods.has(state.modGraphSel)) state.modGraphSel = null;
+        const nodes: ModNode[] = [...mods.values()].map((m) => {
+            const count = theoremsOf(m.pkg, m.module).length;
+            return {
+                t: 'mod',
+                id: m.id,
+                pkg: m.pkg,
+                module: m.module,
+                count,
+                status: statusOf(m.pkg),
+                r: 13 + 2.6 * Math.sqrt(count),
+                group: pkgRegion(m.pkg),
+                anchor: place(m.pkg, 330, 240),
+                labelWidth: m.module.length * 7.5,
+                cls: `p m ${clsOf(m.pkg)}`,
+                style: `--c:${colorOf(m.pkg)}`,
+                aria: `${m.module}, a module in ${titleOf(m.pkg)}: ${count} theorems, ${m.imports.length} imports`,
+            };
+        });
+        const groups: GraphGroup[] = [...new Set(nodes.map((n) => n.pkg))].map((pkg) => ({
+            id: pkgRegion(pkg),
+            label: isLocal(pkg) ? `${pkg} · folder` : titleOf(pkg),
+            style: `--c:${colorOf(pkg)}`,
+            cls: `pkg${tree.includes(pkg) ? '' : ' pin'}`,
+            what: 'show this package in the Packages view',
+            under: true,
+        }));
+        const links: GraphLink[] = [];
+        for (const m of mods.values())
+            for (const i of m.imports)
+                if (mods.has(i)) links.push({ source: m.id, target: i, cls: tree.includes(m.pkg) ? '' : 'pin' });
+        mgraph.setData(nodes, links, groups, { fit });
+        mgraph.highlight(state.modGraphSel, state.modGraphSel ? modRelated(mods, state.modGraphSel) : new Set());
+    }
+
+    function renderModSide() {
+        const mods = allModules();
+        const id = state.modGraphSel;
+        const m = id ? mods.get(id) : undefined;
+        const chip = (x: string) => {
+            const t = mods.get(x);
+            return t
+                ? `<button type="button" class="chip" data-act="mod" data-id="${esc(x)}" title="In ${esc(titleOf(t.pkg))}">${dot(t.pkg)}${esc(t.module)}</button>`
+                : `<span class="chip missing" title="No package on this computer holds it">${esc(x)}</span>`;
+        };
+        if (!m) {
+            const pkgs = new Set([...mods.values()].map((x) => x.pkg));
+            $('mside').innerHTML =
+                `<h2>Modules</h2>` +
+                `<p class="note">Every module on this computer, in a circle for the package that holds it. Arrows point to what a module imports. Click a module to see it, or a package's name to see the package.</p>` +
+                `<dl class="facts"><dt>Modules</dt><dd>${mods.size}</dd><dt>Packages</dt><dd>${pkgs.size}</dd></dl>`;
+            return;
+        }
+        const ds = theoremsOf(m.pkg, m.module);
+        const ax = ds.filter((d) => d.kind === 'axiom').length;
+        const users = [...mods.values()].filter((x) => x.imports.includes(m.id)).map((x) => x.id);
+        const { statusOf, clsOf } = pkgLayout();
+        const where = isLocal(m.pkg) ? `${m.pkg}/${m.file}` : `deps/${m.pkg}/${m.file}`;
+        $('mside').innerHTML =
+            `<span class="badge ${clsOf(m.pkg).split(' ')[0] === 'pin' ? 'browse' : clsOf(m.pkg).split(' ')[0]}" style="--c:${colorOf(m.pkg)}">${esc(statusOf(m.pkg)[0]!.toUpperCase() + statusOf(m.pkg).slice(1))}</span>` +
+            `<h2>${esc(m.module)}</h2>` +
+            `<dl class="facts"><dt>Package</dt><dd><button type="button" class="linkish" data-act="pkg-of" data-pkg="${esc(m.pkg)}">${dot(m.pkg)}${esc(titleOf(m.pkg))}</button>${isLocal(m.pkg) ? '' : `<br><code class="cid">${esc(m.pkg)}</code>`}</dd>` +
+            `<dt>File</dt><dd><code>${esc(where)}</code></dd>` +
+            `<dt>Axioms</dt><dd>${ax}</dd><dt>Inferences</dt><dd>${ds.length - ax}</dd>` +
+            `<dt>Imports</dt><dd>${m.imports.length ? `<div class="chips">${m.imports.map(chip).join('')}</div>` : 'nothing'}</dd>` +
+            `<dt>Imported by</dt><dd>${users.length ? `<div class="chips">${users.map(chip).join('')}</div>` : 'nothing'}</dd></dl>` +
+            `<div class="btn-row"><button type="button" class="primary" data-act="mod-theorems" data-id="${esc(m.id)}">Show its theorems</button></div>`;
     }
 
     // ---------- Search ----------
@@ -1694,7 +1914,15 @@ export function startApp(sample: Library): void {
 
     // ---------- Persistence ----------
 
+    // What was read from disk, as a short fingerprint. Edits made here are kept with the fingerprint of the disk
+    // they were made from, so that a change on disk (a file saved in an editor, a dpm install) wins over them.
+    const DISK = (() => {
+        let h = 0x811c9dc5;
+        for (const c of JSON.stringify(library)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+        return h.toString(36);
+    })();
     const snapshot = (): Saved => ({
+        disk: DISK,
         locals: [...locals.values()],
         open: state.open,
         active: MINE,
@@ -1713,9 +1941,9 @@ export function startApp(sample: Library): void {
         try {
             data = JSON.parse(localStorage.getItem(KEY) || 'null') as Saved | null;
         } catch {
-            // Nothing kept, or something unreadable: start from the sample.
+            // Nothing kept, or something unreadable: start from the library.
         }
-        if (data?.locals?.length) for (const l of data.locals) locals.set(l.name, l);
+        if (data?.disk === DISK && data.locals?.length) for (const l of data.locals) locals.set(l.name, l);
         const open = (data?.open || DEFAULT_OPEN).filter(isLocal);
         state.open = open.length ? open : [FIRST];
         MINE = data?.active && state.open.includes(data.active) ? data.active : state.open[0]!;
@@ -1730,8 +1958,10 @@ export function startApp(sample: Library): void {
     function setView(v: View) {
         state.view = v;
         $('v-beliefs').classList.toggle('on', v === 'beliefs');
+        $('v-modules').classList.toggle('on', v === 'modules');
         $('v-packages').classList.toggle('on', v === 'packages');
         $('beliefs').hidden = v !== 'beliefs';
+        $('modules').hidden = v !== 'modules';
         $('packages').hidden = v !== 'packages';
         $('tip').hidden = true;
         render(true);
@@ -1744,6 +1974,9 @@ export function startApp(sample: Library): void {
             if (state.mode === 'graph') renderGraph(fit);
             else renderCards();
             renderSide();
+        } else if (state.view === 'modules') {
+            renderModGraph(fit);
+            renderModSide();
         } else {
             renderPkgGraph(fit);
             renderPkgSide();
@@ -1783,6 +2016,18 @@ export function startApp(sample: Library): void {
         reload();
         persist();
         render(true);
+    }
+
+    /** The theorems of one module, in the belief set that holds it: the one being worked in if it can. */
+    function showModuleTheorems(pkg: string, module: string) {
+        const set = state.loaded.names.includes(pkg) ? MINE : state.open.find((r) => loadOf(r).names.includes(pkg));
+        state.sel = null;
+        state.modSel = null;
+        if (set) {
+            if (set !== MINE) activate(set);
+            state.scope = { kind: 'module', name: module };
+        } else state.scope = { kind: 'browse', name: pkg };
+        setView('beliefs');
     }
 
     function act(el: HTMLElement) {
@@ -1828,6 +2073,30 @@ export function startApp(sample: Library): void {
             checkForm();
         }
         if (a === 'reset') reset();
+        if (a === 'mod') {
+            state.modGraphSel = el.dataset.id ?? null;
+            if (state.view === 'modules') {
+                renderModSide();
+                const mods = allModules();
+                mgraph.highlight(
+                    state.modGraphSel,
+                    state.modGraphSel ? modRelated(mods, state.modGraphSel) : new Set(),
+                );
+                if (state.modGraphSel) mgraph.focus(state.modGraphSel);
+            } else setView('modules');
+        }
+        if (a === 'pkg-of') {
+            state.pkgSel = el.dataset.pkg ?? MINE;
+            if (state.view !== 'packages') setView('packages');
+            else {
+                renderPkgSide();
+                pgraph.highlight(state.pkgSel, pkgRelated(state.pkgSel));
+            }
+        }
+        if (a === 'mod-theorems') {
+            const m = allModules().get(el.dataset.id ?? '');
+            if (m) showModuleTheorems(m.pkg, m.module);
+        }
         if (a === 'show-pkg') {
             const n = el.dataset.pkg ?? '';
             if (state.open.includes(n)) activate(n);
@@ -1926,12 +2195,14 @@ export function startApp(sample: Library): void {
     });
     panelWidth();
     $('v-beliefs').addEventListener('click', () => setView('beliefs'));
+    $('v-modules').addEventListener('click', () => setView('modules'));
     $('v-packages').addEventListener('click', () => setView('packages'));
     $('new-btn').addEventListener('click', openNew);
     field('q').addEventListener('input', (e) => search((e.target as HTMLInputElement).value));
     field('q').addEventListener('focus', (e) => search((e.target as HTMLInputElement).value));
     $('stage').addEventListener('dblclick', () => tgraph.refit());
     $('pstage').addEventListener('dblclick', () => pgraph.refit());
+    $('mstage').addEventListener('dblclick', () => mgraph.refit());
 
     restore();
     reload();
