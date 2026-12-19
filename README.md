@@ -37,6 +37,27 @@ npm run dev        # http://localhost:5173, reloading as you edit the code or th
 npm run build      # the app, built into dist/, with the sample folders read into it
 ```
 
+## Your own folders
+
+By default Revival opens the samples. To open your own package folders instead, write a `revival.json` that lists
+them, and start Revival with `REVIVAL_CONFIG` set to it:
+
+```json
+{ "open": ["beliefs", "../elsewhere/debate"] }
+```
+
+```bash
+REVIVAL_CONFIG=~/revival/revival.json npm run dev          # PowerShell: $env:REVIVAL_CONFIG="..."; npm run dev
+```
+
+- `open`: the folders to open, side by side, the first one in front. Paths are relative to the `revival.json`.
+  Each must be a DPM project (`dpm init` makes one), with its dependencies installed (`dpm install`).
+- `pinned` (optional): a folder of packages that no open folder depends on, each in a folder named by its CID,
+  to browse. Leave it out for none.
+
+Until Revival writes to disk, write your modules (`<Namespace>/<Module>.ul`) in your editor: Revival shows each
+save as you make it.
+
 ## The samples
 
 `samples/` holds real DPM packages, made with Kubo and the `dpm` command:

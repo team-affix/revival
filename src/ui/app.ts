@@ -297,14 +297,14 @@ export function startApp(library: Library): void {
                 )
                 .join('') +
             (editable() ? `<button type="button" class="add" data-act="new-module">+ New module</button>` : '') +
-            `<h3>Dependencies</h3>` +
+            (deps.length ? `<h3>Dependencies</h3>` : '') +
             deps
                 .map(
                     (n) =>
                         `<button type="button" data-scope="package" data-name="${esc(n)}" class="${on('package', n)}" title="${esc(cidOf(n))}">${dot(n)}${pkgName(n)} <span>${count((d) => pkgOf(d) === n)}</span></button>`,
                 )
                 .join('') +
-            `<h3>Pinned, outside the set</h3>` +
+            (outside.length ? `<h3>Pinned, outside the set</h3>` : '') +
             outside
                 .map(
                     (n) =>

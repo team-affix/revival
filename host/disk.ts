@@ -22,19 +22,24 @@ const subfolders = (dir: string): string[] =>
               .sort()
         : [];
 
-/** What to open: package folders, in the order they are shown, and where pinned packages are. */
+/** What to open: package folders, in the order they are shown, and where pinned packages are, if anywhere. */
 export interface Opened {
     open: string[];
-    pinned: string;
+    pinned?: string;
 }
 
-/** Reads revival.json, which says what to open; its paths are relative to its own folder. */
+/** Reads a revival.json, which says what to open. Its paths are relative to its own folder. */
 export function readOpened(file: string): Opened {
     const data = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Opened>;
     const at = (p: string) => path.resolve(path.dirname(file), p);
-    if (!Array.isArray(data.open) || !data.open.length || typeof data.pinned !== 'string')
-        throw new Error(`${file} must say what to open: { "open": [folder, ...], "pinned": folder }`);
-    return { open: data.open.map(at), pinned: at(data.pinned) };
+    if (
+        !Array.isArray(data.open) ||
+        !data.open.length ||
+        !data.open.every((p) => typeof p === 'string') ||
+        (data.pinned !== undefined && typeof data.pinned !== 'string')
+    )
+        throw new Error(`${file} must say what to open: { "open": [folder, ...], "pinned": folder (optional) }`);
+    return { open: data.open.map(at), ...(data.pinned === undefined ? {} : { pinned: at(data.pinned) }) };
 }
 
 /**
@@ -53,10 +58,11 @@ export function readLibrary({ open, pinned }: Opened): Library {
         const files = unilogFiles(dir);
         return { name, namespace: namespaceOf(name, files), deps: [...tree.root], files };
     });
-    for (const cid of subfolders(pinned)) {
-        if (!isCid(cid) || packages.has(cid)) continue;
-        const dir = path.join(pinned, cid);
-        packages.set(cid, { cid, deps: [...readManifest(dir).deps], files: unilogFiles(dir) });
-    }
+    if (pinned)
+        for (const cid of subfolders(pinned)) {
+            if (!isCid(cid) || packages.has(cid)) continue;
+            const dir = path.join(pinned, cid);
+            packages.set(cid, { cid, deps: [...readManifest(dir).deps], files: unilogFiles(dir) });
+        }
     return { folders, packages: [...packages.values()].sort((a, b) => a.cid.localeCompare(b.cid)) };
 }

@@ -8,12 +8,12 @@ import { readLibrary, readOpened } from './disk';
 const ID = 'virtual:revival/library';
 const RESOLVED = `\0${ID}`;
 
-/** `config`: a revival.json, saying which folders to open and where pinned packages are. */
+/** `config`: a revival.json, saying which folders to open and, if anywhere, where pinned packages are. */
 export function library(config: string): Plugin {
     const file = path.resolve(config);
     const dirs = () => {
         const { open, pinned } = readOpened(file);
-        return [...open, pinned];
+        return pinned ? [...open, pinned] : open;
     };
     const inside = (f: string) =>
         path.resolve(f) === file || dirs().some((d) => path.resolve(f).startsWith(d + path.sep));

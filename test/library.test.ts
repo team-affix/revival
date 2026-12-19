@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readLibrary } from '../host/disk';
+import { readLibrary, readOpened } from '../host/disk';
 import { namespaceOf } from '../src/model/packages';
 import { holding, library } from './load';
 
@@ -35,6 +35,24 @@ describe('reading package folders from disk', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-'));
         fs.writeFileSync(path.join(dir, 'dpm.json'), JSON.stringify({ deps: [holding('Ethics.Kant')] }));
         expect(() => readLibrary({ open: [dir], pinned: path.join(dir, 'pinned') })).toThrow(/dpm install/);
+        fs.rmSync(dir, { recursive: true });
+    });
+
+    it('opens only the folders a revival.json lists, with no pinned packages unless it says where', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-'));
+        fs.mkdirSync(path.join(dir, 'beliefs', 'Ana'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'beliefs', 'dpm.json'), '{ "deps": [] }\n');
+        fs.writeFileSync(path.join(dir, 'beliefs', 'Ana', 'Beliefs.ul'), 'honesty_matters : \\X. lies X => wrong X;\n');
+        fs.writeFileSync(path.join(dir, 'revival.json'), JSON.stringify({ open: ['beliefs'] }));
+        const opened = readOpened(path.join(dir, 'revival.json'));
+        expect(opened).toEqual({ open: [path.join(dir, 'beliefs')] });
+        const lib = readLibrary(opened);
+        expect(lib.folders.map((f) => [f.name, f.namespace, Object.keys(f.files)])).toEqual([
+            ['beliefs', 'Ana', ['Ana/Beliefs.ul']],
+        ]);
+        expect(lib.packages).toEqual([]);
+        fs.writeFileSync(path.join(dir, 'revival.json'), JSON.stringify({ open: [] }));
+        expect(() => readOpened(path.join(dir, 'revival.json'))).toThrow(/must say what to open/);
         fs.rmSync(dir, { recursive: true });
     });
 
