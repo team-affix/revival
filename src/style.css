@@ -524,14 +524,19 @@ body.resizing .stage {
 .hull-label.pkg.pin {
     opacity: 0.6;
 }
-/* In the theorem graph a package is in the background: a faint shade behind its modules, with no line round it, and
-   its CID in small grey type. The theorems, and the modules they are in, are what that graph is for. */
-#stage .hull.pkg circle {
-    fill-opacity: 0.045;
-    stroke: none;
+/* In the theorem graph a package is a small rounded rectangle round its modules' circles: a faint shade and a light
+   line, with its CID in small grey type inside at the bottom. The theorems, and their modules, are what that graph
+   is for. (The dashed box round a whole belief set is the same shape, bigger.) */
+.hull.rect rect {
+    fill: var(--c);
+    fill-opacity: 0.035;
+    stroke: var(--c);
+    stroke-opacity: 0.3;
+    stroke-width: 1;
+    pointer-events: none;
 }
-#stage .hull.pkg.mine circle {
-    fill-opacity: 0.06;
+.hull.rect.mine rect {
+    fill-opacity: 0.05;
 }
 #stage .hull-label.pkg {
     fill: var(--soft);

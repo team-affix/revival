@@ -529,7 +529,8 @@ export function startApp(host: Host): void {
         // Each package's modules round its middle; this package in the middle of the set, the others round it.
         const pkgs = [...modulesIn.keys()].sort((a, b) => colorIndex(a) - colorIndex(b));
         const inner = new Map(pkgs.map((p) => [p, arrange(regionsOf(modulesIn.get(p)!), null, size)]));
-        const reach = (p: string) => Math.max(inner.get(p)!.halfW, inner.get(p)!.halfH) + 30;
+        // How far a package reaches from its middle: to the corners of its rectangle, which sit outside its modules.
+        const reach = (p: string) => Math.hypot(inner.get(p)!.halfW + 14, inner.get(p)!.halfH + 28) + 22;
         const outer = arrange(pkgs, !browse && pkgs.includes(owner) ? owner : null, reach, true);
         for (const p of pkgs) {
             const { x, y } = outer.at.get(p)!;
@@ -540,7 +541,7 @@ export function startApp(host: Host): void {
                 style: `--c:${colorOf(p)}`,
                 cls: `pkg${p === owner && !browse ? ' mine' : ''}`,
                 what: 'show this package in the Packages view',
-                under: true,
+                rect: true,
             });
             for (const [t, a] of inner.get(p)!.at) visit(t, null, p, x + a.x, y + a.y);
         }

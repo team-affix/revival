@@ -60,12 +60,17 @@ interface Link<N> extends GraphLink {
     el: SVGPathElement;
 }
 
-/** A region: a circle round its nodes (a module), or a dashed box (`box`, a whole belief set). */
+/**
+ * A region: a circle round its nodes (a module), a dashed box (`box`, a whole belief set), or a small rounded
+ * rectangle (`rect`, a package).
+ */
 export interface GraphGroup {
     id: string;
     label: string;
     parent?: string | null;
     box?: boolean;
+    /** Drawn as a rounded rectangle close round what it holds, with its name inside at the bottom: a package. */
+    rect?: boolean;
     cls?: string;
     style?: string;
     /** A box's horizontal offset, as it is packed beside the others. */
@@ -258,18 +263,19 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         for (const g of [...this.groups].sort((a, b) => a.depth - b.depth)) {
             g.el = make(
                 'g',
-                { class: `hull ${g.box ? 'box ' : ''}${g.cls || ''}`, style: g.style || '' },
+                { class: `hull ${g.box ? 'box ' : g.rect ? 'rect ' : ''}${g.cls || ''}`, style: g.style || '' },
                 this.hullLayer,
             );
-            // A group with `box` is drawn as a dashed box (a whole belief set); the others as circles (modules).
-            g.circle = g.box ? make('rect', { rx: 22 }, g.el) : make('circle', {}, g.el);
+            // A group with `box` is drawn as a dashed box (a whole belief set), one with `rect` as a smaller rounded
+            // rectangle (a package); the others as circles (modules).
+            g.circle = g.box || g.rect ? make('rect', { rx: g.box ? 22 : 14 }, g.el) : make('circle', {}, g.el);
             // Labels sit in a layer of their own, above every region, so no circle covers one.
             g.text = make(
                 'text',
                 {
                     style: g.style || '',
                     class: `hull-label ${g.box ? 'box-label ' : ''}${g.cls || ''}`,
-                    'text-anchor': g.box ? 'start' : 'middle',
+                    'text-anchor': g.box || g.rect ? 'start' : 'middle',
                     tabindex: 0,
                     role: 'button',
                     'aria-label': `${g.label}: ${g.what ?? (g.box ? 'about this belief set' : 'about this module')}`,
@@ -401,15 +407,16 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                     if (p.box || q.box) {
                         // Boxes keep apart from each other: the one with less overlap gives way, along that axis.
                         if (!p.box || !q.box) continue;
-                        const ox = Math.min(p.box.x1, q.box.x1) - Math.max(p.box.x0, q.box.x0) + 48;
-                        const oy = Math.min(p.box.y1, q.box.y1) - Math.max(p.box.y0, q.box.y0) + 48;
+                        const gap = p.g.rect || q.g.rect ? 16 : 48; // packages sit closer than belief sets
+                        const ox = Math.min(p.box.x1, q.box.x1) - Math.max(p.box.x0, q.box.x0) + gap;
+                        const oy = Math.min(p.box.y1, q.box.y1) - Math.max(p.box.y0, q.box.y0) + gap;
                         if (ox <= 0 || oy <= 0) continue;
                         const alongX =
                             ox / (p.box.x1 - p.box.x0 + q.box.x1 - q.box.x0) <
                             oy / (p.box.y1 - p.box.y0 + q.box.y1 - q.box.y0);
                         const sx = alongX ? Math.sign(q.cx - p.cx || 1) * ox : 0,
                             sy = alongX ? 0 : Math.sign(q.cy - p.cy || 1) * oy;
-                        const f = a * 0.3;
+                        const f = a * (p.g.rect ? 1 : 0.3); // packages give way firmly: they are small
                         for (const n of p.g.members) {
                             n.vx -= sx * f;
                             n.vy -= sy * f;
@@ -553,8 +560,23 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         for (const g of [...this.groups].sort((a, b) => b.depth - a.depth)) {
             const items = this.nodes.filter((n) => n.group === g.id).map((n) => ({ x: n.x, y: n.y, r: n.r }));
             const inner = this.groups.filter((c) => c.parent === g.id && out.has(c.id)).map((c) => out.get(c.id)!);
-            for (const h of inner) items.push({ x: h.cx, y: h.cy, r: h.R + 12 });
+            for (const h of inner)
+                if (h.box) items.push({ x: h.box.x0, y: h.box.y0, r: 12 }, { x: h.box.x1, y: h.box.y1, r: 12 });
+                else items.push({ x: h.cx, y: h.cy, r: h.R + 12 });
             if (!items.length) continue;
+            if (g.rect) {
+                // Close round what it holds: room above for its modules' names, and below for its own.
+                const box = {
+                    x0: Math.min(...items.map((i) => i.x - i.r)) - 12,
+                    x1: Math.max(...items.map((i) => i.x + i.r)) + 12,
+                    y0: Math.min(...items.map((i) => i.y - i.r)) - 26,
+                    y1: Math.max(...items.map((i) => i.y + i.r)) + 26,
+                };
+                const cx = (box.x0 + box.x1) / 2,
+                    cy = (box.y0 + box.y1) / 2;
+                out.set(g.id, { g, cx, cy, R: Math.hypot(box.x1 - cx, box.y1 - cy), box });
+                continue;
+            }
             if (g.box) {
                 // Room round what it holds, and above it for its name and the names of the circles at its top.
                 const box = {
@@ -588,7 +610,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             g.el.style.display = g.text.style.display = '';
             if (box) {
                 set(g.circle, { x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 });
-                set(g.text, { x: box.x0 + 20, y: box.y0 + 26 });
+                set(g.text, g.rect ? { x: box.x0 + 12, y: box.y1 - 9 } : { x: box.x0 + 20, y: box.y0 + 26 });
                 continue;
             }
             set(g.circle, { cx, cy, r: R });

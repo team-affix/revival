@@ -192,9 +192,10 @@ packages that hold the modules and what each depends on ([below](#packages)).
   - **My package**, each **dependency** and each package you're **browsing**, down to single modules.
 - **Middle: a live graph of the statements.** Each theorem is a node, and each proof links to what it uses,
   with an arrow. The graph is force-directed and alive, as in Obsidian: nodes push each other apart, links
-  pull, and theorems gather in regions by module, each a circle with a thin solid line. Packages stay in the
-  background: each is a faint shade behind its modules, with no line round it, and its short CID under it in
-  small grey type ("this package" for the folder the set is opened from).
+  pull, and theorems gather in regions by module, each a circle with a thin solid line. Each package is a small
+  rounded rectangle round its modules, with its short CID inside at the bottom in small grey type ("this
+  package" for the folder the set is opened from): the same shape as the dashed box round a whole belief set,
+  which is itself a package, with everything it depends on.
   Inside a package, module circles nest by the module's dotted name: `Ethics.Kant` and `Ethics.Core`, in one
   package, are circles inside an `Ethics` circle, and a name part with a single module under it is folded into
   it (`Logic.Prelude` is one circle). A node's colour says which package it comes from, and clicking a
