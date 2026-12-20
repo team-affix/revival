@@ -68,6 +68,18 @@ export type RebaseEvent =
  * later the desktop app's main process). Every change is made there; the page then reads the folder again, so what
  * it shows is always what is on disk.
  */
+/** A folder on this computer, as the folder picker shows it: where it is, and the folders in it. */
+export interface FolderList {
+    path: string;
+    /** The user's home folder: where the picker starts. */
+    home: string;
+    /** Each folder from the top of the disk down to this one, to go back up to. */
+    crumbs: { name: string; path: string }[];
+    /** Whether it is a package folder: one with a dpm.json. */
+    package: boolean;
+    folders: { name: string; path: string; package: boolean }[];
+}
+
 export interface Host {
     /** Reads a package folder, by its path on this computer. */
     open(path: string): Promise<Opened>;
@@ -87,6 +99,10 @@ export interface Host {
     pack(folder: string): Promise<Package>;
     /** A new draft in `area`, made from a package (dpm unpack, then dpm install). */
     unpack(cid: string, area: string, name: string): Promise<Opened>;
+    /** The folders in a folder (the home folder when none is given), for the folder picker. */
+    folders(path?: string): Promise<FolderList>;
+    /** Makes a new, empty folder named `name` in `parent`: its path. */
+    makeFolder(parent: string, name: string): Promise<string>;
     /** Rebases the package `root` from `from` to `to`, saying what it does as it goes. */
     rebase(root: string, from: string, to: string, say: (e: RebaseEvent) => void): Promise<void>;
 }

@@ -45,15 +45,16 @@ npm run dev        # http://localhost:5173
 ```
 
 Revival opens straight into its main window, with nothing open. Everything is opened or made from one place:
-**+ Open or create**, in the left column. There, type the path of a package folder to open it, press **Open the
-samples**, or make a **New draft**. Open as many folders as you like: each opens as a belief set, beside the
-others.
+**+ Open or create**, in the left column. There, **Open a folder…** and choose a package folder in the folder
+picker, press **Open the samples**, or make a **New draft**. Open as many folders as you like: each opens as a
+belief set, beside the others. You never type a path: every folder, the drafts folder too, is chosen in the
+folder picker, which starts in your home folder and can make a new folder.
 
 Revival has no settings file. Which folders are open lives in memory until you close them or Revival; the browser
 remembers two things, the width of the side panel and your drafts folder (where **New draft** and **Start a draft
 from it** make folders). The page asks the server it runs on to read and write folders, and to talk to your IPFS
-node, so it needs `npm run dev` (or `npm run build` then `npx vite preview`): in the desktop app, its main process
-will do this, with a folder picker.
+node, and to list the folders the folder picker shows, so it needs `npm run dev` (or `npm run build` then
+`npx vite preview`): in the desktop app, its main process will do this.
 
 ## Your own folders
 

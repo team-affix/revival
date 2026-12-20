@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEPS, isCid, readInstalled, readManifest, readPackageFolder } from '@team-affix/dpm';
-import { namespaceOf, type Files, type Opened, type Package } from '../src/model/packages';
+import { namespaceOf, type Files, type FolderList, type Opened, type Package } from '../src/model/packages';
 
 /** A package's Unilog files, as DPM sees the package: without deps/ and hidden entries. */
 export function unilogFiles(dir: string): Files {
@@ -86,4 +86,51 @@ export function copySamples(dirs: readonly string[]): string[] {
         fs.cpSync(dir, to, { recursive: true });
         return to;
     });
+}
+
+const isDir = (p: string) => {
+    try {
+        return fs.statSync(p).isDirectory();
+    } catch {
+        return false;
+    }
+};
+const isPackage = (dir: string) => fs.existsSync(path.join(dir, 'dpm.json'));
+
+/**
+ * The folders in a folder, for the folder picker: the home folder when none is given. Hidden folders aren't shown,
+ * nor a package's deps/ (what DPM installed: its packages are opened through the package that depends on them).
+ */
+export function listFolders(dir?: string): FolderList {
+    const at = path.resolve(dir ?? os.homedir());
+    if (!isDir(at)) throw new Error(`There is no folder at ${at}`);
+    const pkg = isPackage(at);
+    let names: string[];
+    try {
+        names = fs.readdirSync(at);
+    } catch {
+        throw new Error(`Revival can't look in ${at}: it isn't allowed to.`);
+    }
+    const folders = names
+        .filter((n) => !n.startsWith('.') && !(pkg && n === DEPS) && isDir(path.join(at, n)))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+        .map((name) => ({ name, path: path.join(at, name), package: isPackage(path.join(at, name)) }));
+    const root = path.parse(at).root;
+    const crumbs = [{ name: root, path: root }];
+    for (const part of path.relative(root, at).split(path.sep).filter(Boolean))
+        crumbs.push({ name: part, path: path.join(crumbs[crumbs.length - 1]!.path, part) });
+    return { path: at, home: os.homedir(), crumbs, package: pkg, folders };
+}
+
+/** Makes a new, empty folder in `parent`, as the folder picker's New folder does: its path. */
+export function makeFolder(parent: string, name: string): string {
+    const n = name.trim();
+    if (!n) throw new Error('Give the new folder a name.');
+    if (n === '.' || n === '..' || n.startsWith('.') || /[/\\\0]/.test(n) || n.length > 255)
+        throw new Error("A folder's name can't start with a dot, or have / or \\ in it.");
+    if (!isDir(parent)) throw new Error(`There is no folder at ${parent}`);
+    const dir = path.join(path.resolve(parent), n);
+    if (fs.existsSync(dir)) throw new Error(`There is already a ${n} here.`);
+    fs.mkdirSync(dir);
+    return dir;
 }

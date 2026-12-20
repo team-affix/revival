@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test as base, expect, type Page } from '@playwright/test';
 
 /** Revival as it starts: the usual window, with nothing open. Each test fails if the page throws. */
@@ -36,3 +39,46 @@ export const clickTheorem = (page: Page, name: string) =>
         .first()
         .locator('.body')
         .click({ force: true });
+
+/** The home folder of the Revival the tests run on (e2e/serve.mjs): where the folder picker starts. */
+export const HOME = path.join(os.tmpdir(), 'revival-e2e-home');
+/** A new, empty folder in that home, for one test. */
+export const inHome = (prefix: string) => fs.mkdtempSync(path.join(HOME, `${prefix}-`));
+/** A copy of a sample folder, in a new folder in that home: its path. */
+export function sampleInHome(name: string): string {
+    const dir = path.join(inHome('samples'), name);
+    fs.cpSync(path.resolve('samples/sets', name), dir, { recursive: true });
+    return dir;
+}
+
+/** In the folder picker, which is open: goes from home to `dir`, a click at a time, as a person would. */
+export async function goTo(page: Page, dir: string) {
+    const picker = page.locator('#picker');
+    await picker.locator('.crumbs .home').click();
+    await expect(picker).toHaveAttribute('data-path', HOME);
+    let at = HOME;
+    for (const part of path.relative(HOME, dir).split(path.sep).filter(Boolean)) {
+        await picker.locator(`.picker-list [data-name="${part}"]`).click();
+        at = path.join(at, part);
+        await expect(picker).toHaveAttribute('data-path', at);
+    }
+}
+/** In the folder picker: goes to `dir` and chooses it. */
+export async function pick(page: Page, dir: string) {
+    await goTo(page, dir);
+    await page.locator('#picker [data-pick="choose"]').click();
+    await expect(page.locator('#picker')).toHaveCount(0);
+}
+/** Opens a package folder the one way there is: + Open or create, Open a folder…, and the folder picker. */
+export async function openFolder(page: Page, dir: string) {
+    if (!(await page.locator('#side [data-act="pick-open"]').isVisible()))
+        await page.locator('#scopes [data-act="open-ws"]').click();
+    await page.locator('#side [data-act="pick-open"]').click();
+    await pick(page, dir);
+}
+/** Chooses the drafts folder, in a form that asks for it. */
+export async function chooseArea(page: Page, dir: string) {
+    await page.locator('[data-act="pick-area"]').click();
+    await pick(page, dir);
+    await expect(page.locator('#x-area')).toHaveText(dir);
+}

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { copySamples, readFolder, writeModule } from '../host/disk';
+import { copySamples, listFolders, makeFolder, readFolder, writeModule } from '../host/disk';
 
 const made: string[] = [];
 const tmp = () => {
@@ -40,5 +40,35 @@ describe('the samples', () => {
         expect(readFolder(a!).folder.files).toEqual(readFolder('samples/sets/my-beliefs').folder.files);
         writeModule(a!, 'Heron7f3a/New.ul', 'n : a;\n');
         expect(fs.existsSync('samples/sets/my-beliefs/Heron7f3a/New.ul')).toBe(false);
+    });
+});
+
+describe('the folder picker', () => {
+    it('lists the folders in a folder, marking package folders, without hidden folders or deps/', () => {
+        const dir = tmp();
+        for (const d of ['b', 'A', '.hidden', 'pkg/deps', 'pkg/Ns', 'a10', 'a9'])
+            fs.mkdirSync(path.join(dir, d), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'pkg', 'dpm.json'), '{"deps":[]}');
+        fs.writeFileSync(path.join(dir, 'file.txt'), '');
+        const l = listFolders(dir);
+        expect(l.folders.map((f) => f.name)).toEqual(['A', 'a9', 'a10', 'b', 'pkg']);
+        expect(l.folders.find((f) => f.name === 'pkg')!.package).toBe(true);
+        expect(l.package).toBe(false);
+        expect(l.crumbs.at(-1)!.path).toBe(dir);
+        expect(path.join(...l.crumbs.map((c) => c.name))).toBe(dir);
+        const p = listFolders(path.join(dir, 'pkg'));
+        expect(p.package).toBe(true);
+        expect(p.folders.map((f) => f.name)).toEqual(['Ns']);
+        expect(listFolders().path).toBe(os.homedir());
+        expect(() => listFolders(path.join(dir, 'file.txt'))).toThrow(/no folder/);
+    });
+
+    it('makes a new folder, by a name that is only a name', () => {
+        const dir = tmp();
+        expect(makeFolder(dir, ' drafts ')).toBe(path.join(dir, 'drafts'));
+        expect(fs.statSync(path.join(dir, 'drafts')).isDirectory()).toBe(true);
+        expect(() => makeFolder(dir, 'drafts')).toThrow(/already/);
+        for (const name of ['', '..', '.git', 'a/b', '../x']) expect(() => makeFolder(dir, name), name).toThrow();
+        expect(fs.readdirSync(dir)).toEqual(['drafts']);
     });
 });

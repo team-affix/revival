@@ -1,6 +1,6 @@
 // The page's side of the host (host/vite.ts): it asks the server Revival runs on to read folders from disk, and
 // listens for changes to them. In the desktop app, the same questions go to its main process instead.
-import type { Host, NodeStatus, Opened, Package, RebaseEvent } from './model/packages';
+import type { FolderList, Host, NodeStatus, Opened, Package, RebaseEvent } from './model/packages';
 
 async function ask<T>(what: string, body: unknown): Promise<T> {
     let res: Response;
@@ -33,6 +33,8 @@ export const serverHost: Host = {
     setDeps: (folder, deps) => ask<Opened>('deps', { folder, deps }),
     pack: (folder) => ask<Package>('pack', { folder }),
     unpack: (cid, area, name) => ask<Opened>('unpack', { cid, area, name }),
+    folders: (path) => ask<FolderList>('folders', path === undefined ? {} : { path }),
+    makeFolder: async (parent, name) => (await ask<{ path: string }>('mkdir', { parent, name })).path,
     async rebase(root, from, to, say) {
         const res = await fetch('./@revival/rebase', {
             method: 'POST',

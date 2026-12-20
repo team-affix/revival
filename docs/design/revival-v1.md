@@ -388,7 +388,7 @@ something about yours.
   or a theorem in it, moves the work there, and so does clicking a theorem that only another set holds.
   While you write a theorem, clicking one puts its name in the proof only if your set holds it too: otherwise the panel says so, and **Edit a copy** is the way
   to bring it over.
-- **Open or create** opens another package folder (a folder picker, in the app), or makes a **New draft** in
+- **Open or create** opens another package folder (chosen in the folder picker), or makes a **New draft** in
   your drafts folder: a name, a namespace, and what it depends on (below). Opening a set makes it a dependency
   of nothing, so none of it joins another set.
 - The **Packages** view shows the trees of every open set together, so shared dependencies are visible as
@@ -516,12 +516,18 @@ Revival opens straight into its main window, with nothing open: the views are th
 separate first screen. There is one way to open or make anything, **+ Open or create** at the top of the list
 of open sets, and it offers:
 
-- **Open a package folder:** a package source folder on disk. Further packages open beside it, each in a box of
-  its own ([above](#belief-sets-side-by-side)).
+- **Open a folder…:** a package folder on disk, chosen in the folder picker. Further packages open beside it,
+  each in a box of its own ([above](#belief-sets-side-by-side)).
 - **New draft:** a new package folder, made in your drafts folder ([below](#drafts-and-packages-made-from-packages)).
 - **Open the samples.**
 
 To work from a package by CID, choose it in the Packages view and **Start a draft from it**.
+
+Nobody types a path. Every folder Revival asks for (a folder to open, the drafts folder) is chosen in the
+**folder picker**: a dialog that starts in the home folder (or where it was last), lists the folders in each
+folder with package folders marked, and goes up by the path shown at its top. Only a package folder can be
+opened; the drafts folder can't be one, and the picker can make a new, empty folder for it. In the desktop app
+this can be the system's own folder dialog.
 
 Since the package is the whole state, moving to another computer means opening it there: a copy of the folder
 (a USB stick or git work fine), or its CID, once published.

@@ -2,7 +2,7 @@
 // forms for writing theorems, modules and packages. Everything about a theorem (whether it checks, axiom or
 // inference, what it proves, what it rests on) comes from Unilog; this draws it and edits it.
 import { refutation } from '../model/refutation';
-import type { Files, Folder, Host, NodeStatus, Opened, Package, RebaseEvent } from '../model/packages';
+import type { Files, Folder, FolderList, Host, NodeStatus, Opened, Package, RebaseEvent } from '../model/packages';
 import {
     appendDecl,
     declText,
@@ -1593,7 +1593,7 @@ export function startApp(host: Host): void {
         if (!state.loads.has(MINE)) state.loads.set(MINE, state.loaded);
     }
     const openStatus = (text: string, bad = false) => {
-        const el = document.querySelector('.open-path .status');
+        const el = document.getElementById('o-status');
         if (!el) return;
         el.className = `status${bad ? ' bad' : ''}`;
         el.textContent = text;
@@ -1612,7 +1612,6 @@ export function startApp(host: Host): void {
         else render(true);
     }
     async function openPath(path: string) {
-        if (!path.trim()) return openStatus('Give the path of a package folder.', true);
         openStatus('Opening…');
         try {
             show([takeIn(await host.open(path))]);
@@ -1631,11 +1630,6 @@ export function startApp(host: Host): void {
         }
     }
 
-    const openPathForm = (closed: string[]) => `<form class="open-path" autocomplete="off" spellcheck="false">
-        <label for="o-path">Folder <span>its path on this computer: a package folder, with a dpm.json</span></label>
-        <div class="path-row"><input id="o-path" placeholder="~/my-beliefs"><button type="submit" class="primary">Open</button></div>
-        <p class="status" aria-live="polite"></p></form>
-      ${closed.length ? `<h3>Opened before, now closed</h3><ul class="links">${closed.map(closedRow).join('')}</ul>` : ''}`;
     const closedRow = (n: string) =>
         `<li><button type="button" data-act="open-pkg" data-pkg="${esc(n)}">${dot(n)}<span>${esc(titleOf(n))}<small>${esc(locals.get(n)?.path ?? '')}</small></span></button></li>`;
     const closedSets = () => [...locals.keys()].filter((n) => !state.open.includes(n));
@@ -1643,14 +1637,138 @@ export function startApp(host: Host): void {
     function openOpenPanel() {
         state.form = { mode: 'open' };
         if (state.view !== 'beliefs') setView('beliefs');
-        $('side').innerHTML = `<div id="form">
-      <div class="side-head"><h2>Open a belief set</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
-      <p class="tipline">A package folder opens as a draft, which can be edited: its belief set is the draft and every package it depends on. Revival opens every one the same way.</p>
-      ${openPathForm(closedSets())}
-      <div class="btn-row"><button type="button" class="ghost" data-act="open-samples">Open the samples</button><button type="button" class="ghost" data-act="new-pkg">+ New draft</button></div>
-      <p class="note">In the desktop app, this will be a folder picker. To work from a package someone has published, choose it in the Packages view and start a draft from it. Opening a set makes it a dependency of nothing, so none of it joins another set.</p>
+        const closed = closedSets();
+        $('side').innerHTML = `<div id="form" class="open-panel">
+      <div class="side-head"><h2>Open or create</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
+      <div class="btn-row"><button type="button" class="primary" data-act="pick-open">Open a folder…</button><button type="button" class="ghost" data-act="new-pkg">+ New draft</button><button type="button" class="ghost" data-act="open-samples">Open the samples</button></div>
+      <p class="status" id="o-status" aria-live="polite"></p>
+      ${closed.length ? `<h3>Opened before, now closed</h3><ul class="links">${closed.map(closedRow).join('')}</ul>` : ''}
       ${nodeLine()}</div>`;
-        field('o-path').focus();
+        document.querySelector<HTMLElement>('[data-act="pick-open"]')?.focus();
+    }
+    async function pickAndOpen() {
+        const dir = await pickFolder(
+            {
+                title: 'Open a package folder',
+                choose: 'Open',
+                can: (l) => (l.package ? true : 'Choose a package folder: they are marked package.'),
+            },
+            pickerAt ?? (draftsArea() || undefined),
+        );
+        if (dir) await openPath(dir);
+    }
+
+    // ---------- The folder picker: how every folder is chosen. Nobody types a path. ----------
+
+    // Where the picker was last: it opens there again, until Revival closes.
+    let pickerAt: string | undefined;
+
+    interface Pick {
+        title: string;
+        /** The choose button's text. */
+        choose: string;
+        /** Whether this folder can be chosen: true, or why not. */
+        can: (l: FolderList) => true | string;
+        /** Whether to offer + New folder. */
+        newFolder?: boolean;
+    }
+    /**
+     * Asks for a folder, in a dialog over the window: it starts at `start` (or the home folder), and each folder in
+     * it is a click away. Gives the folder chosen, or null.
+     */
+    function pickFolder(p: Pick, start?: string): Promise<string | null> {
+        const opener = document.activeElement as HTMLElement | null;
+        return new Promise((done) => {
+            const back = document.createElement('div');
+            back.id = 'picker';
+            back.className = 'picker-back';
+            back.innerHTML = `<div class="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+          <div class="side-head"><h2 id="picker-title">${esc(p.title)}</h2><button type="button" class="x" data-pick="cancel" aria-label="Close">×</button></div>
+          <nav class="crumbs" aria-label="Where you are"></nav>
+          <ul class="picker-list"></ul>
+          <p class="status" aria-live="polite"></p>
+          <div class="actions">${p.newFolder ? `<button type="button" class="ghost" data-pick="new">+ New folder</button>` : ''}<span class="grow"></span><button type="button" class="ghost" data-pick="cancel">Cancel</button><button type="button" class="primary" data-pick="choose" disabled>${esc(p.choose)}</button></div>
+        </div>`;
+            document.body.append(back);
+            const q = <T extends HTMLElement>(sel: string) => back.querySelector<T>(sel)!;
+            const say = (text: string, cls = '') => {
+                q('.status').className = `status ${cls}`;
+                q('.status').textContent = text;
+            };
+            let list: FolderList | undefined;
+            const draw = (l: FolderList) => {
+                list = l;
+                pickerAt = l.path;
+                back.dataset.path = l.path;
+                q('.crumbs').innerHTML =
+                    `<button type="button" class="home" data-go="${esc(l.home)}">Home</button>` +
+                    l.crumbs
+                        .map(
+                            (c, i) =>
+                                `<button type="button" data-go="${esc(c.path)}"${i === l.crumbs.length - 1 ? ' aria-current="true"' : ''}>${esc(c.name)}</button>`,
+                        )
+                        .join('<span aria-hidden="true">›</span>');
+                q('.picker-list').innerHTML = l.folders.length
+                    ? l.folders
+                          .map(
+                              (f) =>
+                                  `<li><button type="button" data-go="${esc(f.path)}" data-name="${esc(f.name)}"><span class="folder" aria-hidden="true"></span>${esc(f.name)}${f.package ? `<span class="tag">package</span>` : ''}</button></li>`,
+                          )
+                          .join('')
+                    : `<li class="none">No folders in here.</li>`;
+                const ok = p.can(l);
+                q<HTMLButtonElement>('[data-pick="choose"]').disabled = ok !== true;
+                say(ok === true ? '' : ok);
+            };
+            const go = async (to?: string) => {
+                try {
+                    draw(await host.folders(to));
+                } catch (e) {
+                    // Where it would start is gone: start at home instead.
+                    if (!list && to !== undefined) return go();
+                    say((e as Error).message, 'bad');
+                }
+            };
+            const newFolder = () => {
+                if (!list || back.querySelector('.new-folder')) return;
+                const row = document.createElement('li');
+                row.innerHTML = `<form class="new-folder" autocomplete="off" spellcheck="false"><span class="folder" aria-hidden="true"></span><input aria-label="The new folder's name" value="drafts"><button type="submit" class="primary small">Make it</button></form>`;
+                q('.picker-list').prepend(row);
+                const input = row.querySelector('input')!;
+                input.select();
+                row.querySelector('form')!.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    host.makeFolder(list!.path, input.value).then(
+                        (made) => go(made),
+                        (err: Error) => say(err.message, 'bad'),
+                    );
+                });
+            };
+            const close = (chosen: string | null) => {
+                back.remove();
+                document.removeEventListener('keydown', key, true);
+                opener?.focus();
+                done(chosen);
+            };
+            const key = (e: KeyboardEvent) => {
+                if (e.key !== 'Escape') return;
+                e.stopPropagation();
+                close(null);
+            };
+            document.addEventListener('keydown', key, true);
+            back.addEventListener('click', (e) => {
+                if (e.target === back) return close(null);
+                const b = (e.target as Element).closest<HTMLElement>('[data-go], [data-pick]');
+                if (!b) return;
+                if (b.dataset.go) return void go(b.dataset.go);
+                if (b.dataset.pick === 'cancel') close(null);
+                if (b.dataset.pick === 'choose' && list) close(list.path);
+                if (b.dataset.pick === 'new') newFolder();
+            });
+            void go(start).then(() =>
+                back.querySelector<HTMLElement>('.picker-list button, [data-pick="cancel"]')?.focus(),
+            );
+        });
     }
 
     // ---------- Drafts: new ones, their dependencies, packing them, and drafts made from packages ----------
@@ -1671,9 +1789,29 @@ export function startApp(host: Host): void {
             // No storage: it is asked again next time.
         }
     };
+    const areaNow = () => {
+        const area = draftsArea();
+        return area ? `<code id="x-area">${esc(area)}</code>` : `<span id="x-area" class="none">Not chosen yet</span>`;
+    };
     const areaField = () =>
-        `<label for="x-area">Drafts folder <span>where Revival makes new drafts, each a folder of its own</span></label>
-      <input id="x-area" value="${esc(draftsArea())}" placeholder="~/drafts">`;
+        `<label>Drafts folder <span>where new drafts go</span></label>
+      <div class="picked">${areaNow()}<button type="button" class="ghost small" data-act="pick-area">Choose…</button></div>`;
+    async function pickArea() {
+        const dir = await pickFolder(
+            {
+                title: 'Choose the drafts folder',
+                choose: 'Use this folder',
+                newFolder: true,
+                can: (l) => (l.package ? "A package folder can't hold drafts: choose another." : true),
+            },
+            draftsArea() || pickerAt,
+        );
+        if (!dir) return;
+        keepArea(dir);
+        const el = document.getElementById('x-area');
+        if (el) el.outerHTML = areaNow();
+        if (state.form?.mode === 'package') checkPackageForm();
+    }
 
     /** The IPFS node, in a line: whether it answers, and how many packages it keeps. */
     function nodeLine(): string {
@@ -1760,7 +1898,7 @@ export function startApp(host: Host): void {
             return { error: "A namespace is one name part: letters, digits, _ and ', starting with a letter." };
         if ([...locals.values()].some((l) => l.namespace === namespace))
             return { error: `Another open draft uses the namespace ${namespace}.` };
-        if (!field('x-area').value.trim()) return { error: 'Choose a drafts folder: Revival makes the draft there.' };
+        if (!draftsArea()) return { error: 'Choose a drafts folder: Revival makes the draft there.' };
         return {
             name,
             namespace,
@@ -1776,7 +1914,7 @@ export function startApp(host: Host): void {
             'error' in k ? 'bad' : 'ok',
             'error' in k
                 ? k.error
-                : `Ready: ${field('x-area').value.trim()}/${k.name}, with ${k.namespace}/Beliefs.ul to write in${k.deps.length ? `, and ${k.deps.length} dependenc${k.deps.length === 1 ? 'y' : 'ies'}` : ''}.`,
+                : `Ready: ${draftsArea()}/${k.name}, with ${k.namespace}/Beliefs.ul to write in${k.deps.length ? `, and ${k.deps.length} dependenc${k.deps.length === 1 ? 'y' : 'ies'}` : ''}.`,
         );
         field('k-add').disabled = 'error' in k;
     }
@@ -1786,8 +1924,7 @@ export function startApp(host: Host): void {
         const problem = checksWith(k);
         if (problem)
             return formStatus('k-status', 'bad', `Its dependencies don't check together: ${clean(problem.message)}`);
-        const area = field('x-area').value.trim();
-        keepArea(area);
+        const area = draftsArea();
         field('k-add').disabled = true;
         formStatus('k-status', '', k.deps.length ? 'Creating it, and installing what it depends on…' : 'Creating it…');
         try {
@@ -1883,9 +2020,8 @@ export function startApp(host: Host): void {
     }
     async function unpackDraft(cid: string) {
         const name = field('u-name').value.trim(),
-            area = field('x-area').value.trim();
+            area = draftsArea();
         if (!area) return formStatus('u-status', 'bad', 'Choose a drafts folder: Revival makes the draft there.');
-        keepArea(area);
         field('u-add').disabled = true;
         formStatus('u-status', '', 'Unpacking it, and installing what it depends on…');
         try {
@@ -2490,6 +2626,8 @@ export function startApp(host: Host): void {
             checkForm();
         }
         if (a === 'open-samples') void openSamples();
+        if (a === 'pick-open') void pickAndOpen();
+        if (a === 'pick-area') void pickArea();
         if (a === 'node') void askNode();
         if (a === 'pack') void packDraft(ws, el);
         if (a === 'deps') openDepsForm(ws);
@@ -2626,12 +2764,6 @@ export function startApp(host: Host): void {
     $('pstage').addEventListener('dblclick', () => pgraph.refit());
     $('mstage').addEventListener('dblclick', () => mgraph.refit());
 
-    document.addEventListener('submit', (e) => {
-        const form = e.target instanceof HTMLFormElement && e.target.classList.contains('open-path') ? e.target : null;
-        if (!form) return;
-        e.preventDefault();
-        void openPath(form.querySelector('input')?.value ?? '');
-    });
     // A file changed on disk, in an opened folder: it is read again, and shown. Revival's own writes come back
     // this way too, once they have been read already: then nothing has changed, and nothing is drawn again.
     host.watch((path) => {

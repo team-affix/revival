@@ -1283,30 +1283,152 @@ details.gen summary {
     opacity: 0.45;
     cursor: default;
 }
-.open-path label {
-    display: block;
-    font-weight: 600;
-    font-size: 14px;
-    margin: 12px 0 4px;
+/* Open or create */
+.open-panel .status:empty {
+    display: none;
 }
-.open-path label span {
-    font-weight: 400;
-    color: var(--soft);
-}
-.path-row {
+
+/* The drafts folder, in a form: chosen with the folder picker */
+.picked {
     display: flex;
+    align-items: center;
     gap: 8px;
 }
-.path-row input {
+.picked code,
+.picked .none {
     flex: 1;
-    min-height: 42px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.picked .none {
+    color: var(--soft);
+}
+
+/* The folder picker: a dialog over the window */
+.picker-back {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgb(0 0 0 / 0.35);
+}
+.picker {
+    display: flex;
+    flex-direction: column;
+    width: min(600px, 100%);
+    height: min(560px, 100%);
+    padding: 14px 18px 16px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 18px 50px rgb(0 0 0 / 0.25);
+}
+.picker .crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 4px;
+    margin: 8px 0 10px;
+    font-size: 14px;
+    color: var(--soft);
+}
+.picker .crumbs button {
+    border: 0;
+    background: none;
+    padding: 4px 6px;
+    border-radius: 6px;
+    color: var(--soft);
+    font-size: 14px;
+    min-height: 32px;
+}
+.picker .crumbs button:hover {
+    background: var(--panel);
+}
+.picker .crumbs .home {
+    color: var(--fire);
+    font-weight: 600;
+    margin-right: 6px;
+}
+.picker .crumbs [aria-current] {
+    color: var(--ink);
+    font-weight: 600;
+}
+.picker-list {
+    flex: 1;
+    overflow: auto;
+    list-style: none;
+    margin: 0;
+    padding: 4px;
     border: 1px solid var(--line);
     border-radius: 10px;
-    padding: 8px 10px;
-    background: var(--bg);
-    font: 14px var(--mono);
+    background: var(--panel);
 }
-.open-path .status:empty {
+.picker-list li > button,
+.picker-list form {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    text-align: left;
+    font-size: 15px;
+}
+.picker-list li > button:hover,
+.picker-list li > button:focus-visible {
+    background: var(--bg);
+}
+.picker-list form input {
+    flex: 1;
+    min-height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px 8px;
+    background: var(--bg);
+    font-size: 15px;
+}
+.picker-list form .primary {
+    min-height: 34px;
+    padding: 4px 12px;
+}
+.picker-list .none {
+    padding: 10px;
+    color: var(--soft);
+    font-size: 14px;
+}
+.picker .folder {
+    flex: none;
+    width: 18px;
+    height: 14px;
+    border-radius: 2px 3px 3px 3px;
+    background: var(--edge);
+    position: relative;
+}
+.picker .folder::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: -3px;
+    width: 8px;
+    height: 4px;
+    border-radius: 2px 2px 0 0;
+    background: var(--edge);
+}
+.picker .tag {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 99px;
+    color: var(--fire);
+    background: var(--fire-soft);
+}
+.picker .status:empty {
     display: none;
 }
 
@@ -1508,13 +1630,19 @@ details.gen summary {
     gap: 4px;
     margin: 4px 0 8px;
 }
-.checks label {
+:is(#form, .pform) .checks label {
     display: flex;
     align-items: center;
     gap: 8px;
     font-size: 14px;
     font-weight: 400;
     margin: 0;
+}
+:is(#form, .pform) .checks input {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    flex: none;
 }
 .checks small {
     color: var(--soft);

@@ -1,8 +1,7 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, fresh, test } from './fixtures';
+import { chooseArea, expect, fresh, inHome, test } from './fixtures';
 
 // These need an IPFS node: e2e/serve.mjs starts one holding the sample packages when Kubo is installed ($IPFS_BIN,
 // or ipfs on the PATH). Without one they are skipped.
@@ -14,7 +13,7 @@ async function needsNode(page: Page) {
     const node = (await (await page.request.post('/@revival/node', { data: {} })).json()) as { error?: string };
     test.skip(!!node.error, 'needs an IPFS node: install Kubo, or set IPFS_BIN');
 }
-const drafts = () => fs.mkdtempSync(path.join(os.tmpdir(), 'revival-drafts-'));
+const drafts = () => inHome('drafts');
 
 /** Packs the draft being worked in, from its panel: gives the new package's CID. */
 async function pack(page: Page): Promise<string> {
@@ -30,7 +29,7 @@ fresh('makes a new draft in the drafts folder, with what it depends on installed
     const area = drafts();
     await page.locator('#side [data-act="new-pkg"]').click();
     await page.fill('#k-name', 'trolley-notes');
-    await page.fill('#x-area', area);
+    await chooseArea(page, area);
     await page.locator('.checks label', { hasText: 'Ethics.Trolley' }).locator('input').check();
     await page.locator('#k-add').click();
     await expect(page.locator('#scopes .ws.cur')).toContainText('trolley-notes');
@@ -50,7 +49,7 @@ fresh('starts a draft from a package in the node, which packs back to the same p
     await page.locator(`#pstage .node[data-id="${LOGIC}"] .body`).click({ force: true });
     await page.locator('#pside [data-act="unpack"]').click();
     await page.fill('#u-name', 'logic-draft');
-    await page.fill('#x-area', area);
+    await chooseArea(page, area);
     await page.locator('#u-add').click();
     await expect(page.locator('#scopes .ws.cur')).toContainText('logic-draft');
     expect(fs.existsSync(path.join(area, 'logic-draft', 'Logic', 'Prelude.ul'))).toBe(true);
@@ -87,7 +86,7 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
     await page.locator(`#pside .chip[title^="${ETHICS_CORE}"]`).click();
     await page.locator('#pside [data-act="unpack"]').click();
     await page.fill('#u-name', 'core-draft');
-    await page.fill('#x-area', area);
+    await chooseArea(page, area);
     await page.locator('#u-add').click();
     await expect(page.locator('#scopes .ws.cur')).toContainText('core-draft');
     const core = path.join(area, 'core-draft', 'Ethics', 'Core.ul');
