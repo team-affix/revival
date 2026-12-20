@@ -512,13 +512,16 @@ right from the open package, and pinned packages outside the tree float in a ban
 
 ### Starting, opening and moving
 
-The first screen offers:
+Revival opens straight into its main window, with nothing open: the views are there, empty, and there is no
+separate first screen. There is one way to open or make anything, **+ Open or create** at the top of the list
+of open sets, and it offers:
 
-- **Create a new belief package:** choose a folder and a namespace.
-- **Open a package:** a package source folder on disk. Further packages open beside it, each in a box of its
-  own ([above](#belief-sets-side-by-side)).
-- **Open by CID** (with DPM): Revival fetches a published package and its dependencies into a folder you
-  choose.
+- **Open a package folder:** a package source folder on disk. Further packages open beside it, each in a box of
+  its own ([above](#belief-sets-side-by-side)).
+- **New draft:** a new package folder, made in your drafts folder ([below](#drafts-and-packages-made-from-packages)).
+- **Open the samples.**
+
+To work from a package by CID, choose it in the Packages view and **Start a draft from it**.
 
 Since the package is the whole state, moving to another computer means opening it there: a copy of the folder
 (a USB stick or git work fine), or its CID, once published.
@@ -540,8 +543,8 @@ which has no CID until it is packed. Every open set has one, drawn as a dashed b
   Unilog first, and changes nothing if it doesn't check; then it writes `dpm.json` and installs it.
 - **Pack** runs `dpm pack` on the draft: its package goes into your IPFS node, pinned, with its CID, and other
   drafts can depend on it. The draft stays open, as it was, to keep working in.
-- **Start a draft from it**, on any package (in the Packages view, or on the first screen for the packages your
-  node keeps), makes a new folder in your drafts folder with the package's files (`dpm unpack <cid>`, in the
+- **Start a draft from it**, on any package in the Packages view (which shows the packages your node keeps, even
+  with nothing open), makes a new folder in your drafts folder with the package's files (`dpm unpack <cid>`, in the
   empty folder, then `dpm install`). Change it and pack it: a new package, made from the old one, which stays as
   it is. This is how a package is "edited": nothing published ever changes.
 

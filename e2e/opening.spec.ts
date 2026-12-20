@@ -4,17 +4,25 @@ import path from 'node:path';
 import { expect, fresh as test } from './fixtures';
 
 const mine = path.resolve('samples/sets/my-beliefs');
+/** Opens a folder the one way there is: + Open or create, then its path. */
 const open = async (page: import('@playwright/test').Page, dir: string) => {
+    if (!(await page.locator('#o-path').isVisible())) await page.locator('#scopes [data-act="open-ws"]').click();
     await page.fill('#o-path', dir);
     await page.locator('.open-path button[type="submit"]').click();
 };
 
-test('starts with nothing open, and nothing to show but a way to open a folder', async ({ page }) => {
-    await expect(page.locator('#pkg')).toContainText('No folder open');
-    await expect(page.locator('#beliefs')).toBeHidden();
-    await expect(page.locator('.views')).toBeHidden();
-    await expect(page.locator('#new-btn')).toBeHidden();
-    await expect(page.locator('#welcome .open-path')).toBeVisible();
+test('starts in the usual window, empty, with one way to open or create: + Open or create', async ({ page }) => {
+    await expect(page.locator('#beliefs')).toBeVisible();
+    await expect(page.locator('.views')).toBeVisible();
+    await expect(page.locator('#scope-title')).toHaveText('Nothing open');
+    await expect(page.locator('#stage .node')).toHaveCount(0);
+    await expect(page.locator('#new-btn')).toBeDisabled();
+    await expect(page.locator('.open-path')).toHaveCount(0);
+    await page.locator('#scopes [data-act="open-ws"]').click();
+    await expect(page.locator('#side .open-path')).toBeVisible();
+    // The other views work with nothing open too.
+    await page.locator('#v-packages').click();
+    await expect(page.locator('#pside h2')).toHaveText('Packages');
 });
 
 test('opens a package folder by its path, with what it depends on', async ({ page }) => {
@@ -22,11 +30,9 @@ test('opens a package folder by its path, with what it depends on', async ({ pag
     await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/]);
     await expect(page.locator('#stage .hull.box')).toHaveCount(1);
     // Another, beside it, from the panel.
-    await page.locator('[data-act="open-ws"]').click();
     await open(page, path.resolve('samples/sets/kant-vs-mill'));
     await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/, /kant-vs-mill\s*10/]);
     // The same folder again is the one already open.
-    await page.locator('[data-act="open-ws"]').click();
     await open(page, mine);
     await expect(page.locator('#scopes .ws')).toHaveCount(2);
     await expect(page.locator('#scopes .ws.cur')).toContainText('my-beliefs');
@@ -37,14 +43,16 @@ test('says why a folder will not open', async ({ page }) => {
     await expect(page.locator('.open-path .status.bad')).toContainText('There is no folder at');
     await open(page, '   ');
     await expect(page.locator('.open-path .status.bad')).toContainText('Give the path');
-    await expect(page.locator('#welcome')).toBeVisible();
+    await expect(page.locator('#scopes .ws')).toHaveCount(0);
 });
 
-test('closing the last belief set goes back to the start, where it can be opened again', async ({ page }) => {
+test('closing the last belief set leaves the window empty, and it can be opened again', async ({ page }) => {
     await open(page, mine);
     await page.locator('[data-act="close-ws"]').first().click();
-    await expect(page.locator('#welcome')).toBeVisible();
-    await page.locator('#welcome [data-act="open-pkg"]', { hasText: 'my-beliefs' }).click();
+    await expect(page.locator('#scope-title')).toHaveText('Nothing open');
+    await expect(page.locator('#stage .node')).toHaveCount(0);
+    await page.locator('#scopes [data-act="open-ws"]').click();
+    await page.locator('#side [data-act="open-pkg"]', { hasText: 'my-beliefs' }).click();
     await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/]);
 });
 

@@ -1291,36 +1291,10 @@ details.gen summary {
     border-top: 1px solid var(--line);
 }
 
-/* Nothing open yet: Revival starts here */
-#welcome {
-    display: none;
-    place-items: center;
-    overflow: auto;
-    padding: 40px 16px;
-}
-body.nothing-open #welcome {
-    display: grid;
-}
-body.nothing-open main.view:not(#welcome),
-body.nothing-open .sample-note,
-body.nothing-open .views,
-body.nothing-open .search,
-body.nothing-open #new-btn {
-    display: none;
-}
-.welcome-card {
-    width: min(560px, 100%);
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 28px;
-}
-.welcome-card h1 {
-    margin: 0 0 8px;
-    font-size: 24px;
-}
-.welcome-card h3 {
-    margin: 18px 0 6px;
+/* Nothing open: the window is the same, with nothing in it, and nothing to write in */
+#new-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
 }
 .open-path label {
     display: block;

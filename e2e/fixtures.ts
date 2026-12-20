@@ -1,20 +1,21 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
-/** Revival as it starts: with nothing open. Each test fails if the page throws. */
+/** Revival as it starts: the usual window, with nothing open. Each test fails if the page throws. */
 export const fresh = base.extend({
     page: async ({ page }, use) => {
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('/');
-        await expect(page.locator('#welcome')).toBeVisible();
+        await expect(page.locator('#pkg')).toContainText('No folder open');
         await use(page);
         expect(errors, 'errors in the page').toEqual([]);
     },
 });
 
-/** Opens the sample folders, as the button on the first screen does. */
+/** Opens the sample folders: + Open or create, then Open the samples. */
 export async function openSamples(page: Page) {
-    await page.locator('#welcome [data-act="open-samples"]').click();
+    await page.locator('#scopes [data-act="open-ws"]').click();
+    await page.locator('#side [data-act="open-samples"]').click();
     await expect(page.locator('#stage .node').first()).toBeVisible();
 }
 

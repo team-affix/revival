@@ -44,8 +44,10 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-Revival starts with nothing open. Type the path of a package folder to open it, or press **Open the samples**.
-Open as many folders as you like: each opens as a belief set, beside the others.
+Revival opens straight into its main window, with nothing open. Everything is opened or made from one place:
+**+ Open or create**, in the left column. There, type the path of a package folder to open it, press **Open the
+samples**, or make a **New draft**. Open as many folders as you like: each opens as a belief set, beside the
+others.
 
 Revival has no settings file. Which folders are open lives in memory until you close them or Revival; the browser
 remembers two things, the width of the side panel and your drafts folder (where **New draft** and **Start a draft

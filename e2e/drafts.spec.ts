@@ -25,9 +25,10 @@ async function pack(page: Page): Promise<string> {
 
 fresh('makes a new draft in the drafts folder, with what it depends on installed, and packs it', async ({ page }) => {
     await needsNode(page);
-    await expect(page.locator('#welcome .node-line')).toContainText('keeping');
+    await page.locator('#scopes [data-act="open-ws"]').click();
+    await expect(page.locator('#side .node-line')).toContainText('keeping');
     const area = drafts();
-    await page.locator('#welcome [data-act="new-pkg"]').click();
+    await page.locator('#side [data-act="new-pkg"]').click();
     await page.fill('#k-name', 'trolley-notes');
     await page.fill('#x-area', area);
     await page.locator('.checks label', { hasText: 'Ethics.Trolley' }).locator('input').check();
@@ -44,7 +45,10 @@ fresh('makes a new draft in the drafts folder, with what it depends on installed
 fresh('starts a draft from a package in the node, which packs back to the same package', async ({ page }) => {
     await needsNode(page);
     const area = drafts();
-    await page.locator('#welcome .node-packages button', { hasText: 'Logic.Prelude' }).click();
+    // With nothing open, from the Packages view: the packages the node keeps.
+    await page.locator('#v-packages').click();
+    await page.locator(`#pstage .node[data-id="${LOGIC}"] .body`).click({ force: true });
+    await page.locator('#pside [data-act="unpack"]').click();
     await page.fill('#u-name', 'logic-draft');
     await page.fill('#x-area', area);
     await page.locator('#u-add').click();

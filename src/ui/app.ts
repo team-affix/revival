@@ -117,7 +117,7 @@ export function startApp(host: Host): void {
         pkgSel: MINE,
         modGraphSel: null as string | null, // selected module in the modules graph: "<package>::<module>"
 
-        loaded: null as unknown as Load, // the last load that checked: set by reload() before anything is shown
+        loaded: null as unknown as Load, // the last load that checked, or nothing's while nothing is open
         browse: new Map<string, Load>(), // package name -> its load, for packages outside the tree
         form: null as { mode: FormMode; key?: string } | null, // while a form is open
         lastModule: null as string | null, // where the last theorem or module was added
@@ -202,6 +202,16 @@ export function startApp(host: Host): void {
         return { ...loaded, decls, files, names, byKey: new Map(decls.map((d) => [d.key, d])), usedBy };
     }
 
+    /** What is shown while nothing is open: no packages, no theorems. */
+    const nothing = (): Load => ({
+        ...Unilog.load({}, []),
+        decls: [],
+        files: {},
+        names: [],
+        byKey: new Map(),
+        usedBy: new Map(),
+    });
+
     function reload(): boolean {
         const L = loadTree(MINE);
         if (L.problems.length && state.loaded) {
@@ -283,7 +293,8 @@ export function startApp(host: Host): void {
         const mineMods = Object.keys(state.files).map(moduleOfPath).sort();
         const deps = L.names.filter((n) => n !== MINE);
         const outside = packages.map((p) => p.cid).filter((n) => !L.names.includes(n));
-        $('scopes').innerHTML =
+        // Opening and creating start here, and only here.
+        const sets =
             `<h3>Open belief sets</h3>` +
             state.open
                 .map(
@@ -291,7 +302,10 @@ export function startApp(host: Host): void {
                         `<button type="button" data-ws="${esc(r)}" class="ws${r === MINE ? ' cur' : ''}"${r === MINE ? ' aria-current="true"' : ''}>${dot(r)}${esc(titleOf(r))} <span>${loadOf(r).decls.length}</span></button>`,
                 )
                 .join('') +
-            `<button type="button" class="add" data-act="open-ws">+ Open or create</button>` +
+            `<button type="button" class="add" data-act="open-ws">+ Open or create</button>`;
+        if (!MINE) return void ($('scopes').innerHTML = sets);
+        $('scopes').innerHTML =
+            sets +
             `<h3>In ${esc(titleOf(MINE))}</h3>` +
             `<button type="button" data-scope="all" class="${on('all')}">Complete belief set <span>${L.decls.length}</span></button>` +
             `<h3>This draft</h3>` +
@@ -320,6 +334,11 @@ export function startApp(host: Host): void {
 
     function scopeTitle(): [string, string] {
         const s = state.scope;
+        if (!MINE)
+            return [
+                'Nothing open',
+                'Open a package folder, or create a draft, with + Open or create. Each opens as a belief set: a draft, which can be edited, and every package it depends on.',
+            ];
         if (s.kind === 'all' && state.open.length > 1)
             return [
                 'Open belief sets',
@@ -1122,6 +1141,10 @@ export function startApp(host: Host): void {
 
     /** The belief set being worked in, when nothing in it is selected. */
     function renderSetSide() {
+        if (!MINE)
+            return void ($('side').innerHTML =
+                `<h2>Nothing open</h2><p class="note">Open a package folder, or create a draft, with <b>+ Open or create</b>. Each opens as a belief set, and you can open as many as you like, side by side.</p>` +
+                `<p class="note">What you see is always what is on disk: every change is written to the folder, and a change made there shows here.</p>`);
         const r = MINE,
             L = state.loaded,
             all = L.decls;
@@ -1215,6 +1238,7 @@ export function startApp(host: Host): void {
 
     /** New theorem, in the set being worked in (or, when browsing outside every set, in the first open one). */
     function openNew() {
+        if (!state.open.length) return; // nothing to write in: + Open or create first
         if (!editable()) {
             const t = state.open.find(isLocal) || FIRST;
             loadOf(t);
@@ -1306,11 +1330,8 @@ export function startApp(host: Host): void {
         state.form = null;
         draft = null;
         document.body.classList.remove('composing');
-        if (!MINE) return render(); // back to the first screen
         renderSide();
     }
-    /** Where a form goes: the side panel, or, while nothing is open, the first screen's card. */
-    const formPanel = (side = 'side') => (MINE ? $(side) : document.querySelector<HTMLElement>('.welcome-card')!);
 
     const formModule = (): string => {
         const el = $('f-module');
@@ -1662,16 +1683,6 @@ export function startApp(host: Host): void {
         `<li><button type="button" data-act="open-pkg" data-pkg="${esc(n)}">${dot(n)}<span>${esc(titleOf(n))}<small>${esc(locals.get(n)?.path ?? '')}</small></span></button></li>`;
     const closedSets = () => [...locals.keys()].filter((n) => !state.open.includes(n));
 
-    /** What Revival shows while no folder is open. */
-    const welcome = () => `<div class="welcome-card">
-      <h1>Open a package folder</h1>
-      <p>Each folder opens as a belief set: its own modules, and every package it depends on, as DPM installed them in its <code>deps/</code>. Open as many as you like, side by side.</p>
-      ${openPathForm(closedSets())}
-      <div class="btn-row"><button type="button" class="ghost" data-act="open-samples">Open the samples</button><button type="button" class="ghost" data-act="new-pkg">+ New draft</button></div>
-      ${nodePackages()}
-      <p class="note">What you see is what is on disk: every change is written to the folder, and a change made there shows here. What is open stays open until you close it, or Revival. In the desktop app, this will be a folder picker.</p>
-      ${nodeLine()}</div>`;
-
     function openOpenPanel() {
         state.form = { mode: 'open' };
         if (state.view !== 'beliefs') setView('beliefs');
@@ -1715,17 +1726,6 @@ export function startApp(host: Host): void {
             return `<p class="note node-line bad">No IPFS node answers at <code>${esc(n.api)}</code>. Start one (<code>ipfs daemon</code>) to pack drafts, make drafts from packages, and rebase. <button type="button" class="linkish" data-act="node">Ask again</button></p>`;
         return `<p class="note node-line">IPFS node: Kubo ${esc(n.version ?? '')} at <code>${esc(n.api)}</code>, keeping ${n.packages.length} package${n.packages.length === 1 ? '' : 's'}. <button type="button" class="linkish" data-act="node">Ask again</button></p>`;
     }
-    /** On the first screen: the packages the node keeps, each to start a draft from. */
-    function nodePackages(): string {
-        const ps = state.node?.packages ?? [];
-        if (!ps.length) return '';
-        return `<h3>Packages in your IPFS node</h3><ul class="links node-packages">${ps
-            .map(
-                (p) =>
-                    `<li><button type="button" data-act="unpack" data-pkg="${esc(p.cid)}" title="${esc(p.cid)}: start a draft from it">${dot(p.cid)}<span><code>${esc(cidTag(p.cid))}</code><small>${esc(holds(p.cid)) || 'no modules'}</small></span></button></li>`,
-            )
-            .join('')}</ul>`;
-    }
     /** Asks the node what it keeps: its packages join the others. Then draws Revival again, unless `redraw` is false. */
     async function askNode(redraw = true) {
         try {
@@ -1736,7 +1736,7 @@ export function startApp(host: Host): void {
         addPackages(state.node.packages);
         state.browse.clear();
         for (const el of document.querySelectorAll('.node-line')) el.outerHTML = nodeLine();
-        if (redraw && (MINE || !state.form)) render();
+        if (redraw && !state.form) render();
     }
 
     /**
@@ -1769,7 +1769,7 @@ export function startApp(host: Host): void {
         if (state.view !== 'beliefs') setView('beliefs');
         const ns = BIRDS[Math.floor(Math.random() * BIRDS.length)]! + Math.random().toString(16).slice(2, 6);
         const name = dep ? `critique-of-${(modulesOf(dep)[0] ?? dep).split('.').pop()!.toLowerCase()}` : '';
-        formPanel().innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
+        $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
       <div class="side-head"><h2>New draft</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
       <p class="tipline">A draft is a package being written: a folder on this computer, with a module to write in. Pack it when it is ready, and it becomes a package other drafts can depend on. ${dep ? "Depending on the package you critique puts all of it in this one's set, so you can derive a contradiction from it, then keep the refutation in your main draft." : ''}</p>
       <label for="k-name">Name <span>the folder's name</span></label>
@@ -1909,8 +1909,8 @@ export function startApp(host: Host): void {
     /** A new draft made from a package (dpm unpack, then dpm install): to change, then pack as a new package. */
     function openUnpackForm(cid: string) {
         const name = `${(modulesOf(cid)[0] ?? 'package').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-draft`;
-        formPanel('pside').innerHTML = `<form id="uform" class="pform" autocomplete="off" spellcheck="false">
-      <div class="side-head"><h2>A draft from ${esc(titleOf(cid))}</h2><button type="button" class="x" data-act="${MINE ? 'pkg-of' : 'cancel'}" data-pkg="${esc(cid)}" aria-label="Close">×</button></div>
+        $('pside').innerHTML = `<form id="uform" class="pform" autocomplete="off" spellcheck="false">
+      <div class="side-head"><h2>A draft from ${esc(titleOf(cid))}</h2><button type="button" class="x" data-act="pkg-of" data-pkg="${esc(cid)}" aria-label="Close">×</button></div>
       <p class="tipline">The package's files go into a new folder (dpm unpack), and what it depends on is installed. Change it there, then pack it: a new package, made from this one. This one stays as it is.</p>
       <label for="u-name">Name <span>the new folder's name</span></label>
       <input id="u-name" value="${esc(name)}">
@@ -2058,7 +2058,7 @@ export function startApp(host: Host): void {
             state.sel = null;
             state.modSel = null;
             state.scope = { kind: 'all' };
-            state.loaded = null as unknown as Load;
+            state.loaded = nothing();
             $('banner').hidden = true;
             document.body.classList.remove('composing');
         }
@@ -2092,6 +2092,7 @@ export function startApp(host: Host): void {
     const holderOf = (n: string) => state.open.map(loadOf).find((L) => L.names.includes(n));
     const pkgCount = (n: string) => (holderOf(n) || browseLoad(n)).decls.filter((d) => pkgOf(d) === n).length;
     function pkgRelated(n: string) {
+        if (!known(n)) return new Set<string>(); // nothing selected
         const all = [...locals.keys(), ...packages.map((p) => p.cid)];
         return new Set([...depsOf(n), ...all.filter((m) => depsOf(m).includes(n))]);
     }
@@ -2185,6 +2186,13 @@ export function startApp(host: Host): void {
 
     function renderPkgSide() {
         const n = state.pkgSel;
+        if (!n || !known(n))
+            return void ($('pside').innerHTML =
+                `<h2>Packages</h2><p class="note">${
+                    packages.length
+                        ? `Click a package to see what it holds and depends on, to start a draft from it, or to rebase it.`
+                        : 'No package yet: open a package folder, or start an IPFS node that keeps some.'
+                }</p>` + nodeLine());
         const holder = holderOf(n);
         const decls = (holder || browseLoad(n)).decls.filter((d) => pkgOf(d) === n);
         const mods = [...new Set([...decls.map((d) => d.module), ...modulesOf(n)])].sort();
@@ -2439,8 +2447,7 @@ export function startApp(host: Host): void {
     function render(fit = false) {
         renderTop();
         document.body.classList.toggle('nothing-open', !MINE);
-        $('welcome').innerHTML = MINE ? '' : welcome();
-        if (!MINE) return;
+        ($('new-btn') as HTMLButtonElement).disabled = !MINE;
         if (state.view === 'beliefs') {
             renderScopes();
             renderHead();
@@ -2677,6 +2684,7 @@ export function startApp(host: Host): void {
             () => undefined, // Gone, or not a package folder any more: what is open stays as it was.
         );
     });
+    state.loaded = nothing();
     setView(state.view);
     void askNode();
 }
