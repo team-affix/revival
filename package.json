@@ -18,7 +18,8 @@
         "e2e": "vite build && playwright test",
         "lint": "eslint .",
         "format": "prettier --write .",
-        "samples": "node scripts/make-samples.mjs"
+        "samples": "node scripts/make-samples.mjs",
+        "samples:pin": "node scripts/pin-samples.mjs"
     },
     "dependencies": {
         "@team-affix/dpm": "https://github.com/team-affix/dpm/releases/download/v0.7.1/team-affix-dpm-0.7.1.tgz",

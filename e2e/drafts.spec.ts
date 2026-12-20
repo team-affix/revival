@@ -1,0 +1,117 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { expect, fresh, test } from './fixtures';
+
+// These need an IPFS node: e2e/serve.mjs starts one holding the sample packages when Kubo is installed ($IPFS_BIN,
+// or ipfs on the PATH). Without one they are skipped.
+const ETHICS_CORE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
+const ETHICS_CASES = 'bafybeidmeilt7ubb2u24rrm4zfqsq6uxc4vx43y7rjwnyadiexkeg7v3mu';
+const LOGIC = 'bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe';
+
+async function needsNode(page: Page) {
+    const node = (await (await page.request.post('/@revival/node', { data: {} })).json()) as { error?: string };
+    test.skip(!!node.error, 'needs an IPFS node: install Kubo, or set IPFS_BIN');
+}
+const drafts = () => fs.mkdtempSync(path.join(os.tmpdir(), 'revival-drafts-'));
+
+/** Packs the draft being worked in, from its panel: gives the new package's CID. */
+async function pack(page: Page): Promise<string> {
+    await page.locator('#side [data-act="pack"]').click();
+    await expect(page.locator('#pack-status')).toContainText('Packed as bafy');
+    return (await page.locator('#pack-status code.cid').textContent())!;
+}
+
+fresh('makes a new draft in the drafts folder, with what it depends on installed, and packs it', async ({ page }) => {
+    await needsNode(page);
+    await expect(page.locator('#welcome .node-line')).toContainText('keeping');
+    const area = drafts();
+    await page.locator('#welcome [data-act="new-pkg"]').click();
+    await page.fill('#k-name', 'trolley-notes');
+    await page.fill('#x-area', area);
+    await page.locator('.checks label', { hasText: 'Ethics.Trolley' }).locator('input').check();
+    await page.locator('#k-add').click();
+    await expect(page.locator('#scopes .ws.cur')).toContainText('trolley-notes');
+    const dir = path.join(area, 'trolley-notes');
+    expect((JSON.parse(fs.readFileSync(path.join(dir, 'dpm.json'), 'utf8')) as { deps: string[] }).deps).toEqual([
+        ETHICS_CASES,
+    ]);
+    expect(fs.readdirSync(path.join(dir, 'deps'))).toEqual([ETHICS_CASES]);
+    expect(await pack(page)).toMatch(/^bafy/);
+});
+
+fresh('starts a draft from a package in the node, which packs back to the same package', async ({ page }) => {
+    await needsNode(page);
+    const area = drafts();
+    await page.locator('#welcome .node-packages button', { hasText: 'Logic.Prelude' }).click();
+    await page.fill('#u-name', 'logic-draft');
+    await page.fill('#x-area', area);
+    await page.locator('#u-add').click();
+    await expect(page.locator('#scopes .ws.cur')).toContainText('logic-draft');
+    expect(fs.existsSync(path.join(area, 'logic-draft', 'Logic', 'Prelude.ul'))).toBe(true);
+    expect(await pack(page)).toBe(LOGIC);
+});
+
+test('sets what a draft depends on: checked first, then written and installed', async ({ page }) => {
+    await needsNode(page);
+    const folder = (await page.locator('#side .facts dd code').first().textContent())!;
+    await page.locator('#side [data-act="deps"]').click();
+    // Without Ethics.Kant, my-beliefs doesn't check: nothing is written.
+    await page.locator('.checks label', { hasText: 'Ethics.Kant' }).locator('input').uncheck();
+    await page.locator('#d-save').click();
+    await expect(page.locator('#d-status')).toContainText("That doesn't check");
+    await page.locator('.checks label', { hasText: 'Ethics.Kant' }).locator('input').check();
+    await page.locator('.checks label', { hasText: 'Arithmetic.Peano' }).locator('input').check();
+    await page.locator('#d-save').click();
+    await expect(page.locator('#scopes [data-scope="package"]', { hasText: 'Arithmetic.Peano' })).toBeVisible();
+    expect(fs.readFileSync(path.join(folder, 'dpm.json'), 'utf8')).toContain('bafybeicrykc6');
+});
+
+test('rebases a package: rebuilds what depends on the swapped package, and stops at the first that fails', async ({
+    page,
+}) => {
+    test.setTimeout(90_000);
+    await needsNode(page);
+    const area = drafts();
+    // The root: the kant-vs-mill draft, packed. Its Debate.Clash uses wrong_excludes_permitted, from Ethics.Core.
+    await page.locator('#scopes .ws', { hasText: 'kant-vs-mill' }).click();
+    const root = await pack(page);
+
+    // A draft made from Ethics.Core, packed twice: with a theorem added, then with wrong_excludes_permitted gone.
+    await page.locator('#pack-status [data-act="pkg-of"]').click();
+    await page.locator(`#pside .chip[title^="${ETHICS_CORE}"]`).click();
+    await page.locator('#pside [data-act="unpack"]').click();
+    await page.fill('#u-name', 'core-draft');
+    await page.fill('#x-area', area);
+    await page.locator('#u-add').click();
+    await expect(page.locator('#scopes .ws.cur')).toContainText('core-draft');
+    const core = path.join(area, 'core-draft', 'Ethics', 'Core.ul');
+    fs.appendFileSync(core, 'permitted_is_not_wrong : \\X. permitted X => wrong X => false;\n');
+    await expect(page.locator('#scopes .ws.cur')).toHaveText(/core-draft\s*2/);
+    const more = await pack(page);
+    fs.writeFileSync(core, '# Nothing left.\n');
+    await expect(page.locator('#scopes .ws.cur')).toHaveText(/core-draft\s*0/);
+    const less = await pack(page);
+
+    const rebase = async (to: string) => {
+        await page.locator('#pack-status [data-act="pkg-of"]').click();
+        await page.locator(`#pstage .node[data-id="${root}"] .body`).click({ force: true });
+        await page.locator('#pside [data-act="rebase"]').click();
+        await page.locator('#r-from').selectOption(ETHICS_CORE);
+        await page.locator('#r-to').selectOption(to);
+        await page.locator('#r-go').click();
+    };
+    // Kant and Mill depend on Ethics.Core, and the root on them: three rebuilt, the root last.
+    await rebase(more);
+    await expect(page.locator('#r-status')).toContainText('Done: 3 packages rebuilt', { timeout: 60_000 });
+    await expect(page.locator('#r-steps li.ok')).toHaveCount(3);
+    await page.locator('.rebase-done [data-act="pkg-of"]').click();
+    await expect(page.locator('#pside .cid')).not.toHaveText(root);
+
+    await page.locator('#v-beliefs').click();
+    await rebase(less);
+    await expect(page.locator('#r-status')).toContainText('The rebase stopped at', { timeout: 60_000 });
+    await expect(page.locator('#r-steps li.ok')).toHaveCount(2);
+    await expect(page.locator('#r-steps li.bad')).toContainText('wrong_excludes_permitted');
+});

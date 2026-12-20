@@ -2,7 +2,7 @@
 // forms for writing theorems, modules and packages. Everything about a theorem (whether it checks, axiom or
 // inference, what it proves, what it rests on) comes from Unilog; this draws it and edits it.
 import { refutation } from '../model/refutation';
-import type { Files, Folder, Host, Opened, Package } from '../model/packages';
+import type { Files, Folder, Host, NodeStatus, Opened, Package, RebaseEvent } from '../model/packages';
 import {
     appendDecl,
     declText,
@@ -24,7 +24,7 @@ type View = 'beliefs' | 'modules' | 'packages';
 type Mode = 'graph' | 'cards';
 type Kind = 'all' | 'axiom' | 'inference';
 type Scope = { kind: 'all' } | { kind: 'module' | 'package' | 'browse'; name: string };
-type FormMode = 'new' | 'edit' | 'module' | 'open' | 'package';
+type FormMode = 'new' | 'edit' | 'module' | 'open' | 'package' | 'deps';
 
 /** A belief set as Unilog loaded it: every module of every package in its tree. */
 interface Load extends Omit<Unilog.Loaded, 'decls'> {
@@ -80,11 +80,11 @@ export function startApp(host: Host): void {
                 packages.push(p);
             }
     };
-    // Package folders on this computer: the sources Revival opens, each as a belief set, and writes to. Every one is
-    // opened the same way: Revival doesn't know whose is whose. What they depend on is fixed by its CID.
+    // Package folders on this computer, each as it was last read from disk: the drafts Revival opens, each as a
+    // belief set, and writes to. Every one is opened the same way: Revival doesn't know whose is whose. What they
+    // depend on is fixed by its CID. Nothing here is ever changed in place: a change is written to disk, and the
+    // folder is read again.
     const locals = new Map<string, Folder>();
-    /** Each opened folder as it was last read from disk, so that what was changed here can be dropped. */
-    const onDisk = new Map<string, Folder>();
     let FIRST = ''; // the first folder opened, which gets the fire colour
     let MINE = ''; // the root of the belief set being worked in: one of the open ones, or none while none is open
     const isLocal = (n: string) => locals.has(n);
@@ -122,6 +122,8 @@ export function startApp(host: Host): void {
         form: null as { mode: FormMode; key?: string } | null, // while a form is open
         lastModule: null as string | null, // where the last theorem or module was added
         shown: new Map<string, Theorem>(), // the theorems the graph shows, by graph id
+        node: null as NodeStatus | null, // the IPFS node, once asked
+        packed: new Map<string, string>(), // folder -> the CID it was last packed as, while Revival runs
     };
     const writing = () => !!state.form && (state.form.mode === 'new' || state.form.mode === 'edit');
     // Graph ids say which package holds a theorem: "<package>::Module.name". Each package is drawn once, so each of
@@ -970,7 +972,7 @@ export function startApp(host: Host): void {
         $('form').addEventListener('input', checkModuleForm);
         $('form').addEventListener('submit', (e) => {
             e.preventDefault();
-            addModule();
+            void addModule();
         });
         document.body.classList.add('composing');
         checkModuleForm();
@@ -1023,11 +1025,18 @@ export function startApp(host: Host): void {
         );
     }
 
-    function addModule() {
+    async function addModule() {
         if (!moduleDraft) return;
         const { name, file, text } = moduleDraft;
-        state.files[file] = text;
-        reload();
+        moduleDraft = null;
+        field('m-add').disabled = true;
+        try {
+            await save(file, text);
+        } catch (e) {
+            $('m-status').className = 'status bad';
+            $('m-status').textContent = writeFailed(e);
+            return;
+        }
         state.form = null;
         moduleDraft = null;
         document.body.classList.remove('composing');
@@ -1125,8 +1134,8 @@ export function startApp(host: Host): void {
         $('side').innerHTML =
             `<div class="side-head"><span class="badge root" style="--c:${colorOf(r)}">Belief set</span><span class="grow"></span></div>` +
             `<h2>${esc(titleOf(r))}</h2>` +
-            `<p class="note">A draft: a package folder on this computer, which can be edited, and has no CID until it is published. Everything in it, and in every package it depends on, is in its belief set.</p>` +
-            `<dl class="facts"><dt>Folder</dt><dd><code>${esc(r)}/</code></dd>${l ? `<dt>Namespace</dt><dd>${esc(l.namespace)}</dd>` : ''}` +
+            `<p class="note">A draft: a package folder on this computer, which can be edited, and has no CID until it is packed. Everything in it, and in every package it depends on, is in its belief set.</p>` +
+            `<dl class="facts"><dt>Folder</dt><dd><code>${esc(l?.path ?? r)}</code></dd>${l ? `<dt>Namespace</dt><dd>${esc(l.namespace)}</dd>` : ''}` +
             `<dt>Theorems</dt><dd>${all.length}: ${own} in this draft, ${all.length - own} from its dependencies</dd>` +
             `<dt>Axioms</dt><dd>${ax}: stated without proof</dd><dt>Inferences</dt><dd>${all.length - ax}: proved from others</dd>` +
             `<dt>Depends on</dt><dd>${
@@ -1139,8 +1148,11 @@ export function startApp(host: Host): void {
                 ? `<h3>${contras.length === 1 ? 'A contradiction' : `${contras.length} contradictions`}</h3><p class="note">This set proves <b>false</b>: the beliefs ${contras.length === 1 ? 'it rests' : 'they rest'} on can't all be true together. Click one to see which, and to keep a refutation in another open set.</p><ul class="links">${contras.map(link).join('')}</ul>`
                 : `<p class="note">No theorem in it proves <b>false</b>.</p>`) +
             `<div class="btn-row"><button class="primary" type="button" data-act="new">+ New theorem</button>` +
+            `<button class="ghost" type="button" data-act="deps" data-ws="${esc(r)}">Dependencies</button>` +
+            `<button class="ghost" type="button" data-act="pack" data-ws="${esc(r)}" title="dpm pack: its package goes into the IPFS node, where other drafts can depend on it">Pack</button>` +
             `<button class="ghost" type="button" data-act="close-ws" data-ws="${esc(r)}">Close this belief set</button>` +
             `</div>` +
+            packedLine(r) +
             `<p class="note">Click a theorem to see what it rests on, what uses it, and its source.${l ? ' A theorem in this draft can be edited there.' : ''} Unilog decides which kind each one is: a theorem with no proof is an axiom.</p>`;
     }
 
@@ -1283,7 +1295,7 @@ export function startApp(host: Host): void {
         $('form').addEventListener('input', checkForm);
         $('form').addEventListener('submit', (e) => {
             e.preventDefault();
-            saveForm();
+            void saveForm();
         });
         document.body.classList.add('composing');
         checkForm();
@@ -1294,8 +1306,11 @@ export function startApp(host: Host): void {
         state.form = null;
         draft = null;
         document.body.classList.remove('composing');
+        if (!MINE) return render(); // back to the first screen
         renderSide();
     }
+    /** Where a form goes: the side panel, or, while nothing is open, the first screen's card. */
+    const formPanel = (side = 'side') => (MINE ? $(side) : document.querySelector<HTMLElement>('.welcome-card')!);
 
     const formModule = (): string => {
         const el = $('f-module');
@@ -1443,18 +1458,21 @@ export function startApp(host: Host): void {
             .join('');
     }
 
-    function addImport(m: string) {
+    async function addImport(m: string) {
         const file = fileOfModule(formModule());
         if (!file) return;
         const text = withImport(state.files[file] ?? '', m);
         const L = check(file, text);
-        if (L.problems.length) {
+        const bad = (msg: string) => {
             $('f-status').className = 'status bad';
-            $('f-status').textContent = `Importing ${m} doesn't check: ${clean(L.problems[0]!.message)}`;
-            return;
+            $('f-status').textContent = msg;
+        };
+        if (L.problems.length) return bad(`Importing ${m} doesn't check: ${clean(L.problems[0]!.message)}`);
+        try {
+            await save(file, text);
+        } catch (e) {
+            return bad(writeFailed(e));
         }
-        state.files[file] = text;
-        reload();
         checkForm();
         $('f-status').insertAdjacentHTML(
             'afterbegin',
@@ -1482,12 +1500,19 @@ export function startApp(host: Host): void {
         checkForm();
     }
 
-    function saveForm() {
+    async function saveForm() {
         if (!draft) return;
         const { file, text, key } = draft;
         const wasNew = state.form?.mode === 'new';
-        state.files[file] = text;
-        reload();
+        draft = null;
+        field('f-add').disabled = true;
+        try {
+            await save(file, text);
+        } catch (e) {
+            $('f-status').className = 'status bad';
+            $('f-status').textContent = writeFailed(e);
+            return;
+        }
         state.form = null;
         draft = null;
         document.body.classList.remove('composing');
@@ -1505,7 +1530,7 @@ export function startApp(host: Host): void {
         }
     }
 
-    function deleteTheorem(btn: HTMLElement) {
+    async function deleteTheorem(btn: HTMLElement) {
         const d = state.form?.key ? state.loaded.byKey.get(state.form.key) : undefined;
         if (!d) return;
         const users = state.loaded.usedBy.get(d.key) || [];
@@ -1526,8 +1551,11 @@ export function startApp(host: Host): void {
         const text = withDecl(file, null);
         const L = check(file, text);
         if (L.problems.length) return say(clean(L.problems[0]!.message));
-        state.files[file] = text;
-        reload();
+        try {
+            await save(file, text);
+        } catch (e) {
+            return say(writeFailed(e));
+        }
         state.form = null;
         state.sel = null;
         document.body.classList.remove('composing');
@@ -1536,23 +1564,47 @@ export function startApp(host: Host): void {
 
     // ---------- Opening belief sets, and new packages ----------
 
-    const copy = (f: Folder): Folder => ({ ...f, deps: [...f.deps], files: { ...f.files } });
     /** Takes in a folder as it was read from disk. One opened before keeps its name; a new one gets its folder's
      * name, or, if an open folder already has that, the name with a number after it. */
     function takeIn(o: Opened): string {
         addPackages(o.packages);
-        let name = [...onDisk.values()].find((f) => f.path === o.folder.path)?.name;
+        let name = [...locals.values()].find((f) => f.path === o.folder.path)?.name;
         if (!name) {
             const base = o.folder.name.replace(/[^\w.-]+/g, '-') || 'folder';
             name = base;
             for (let i = 2; known(name); i++) name = `${base}-${i}`;
         }
-        const f = { ...o.folder, name };
-        onDisk.set(name, f);
-        locals.set(name, copy(f));
+        locals.set(name, { ...o.folder, name });
         FIRST ||= name;
         return name;
     }
+    /** Whether a folder read again differs from what Revival has. */
+    const changedOnDisk = (o: Opened) => {
+        const was = [...locals.values()].find((f) => f.path === o.folder.path);
+        return (
+            !was ||
+            JSON.stringify([was.deps, was.files]) !== JSON.stringify([o.folder.deps, o.folder.files]) ||
+            o.packages.some((p) => !byName.has(p.cid))
+        );
+    };
+    /** Reads an open folder again, after it changed on disk: true if anything in it did. */
+    async function reread(path: string): Promise<boolean> {
+        const o = await host.open(path);
+        if (!changedOnDisk(o)) return false;
+        takeIn(o);
+        refresh();
+        return true;
+    }
+    /**
+     * Writes a module file of the draft being worked in (or deletes it: `text` null), then reads the folder again:
+     * Revival shows what is on disk, and nothing else. Throws if it can't be written.
+     */
+    async function save(file: string, text: string | null): Promise<void> {
+        const at = local(MINE).path;
+        await host.write(at, file, text);
+        await reread(at);
+    }
+    const writeFailed = (e: unknown) => `Revival couldn't write it to disk: ${(e as Error).message}`;
     /** After a folder changed: every belief set is loaded again, as it is needed. */
     function refresh() {
         state.loads.clear();
@@ -1607,7 +1659,7 @@ export function startApp(host: Host): void {
         <p class="status" aria-live="polite"></p></form>
       ${closed.length ? `<h3>Opened before, now closed</h3><ul class="links">${closed.map(closedRow).join('')}</ul>` : ''}`;
     const closedRow = (n: string) =>
-        `<li><button type="button" data-act="open-pkg" data-pkg="${esc(n)}">${dot(n)}<span>${esc(titleOf(n))}<small>${esc(locals.get(n)?.path ?? 'made here, not on disk')}</small></span></button></li>`;
+        `<li><button type="button" data-act="open-pkg" data-pkg="${esc(n)}">${dot(n)}<span>${esc(titleOf(n))}<small>${esc(locals.get(n)?.path ?? '')}</small></span></button></li>`;
     const closedSets = () => [...locals.keys()].filter((n) => !state.open.includes(n));
 
     /** What Revival shows while no folder is open. */
@@ -1615,8 +1667,10 @@ export function startApp(host: Host): void {
       <h1>Open a package folder</h1>
       <p>Each folder opens as a belief set: its own modules, and every package it depends on, as DPM installed them in its <code>deps/</code>. Open as many as you like, side by side.</p>
       ${openPathForm(closedSets())}
-      <div class="btn-row"><button type="button" class="ghost" data-act="open-samples">Open the samples</button></div>
-      <p class="note">Nothing is kept between runs: what you open stays open until you close it, or Revival. In the desktop app, this will be a folder picker.</p></div>`;
+      <div class="btn-row"><button type="button" class="ghost" data-act="open-samples">Open the samples</button><button type="button" class="ghost" data-act="new-pkg">+ New draft</button></div>
+      ${nodePackages()}
+      <p class="note">What you see is what is on disk: every change is written to the folder, and a change made there shows here. What is open stays open until you close it, or Revival. In the desktop app, this will be a folder picker.</p>
+      ${nodeLine()}</div>`;
 
     function openOpenPanel() {
         state.form = { mode: 'open' };
@@ -1625,10 +1679,89 @@ export function startApp(host: Host): void {
       <div class="side-head"><h2>Open a belief set</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
       <p class="tipline">A package folder opens as a draft, which can be edited: its belief set is the draft and every package it depends on. Revival opens every one the same way.</p>
       ${openPathForm(closedSets())}
-      <div class="btn-row"><button type="button" class="ghost" data-act="open-samples">Open the samples</button><button type="button" class="ghost" data-act="new-pkg">+ New package</button></div>
-      <p class="note">In the desktop app, this will be a folder picker. A package someone has published is opened the same way, once DPM has put its source in a folder. Opening a set makes it a dependency of nothing, so none of it joins another set.</p></div>`;
+      <div class="btn-row"><button type="button" class="ghost" data-act="open-samples">Open the samples</button><button type="button" class="ghost" data-act="new-pkg">+ New draft</button></div>
+      <p class="note">In the desktop app, this will be a folder picker. To work from a package someone has published, choose it in the Packages view and start a draft from it. Opening a set makes it a dependency of nothing, so none of it joins another set.</p>
+      ${nodeLine()}</div>`;
         field('o-path').focus();
     }
+
+    // ---------- Drafts: new ones, their dependencies, packing them, and drafts made from packages ----------
+
+    // The drafts folder: where Revival makes new drafts. The browser remembers it; Revival keeps no file of its own.
+    const AREA = 'revival.drafts';
+    const draftsArea = () => {
+        try {
+            return localStorage.getItem(AREA) ?? '';
+        } catch {
+            return '';
+        }
+    };
+    const keepArea = (area: string) => {
+        try {
+            localStorage.setItem(AREA, area);
+        } catch {
+            // No storage: it is asked again next time.
+        }
+    };
+    const areaField = () =>
+        `<label for="x-area">Drafts folder <span>where Revival makes new drafts, each a folder of its own</span></label>
+      <input id="x-area" value="${esc(draftsArea())}" placeholder="~/drafts">`;
+
+    /** The IPFS node, in a line: whether it answers, and how many packages it keeps. */
+    function nodeLine(): string {
+        const n = state.node;
+        if (!n) return `<p class="note node-line">Asking the IPFS node…</p>`;
+        if (n.error)
+            return `<p class="note node-line bad">No IPFS node answers at <code>${esc(n.api)}</code>. Start one (<code>ipfs daemon</code>) to pack drafts, make drafts from packages, and rebase. <button type="button" class="linkish" data-act="node">Ask again</button></p>`;
+        return `<p class="note node-line">IPFS node: Kubo ${esc(n.version ?? '')} at <code>${esc(n.api)}</code>, keeping ${n.packages.length} package${n.packages.length === 1 ? '' : 's'}. <button type="button" class="linkish" data-act="node">Ask again</button></p>`;
+    }
+    /** On the first screen: the packages the node keeps, each to start a draft from. */
+    function nodePackages(): string {
+        const ps = state.node?.packages ?? [];
+        if (!ps.length) return '';
+        return `<h3>Packages in your IPFS node</h3><ul class="links node-packages">${ps
+            .map(
+                (p) =>
+                    `<li><button type="button" data-act="unpack" data-pkg="${esc(p.cid)}" title="${esc(p.cid)}: start a draft from it">${dot(p.cid)}<span><code>${esc(cidTag(p.cid))}</code><small>${esc(holds(p.cid)) || 'no modules'}</small></span></button></li>`,
+            )
+            .join('')}</ul>`;
+    }
+    /** Asks the node what it keeps: its packages join the others. Then draws Revival again, unless `redraw` is false. */
+    async function askNode(redraw = true) {
+        try {
+            state.node = await host.node();
+        } catch (e) {
+            state.node = { api: '', error: (e as Error).message, packages: [] };
+        }
+        addPackages(state.node.packages);
+        state.browse.clear();
+        for (const el of document.querySelectorAll('.node-line')) el.outerHTML = nodeLine();
+        if (redraw && (MINE || !state.form)) render();
+    }
+
+    /**
+     * Whether a draft would check with these dependencies: Unilog loads its tree as it would be. Revival changes
+     * nothing on disk before this says yes.
+     */
+    function checksWith(f: Folder): Unilog.Problem | undefined {
+        const was = locals.get(f.name);
+        locals.set(f.name, f);
+        try {
+            return loadTree(f.name, f.files).problems[0];
+        } finally {
+            if (was) locals.set(f.name, was);
+            else locals.delete(f.name);
+        }
+    }
+    const depChecks = (deps: string[], on: string[] = []) =>
+        `<div class="checks">${packages.map((p) => `<label title="${esc(p.cid)}"><input type="checkbox" value="${esc(p.cid)}"${on.includes(p.cid) || deps.includes(p.cid) ? ' checked' : ''}>${dot(p.cid)}<code>${esc(titleOf(p.cid))}</code> <small>${esc(holds(p.cid))}</small></label>`).join('')}</div>`;
+    const checked = () => [...document.querySelectorAll<HTMLInputElement>('.checks input:checked')].map((i) => i.value);
+    const formStatus = (id: string, cls: string, text: string) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.className = `status ${cls}`;
+        el.textContent = text;
+    };
 
     const BIRDS = ['Wren', 'Kite', 'Tern', 'Finch', 'Lark', 'Rook', 'Swift', 'Plover'];
     function openPackageForm(dep?: string) {
@@ -1636,24 +1769,24 @@ export function startApp(host: Host): void {
         if (state.view !== 'beliefs') setView('beliefs');
         const ns = BIRDS[Math.floor(Math.random() * BIRDS.length)]! + Math.random().toString(16).slice(2, 6);
         const name = dep ? `critique-of-${(modulesOf(dep)[0] ?? dep).split('.').pop()!.toLowerCase()}` : '';
-        $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
-      <div class="side-head"><h2>New package</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
-      <p class="tipline">A package of your own: a folder on this computer, with a module to write in. ${dep ? "Depending on the package you critique puts all of it in this one's set, so you can derive a contradiction from it, then keep the refutation in your main package." : ''}</p>
-      <label for="k-name">Name <span>the folder's name, until it is published</span></label>
+        formPanel().innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
+      <div class="side-head"><h2>New draft</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
+      <p class="tipline">A draft is a package being written: a folder on this computer, with a module to write in. Pack it when it is ready, and it becomes a package other drafts can depend on. ${dep ? "Depending on the package you critique puts all of it in this one's set, so you can derive a contradiction from it, then keep the refutation in your main draft." : ''}</p>
+      <label for="k-name">Name <span>the folder's name</span></label>
       <input id="k-name" value="${esc(name)}" placeholder="my-arguments">
       <label for="k-ns">Namespace <span>the first part of its modules' names, so they can't clash with others'</span></label>
       <input id="k-ns" value="${esc(ns)}">
-      <label>Depends on <span>all of each is in the new package's set</span></label>
-      <div class="checks">${packages.map((p) => `<label title="${esc(p.cid)}"><input type="checkbox" value="${esc(p.cid)}"${p.cid === dep ? ' checked' : ''}>${dot(p.cid)}<code>${esc(titleOf(p.cid))}</code> <small>${esc(holds(p.cid))}</small></label>`).join('')}</div>
+      ${areaField()}
+      <label>Depends on <span>all of each is in the new draft's set</span></label>
+      ${depChecks([], dep ? [dep] : [])}
       <p class="status" id="k-status" aria-live="polite"></p>
-      <p class="note">In the app, Revival would ask DPM to create the package and fetch what it depends on.</p>
       <div class="actions"><button type="button" class="ghost" data-act="cancel">Cancel</button>
-        <button type="submit" class="primary" id="k-add">Create package</button></div>
+        <button type="submit" class="primary" id="k-add">Create draft</button></div>
     </form>`;
         $('form').addEventListener('input', checkPackageForm);
         $('form').addEventListener('submit', (e) => {
             e.preventDefault();
-            createPackage();
+            void createPackage();
         });
         checkPackageForm();
         field('k-name').focus();
@@ -1662,40 +1795,256 @@ export function startApp(host: Host): void {
     function packageDraft(): Folder | { error: string } {
         const name = field('k-name').value.trim(),
             namespace = field('k-ns').value.trim();
-        const deps = [...document.querySelectorAll<HTMLInputElement>('.checks input:checked')].map((i) => i.value);
+        const deps = checked();
         if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
             return { error: name ? 'A name is lowercase letters, digits and -.' : 'Give it a name.' };
-        if (known(name)) return { error: `There is already a package named ${name}.` };
+        if (known(name)) return { error: `There is already a draft named ${name}.` };
         if (!/^[A-Za-z][A-Za-z0-9_']*$/.test(namespace))
             return { error: "A namespace is one name part: letters, digits, _ and ', starting with a letter." };
         if ([...locals.values()].some((l) => l.namespace === namespace))
-            return { error: `Another of your packages uses the namespace ${namespace}.` };
-        return { name, namespace, deps, files: { [`${namespace}/Beliefs.ul`]: `# ${name}'s own theorems.\n` } };
+            return { error: `Another open draft uses the namespace ${namespace}.` };
+        if (!field('x-area').value.trim()) return { error: 'Choose a drafts folder: Revival makes the draft there.' };
+        return {
+            name,
+            namespace,
+            deps,
+            path: '',
+            files: { [`${namespace}/Beliefs.ul`]: `# ${name}'s own theorems.\n` },
+        };
     }
     function checkPackageForm() {
         const k = packageDraft();
-        $('k-status').className = `status ${'error' in k ? 'bad' : 'ok'}`;
-        $('k-status').textContent =
+        formStatus(
+            'k-status',
+            'error' in k ? 'bad' : 'ok',
             'error' in k
                 ? k.error
-                : `Ready: ${k.namespace}/Beliefs.ul, to write in${k.deps.length ? `, with ${k.deps.length} dependenc${k.deps.length === 1 ? 'y' : 'ies'}` : ''}.`;
+                : `Ready: ${field('x-area').value.trim()}/${k.name}, with ${k.namespace}/Beliefs.ul to write in${k.deps.length ? `, and ${k.deps.length} dependenc${k.deps.length === 1 ? 'y' : 'ies'}` : ''}.`,
+        );
         field('k-add').disabled = 'error' in k;
     }
-    function createPackage() {
+    async function createPackage() {
         const k = packageDraft();
         if ('error' in k) return;
-        locals.set(k.name, k);
-        const L = loadTree(k.name);
-        if (L.problems.length) {
-            locals.delete(k.name);
-            $('k-status').className = 'status bad';
-            $('k-status').textContent = `Its dependencies don't check together: ${clean(L.problems[0]!.message)}`;
-            return;
+        const problem = checksWith(k);
+        if (problem)
+            return formStatus('k-status', 'bad', `Its dependencies don't check together: ${clean(problem.message)}`);
+        const area = field('x-area').value.trim();
+        keepArea(area);
+        field('k-add').disabled = true;
+        formStatus('k-status', '', k.deps.length ? 'Creating it, and installing what it depends on…' : 'Creating it…');
+        try {
+            const name = takeIn(await host.create(area, k.name, k.namespace, k.deps));
+            show([name]);
+        } catch (e) {
+            formStatus('k-status', 'bad', (e as Error).message);
+            field('k-add').disabled = false;
         }
-        state.loads.set(k.name, L);
-        state.form = null;
-        activate(k.name);
-        render(true);
+    }
+
+    /** What an open draft depends on: a list of every package Revival knows, to tick. */
+    function openDepsForm(r: string) {
+        state.form = { mode: 'deps' };
+        $('side').innerHTML = `<form id="form" autocomplete="off">
+      <div class="side-head"><h2>What ${esc(titleOf(r))} depends on</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
+      <p class="tipline">Everything in each package it depends on is in its belief set. Revival checks the set with Unilog first, then writes its dpm.json and installs it (dpm dep add, dep rm, install).</p>
+      ${depChecks(depsOf(r))}
+      <p class="status" id="d-status" aria-live="polite"></p>
+      <div class="actions"><button type="button" class="ghost" data-act="cancel">Cancel</button>
+        <button type="submit" class="primary" id="d-save">Save</button></div>
+    </form>`;
+        $('form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            void saveDeps(r);
+        });
+    }
+    async function saveDeps(r: string) {
+        const deps = checked();
+        const f = local(r);
+        const problem = checksWith({ ...f, deps });
+        if (problem) return formStatus('d-status', 'bad', `That doesn't check: ${clean(problem.message)}`);
+        field('d-save').disabled = true;
+        formStatus('d-status', '', 'Installing…');
+        try {
+            takeIn(await host.setDeps(f.path, deps));
+            refresh();
+            state.form = null;
+            render(true);
+        } catch (e) {
+            formStatus('d-status', 'bad', (e as Error).message);
+            field('d-save').disabled = false;
+        }
+    }
+
+    /** Packs a draft (dpm pack): its package goes into the IPFS node, and the draft stays open as it was. */
+    async function packDraft(r: string, btn: HTMLElement) {
+        const out = document.getElementById('pack-status');
+        const say = (cls: string, html: string) => {
+            if (out) {
+                out.className = `status ${cls}`;
+                out.innerHTML = html;
+            }
+        };
+        if (loadOf(r).problems.length) return say('bad', "It doesn't check, so it can't be packed: fix it first.");
+        (btn as HTMLButtonElement).disabled = true;
+        say('', 'Packing…');
+        try {
+            const p = await host.pack(local(r).path);
+            addPackages([p]);
+            state.packed.set(r, p.cid);
+            void askNode();
+            render();
+        } catch (e) {
+            say('bad', esc((e as Error).message));
+            (btn as HTMLButtonElement).disabled = false;
+        }
+    }
+    const packedLine = (r: string) => {
+        const cid = state.packed.get(r);
+        return cid
+            ? `<p class="status ok" id="pack-status">Packed as <code class="cid">${esc(cid)}</code> <button type="button" class="ghost small" data-act="pkg-of" data-pkg="${esc(cid)}">Show it</button><button type="button" class="ghost small" data-copy="${esc(cid)}">Copy CID</button></p>`
+            : `<p class="status" id="pack-status" aria-live="polite"></p>`;
+    };
+
+    /** A new draft made from a package (dpm unpack, then dpm install): to change, then pack as a new package. */
+    function openUnpackForm(cid: string) {
+        const name = `${(modulesOf(cid)[0] ?? 'package').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-draft`;
+        formPanel('pside').innerHTML = `<form id="uform" class="pform" autocomplete="off" spellcheck="false">
+      <div class="side-head"><h2>A draft from ${esc(titleOf(cid))}</h2><button type="button" class="x" data-act="${MINE ? 'pkg-of' : 'cancel'}" data-pkg="${esc(cid)}" aria-label="Close">×</button></div>
+      <p class="tipline">The package's files go into a new folder (dpm unpack), and what it depends on is installed. Change it there, then pack it: a new package, made from this one. This one stays as it is.</p>
+      <label for="u-name">Name <span>the new folder's name</span></label>
+      <input id="u-name" value="${esc(name)}">
+      ${areaField()}
+      <p class="status" id="u-status" aria-live="polite"></p>
+      <div class="actions"><button type="submit" class="primary" id="u-add">Make the draft</button></div>
+    </form>`;
+        $('uform').addEventListener('submit', (e) => {
+            e.preventDefault();
+            void unpackDraft(cid);
+        });
+        field('u-name').focus();
+    }
+    async function unpackDraft(cid: string) {
+        const name = field('u-name').value.trim(),
+            area = field('x-area').value.trim();
+        if (!area) return formStatus('u-status', 'bad', 'Choose a drafts folder: Revival makes the draft there.');
+        keepArea(area);
+        field('u-add').disabled = true;
+        formStatus('u-status', '', 'Unpacking it, and installing what it depends on…');
+        try {
+            show([takeIn(await host.unpack(cid, area, name))]);
+        } catch (e) {
+            formStatus('u-status', 'bad', (e as Error).message);
+            field('u-add').disabled = false;
+        }
+    }
+
+    // ---------- Rebasing a package ----------
+
+    /**
+     * Rebase a package: swap one package in its tree for another, and rebuild every package between them, up to
+     * this one. A rebase works on packages, never on drafts: pack a draft first, then rebase what it made.
+     */
+    function openRebaseForm(root: string) {
+        const tree = treeOf(root).filter((n) => n !== root && !isLocal(n));
+        const option = (n: string) => `<option value="${esc(n)}">${esc(titleOf(n))} · ${esc(holds(n, 2))}</option>`;
+        $('pside').innerHTML = `<form id="rform" class="pform" autocomplete="off">
+      <div class="side-head"><h2>Rebase ${esc(titleOf(root))}</h2><button type="button" class="x" data-act="pkg-of" data-pkg="${esc(root)}" aria-label="Close">×</button></div>
+      <p class="tipline">Swap a package in its tree for another. Every package that depends on it, directly or not, is rebuilt with the new one, from the bottom up to ${esc(titleOf(root))}: each is checked with Unilog, then packed. The first that doesn't check stops the rebase. Nothing is changed: the rebuilt packages are new ones, with new CIDs.</p>
+      <label for="r-from">Swap out <span>a package in its tree</span></label>
+      <select id="r-from">${tree.map(option).join('')}</select>
+      <label for="r-to">For <span>any package Revival knows</span></label>
+      <select id="r-to"></select>
+      <p class="status" id="r-status" aria-live="polite"></p>
+      <ol class="rebase-steps" id="r-steps"></ol>
+      <div class="actions"><button type="submit" class="primary" id="r-go"${tree.length ? '' : ' disabled'}>Rebase</button></div>
+    </form>`;
+        const fill = () => {
+            const from = field('r-from').value;
+            // Those holding a module that the swapped-out package holds come first: usually, what to swap it for.
+            const mods = new Set(modulesOf(from));
+            const others = packages.map((p) => p.cid).filter((n) => n !== from && n !== root);
+            const alike = others.filter((n) => modulesOf(n).some((m) => mods.has(m)));
+            $('r-to').innerHTML =
+                (alike.length
+                    ? `<optgroup label="Holding the same modules">${alike.map(option).join('')}</optgroup>`
+                    : '') +
+                `<optgroup label="Every other package">${others
+                    .filter((n) => !alike.includes(n))
+                    .map(option)
+                    .join('')}</optgroup>`;
+        };
+        fill();
+        if (!tree.length) formStatus('r-status', '', 'It depends on nothing, so there is nothing to swap.');
+        $('r-from').addEventListener('change', fill);
+        $('rform').addEventListener('submit', (e) => {
+            e.preventDefault();
+            void runRebase(root, field('r-from').value, field('r-to').value);
+        });
+    }
+
+    async function runRebase(root: string, from: string, to: string) {
+        if (!from || !to) return;
+        if (!state.node || state.node.error)
+            return formStatus('r-status', 'bad', 'A rebase packs packages into the IPFS node, and none answers.');
+        field('r-go').disabled = true;
+        const steps = $('r-steps');
+        steps.innerHTML = '';
+        const row = (cid: string) => steps.querySelector<HTMLElement>(`[data-cid="${CSS.escape(cid)}"]`);
+        let total = 0,
+            done = 0;
+        const progress = () => formStatus('r-status', '', `Rebasing: ${done} of ${total} rebuilt…`);
+        formStatus('r-status', '', 'Fetching the trees…');
+        const on = (e: RebaseEvent) => {
+            if (e.k === 'plan') {
+                total = e.order.length;
+                steps.innerHTML = e.order
+                    .map((c) => `<li data-cid="${esc(c)}"><code>${esc(titleOf(c))}</code> <span>waiting</span></li>`)
+                    .join('');
+                progress();
+            }
+            const li = 'cid' in e ? row(e.cid) : null;
+            if (e.k === 'check' && li) {
+                li.className = 'doing';
+                li.querySelector('span')!.textContent = 'checking with Unilog…';
+            }
+            if (e.k === 'made' && li) {
+                done++;
+                li.className = 'ok';
+                li.querySelector('span')!.innerHTML = `checks: now <code class="cid">${esc(cidTag(e.made))}</code>`;
+                progress();
+            }
+            if (e.k === 'failed' && li) {
+                li.className = 'bad';
+                li.querySelector('span')!.textContent = `doesn't check: ${e.message}`;
+                formStatus(
+                    'r-status',
+                    'bad',
+                    `The rebase stopped at ${titleOf(e.cid)}. ${done ? `The ${done} package${done === 1 ? '' : 's'} rebuilt before it checked, and stay in the node.` : 'Nothing was packed.'}`,
+                );
+            }
+            if (e.k === 'error') formStatus('r-status', 'bad', e.message);
+            if (e.k === 'done') {
+                formStatus(
+                    'r-status',
+                    'ok',
+                    `Done: ${total} package${total === 1 ? '' : 's'} rebuilt. The new ${titleOf(root)} is ${cidTag(e.root)}.`,
+                );
+                steps.insertAdjacentHTML(
+                    'afterend',
+                    `<div class="btn-row rebase-done"><button type="button" class="primary" data-act="pkg-of" data-pkg="${esc(e.root)}">Show the new package</button><button type="button" class="ghost" data-copy="${esc(e.root)}">Copy its CID</button></div>`,
+                );
+            }
+        };
+        try {
+            await host.rebase(root, from, to, on);
+        } catch (e) {
+            formStatus('r-status', 'bad', (e as Error).message);
+        }
+        // The new packages join the graph; the panel keeps what the rebase said.
+        await askNode(false);
+        if (state.view === 'packages') renderPkgGraph(false);
+        field('r-go').disabled = false;
     }
 
     function closeSet(r: string) {
@@ -1865,7 +2214,11 @@ export function startApp(host: Host): void {
             (open || !isLocal(n)
                 ? ''
                 : `<button type="button" class="ghost" data-act="open-pkg" data-pkg="${esc(n)}">Open it beside the others</button>`) +
-            (isLocal(n) ? '' : `<button type="button" class="ghost" data-copy="${esc(cidOf(n))}">Copy CID</button>`) +
+            (isLocal(n)
+                ? ''
+                : `<button type="button" class="ghost" data-copy="${esc(cidOf(n))}">Copy CID</button>` +
+                  `<button type="button" class="ghost" data-act="unpack" data-pkg="${esc(n)}" title="dpm unpack: its files in a new folder, to change and pack as a new package">Start a draft from it</button>` +
+                  `<button type="button" class="ghost" data-act="rebase" data-pkg="${esc(n)}" title="Swap a package in its tree for another, and rebuild everything between">Rebase</button>`) +
             `</div>`;
     }
 
@@ -2118,30 +2471,6 @@ export function startApp(host: Host): void {
         if (state.sel && state.mode === 'graph') tgraph.focus(gid(state.sel));
     }
 
-    /** Drops what was changed here: every open folder goes back to what was last read from disk. */
-    function reset() {
-        for (const n of [...locals.keys()]) if (!onDisk.has(n)) locals.delete(n); // made here: not on disk
-        for (const [n, f] of onDisk) locals.set(n, copy(f));
-        state.open = state.open.filter(isLocal);
-        if (!isLocal(FIRST)) FIRST = [...locals.keys()][0] ?? '';
-        MINE = isLocal(MINE) ? MINE : (state.open[0] ?? '');
-        state.loads.clear();
-        state.browse.clear();
-        state.pkgSel = MINE;
-        state.scope = { kind: 'all' };
-        state.form = null;
-        state.sel = null;
-        state.modSel = null;
-        state.lastModule = null;
-        document.body.classList.remove('composing');
-        state.loaded = null as unknown as Load;
-        if (MINE) {
-            state.files = filesOf(MINE);
-            reload();
-        }
-        render(true);
-    }
-
     /** The theorems of one module, in the belief set that holds it: the one being worked in if it can. */
     function showModuleTheorems(pkg: string, module: string) {
         const set = state.loaded.names.includes(pkg) ? MINE : state.open.find((r) => loadOf(r).names.includes(pkg));
@@ -2180,7 +2509,7 @@ export function startApp(host: Host): void {
             render(true);
         }
         if (a === 'cancel') closeForm();
-        if (a === 'delete') deleteTheorem(el);
+        if (a === 'delete') void deleteTheorem(el);
         if (a === 'close') {
             state.modSel = null;
             select(null);
@@ -2190,14 +2519,18 @@ export function startApp(host: Host): void {
             render(true);
         }
         if (a === 'new-module') openModuleForm();
-        if (a === 'add-module') addModule();
+        if (a === 'add-module') void addModule();
         if (a === 'new-in') {
             openForm('new');
             ($('f-module') as HTMLSelectElement).value = el.dataset.name ?? '';
             checkForm();
         }
-        if (a === 'reset') reset();
         if (a === 'open-samples') void openSamples();
+        if (a === 'node') void askNode();
+        if (a === 'pack') void packDraft(ws, el);
+        if (a === 'deps') openDepsForm(ws);
+        if (a === 'unpack') openUnpackForm(el.dataset.pkg ?? '');
+        if (a === 'rebase') openRebaseForm(el.dataset.pkg ?? '');
         if (a === 'mod') {
             state.modGraphSel = el.dataset.id ?? null;
             if (state.view === 'modules') {
@@ -2293,7 +2626,7 @@ export function startApp(host: Host): void {
             field('f-prop').value = data.fill;
             return checkForm();
         }
-        if (data.import) return addImport(data.import);
+        if (data.import) return void addImport(data.import);
         if (data.ins !== undefined) {
             const i = field('f-prop'),
                 s = i.selectionStart ?? i.value.length;
@@ -2310,8 +2643,8 @@ export function startApp(host: Host): void {
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && state.form) {
             e.preventDefault();
-            if (state.form.mode === 'module') addModule();
-            else if (writing()) saveForm();
+            if (state.form.mode === 'module') void addModule();
+            else if (writing()) void saveForm();
         }
         if (e.key === 'Escape') {
             $('results').hidden = true;
@@ -2335,17 +2668,15 @@ export function startApp(host: Host): void {
         e.preventDefault();
         void openPath(form.querySelector('input')?.value ?? '');
     });
-    // A file changed on disk, in an opened folder: it is read again, and wins over what was changed here.
+    // A file changed on disk, in an opened folder: it is read again, and shown. Revival's own writes come back
+    // this way too, once they have been read already: then nothing has changed, and nothing is drawn again.
     host.watch((path) => {
-        if (![...onDisk.values()].some((f) => f.path === path)) return;
-        host.open(path).then(
-            (o) => {
-                takeIn(o);
-                refresh();
-                render();
-            },
+        if (![...locals.values()].some((f) => f.path === path)) return;
+        reread(path).then(
+            (changed) => changed && render(),
             () => undefined, // Gone, or not a package folder any more: what is open stays as it was.
         );
     });
     setView(state.view);
+    void askNode();
 }

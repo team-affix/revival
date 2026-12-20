@@ -12,7 +12,19 @@ export default defineConfig({
         contextOptions: { reducedMotion: 'reduce' },
     },
     projects: [
-        { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } } },
+        {
+            name: 'desktop',
+            use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
+            testIgnore: /drafts\.spec\.ts/,
+        },
+        // Packing and rebasing add packages to the test's IPFS node, which every page lists: these run once the
+        // others are done, so that what the others count stays the same.
+        {
+            name: 'node',
+            use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
+            testMatch: /drafts\.spec\.ts/,
+            dependencies: ['desktop'],
+        },
         { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /layout\.spec\.ts/ },
         {
             name: 'mid',
@@ -21,7 +33,8 @@ export default defineConfig({
         },
     ],
     webServer: {
-        command: 'npx vite preview --port 4174 --strictPort',
+        // The preview server, with an IPFS node of its own holding the sample packages when Kubo is installed.
+        command: 'node e2e/serve.mjs 4174',
         port: 4174,
         reuseExistingServer: !process.env.CI,
     },

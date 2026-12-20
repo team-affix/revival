@@ -1,0 +1,219 @@
+// Revival's side of IPFS: the Kubo node the dpm command talks to (`dpm node`, or $DPM_KUBO_API), through DPM's
+// library. Creating a draft with dependencies, setting a draft's dependencies, packing, unpacking and rebasing all
+// go through it. Like disk.ts, this runs in Node, outside the page.
+//
+// It follows DPM's rule (DPM's docs/engineering.md): decide, then commit. Everything a step needs is fetched before
+// anything is written, and a rebased package is checked with Unilog before it is packed, which is what pins it.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fetchTree, install, isCid, Kubo, readManifest, writeManifest } from '@team-affix/dpm';
+import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
+import type { Files, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
+import { load } from '../src/unilog';
+import { unilogFiles, writeModule } from './disk';
+
+/** DPM's Kubo client, and one more question Revival asks it: what the node keeps (its pins). */
+class Node extends Kubo {
+    async pins(): Promise<string[]> {
+        return Object.keys(
+            (await this.json<{ Keys?: Record<string, unknown> }>('pin/ls', { type: 'recursive' })).Keys ?? {},
+        );
+    }
+}
+
+/** The node dpm talks to, with its secret if it has one: made by DPM's own client config, so it is the same one. */
+function node(timeout?: string): Node {
+    return Object.setPrototypeOf(ClientConfig.load().kubo(timeout), Node.prototype) as Node;
+}
+
+const short = (cid: string) => `${cid.slice(0, 4)}…${cid.slice(-6)}`;
+
+// A CID's content never changes, so a package read once is kept for as long as Revival runs. So is the fact that a
+// pin isn't a DPM package.
+const known = new Map<string, Package>();
+const notPackages = new Set<string>();
+
+/** A package's own Unilog files and its dependencies, read from the node: unpacked into a temporary folder. */
+async function packageOf(kubo: Kubo, cid: string): Promise<Package> {
+    const got = known.get(cid);
+    if (got) return got;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-pkg-'));
+    try {
+        await unpack(dir, cid, kubo);
+        const p = { cid, deps: [...readManifest(dir).deps], files: unilogFiles(dir) };
+        known.set(cid, p);
+        return p;
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+/** Whether the node answers, and the DPM packages it keeps. */
+export async function status(): Promise<NodeStatus> {
+    const kubo = node('20s');
+    let version: string;
+    try {
+        version = await kubo.version();
+    } catch (e) {
+        return { api: kubo.api, error: (e as Error).message, packages: [] };
+    }
+    const packages: Package[] = [];
+    for (const cid of await kubo.pins()) {
+        if (!isCid(cid) || notPackages.has(cid)) continue;
+        try {
+            packages.push(await packageOf(kubo, cid));
+        } catch {
+            notPackages.add(cid); // pinned, but not a DPM package: not Revival's business
+        }
+    }
+    return { api: kubo.api, version, packages };
+}
+
+const NAME = /^[a-z0-9][a-z0-9-]*$/;
+/** Where a new draft goes: a folder named `name` in `area`, which must not exist yet. */
+function newFolder(area: string, name: string): string {
+    if (!NAME.test(name)) throw new Error("A draft's name is lowercase letters, digits and -.");
+    if (!area.trim()) throw new Error('Choose a drafts folder first.');
+    const dir = path.resolve(area, name);
+    if (fs.existsSync(dir)) throw new Error(`There is already a folder ${dir}`);
+    return dir;
+}
+
+/**
+ * A new draft: a package folder in the drafts folder, depending on `deps`, with one module to write in, and a
+ * unilog.json for the unilog command. What it
+ * depends on is fetched before the folder is made, then installed in it. A draft without dependencies needs no node.
+ */
+export async function createDraft(area: string, name: string, namespace: string, deps: string[]): Promise<string> {
+    if (!/^[A-Za-z][A-Za-z0-9_']*$/.test(namespace))
+        throw new Error("A namespace is one name part: letters, digits, _ and ', starting with a letter.");
+    const dir = newFolder(area, name);
+    const kubo = node();
+    if (deps.length) await fetchTree(kubo, deps);
+    fs.mkdirSync(dir, { recursive: true });
+    writeManifest(dir, { deps });
+    writeModule(dir, `${namespace}/Beliefs.ul`, `# ${name}'s own theorems.\n`);
+    // For the unilog command, as in the samples: where modules are (the draft, and what is installed), and what to check.
+    fs.writeFileSync(
+        path.join(dir, 'unilog.json'),
+        JSON.stringify({ roots: ['.', 'deps/*'], check: [namespace] }, null, 4) + '\n',
+    );
+    await install(dir, kubo);
+    return dir;
+}
+
+/** Sets what a draft depends on: fetched first, then written to its dpm.json and installed (dpm dep add/rm, install). */
+export async function setDeps(dir: string, deps: string[]): Promise<void> {
+    readManifest(dir); // only in a DPM project
+    const kubo = node();
+    await fetchTree(kubo, deps);
+    writeManifest(dir, { deps });
+    await install(dir, kubo);
+}
+
+/** Packs a draft (dpm pack): its package goes into the node, pinned. The draft stays as it is. */
+export async function packDraft(dir: string): Promise<Package> {
+    const cid = await pack(dir, node());
+    const p = { cid, deps: [...readManifest(dir).deps], files: unilogFiles(dir) };
+    known.set(cid, p);
+    return p;
+}
+
+/**
+ * A new draft made from a package (dpm unpack, then dpm install), in the drafts folder: its whole tree is fetched
+ * before the folder is made.
+ */
+export async function unpackDraft(cid: string, area: string, name: string): Promise<string> {
+    const dir = newFolder(area, name);
+    const kubo = node();
+    await fetchTree(kubo, [cid]);
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+        await unpack(dir, cid, kubo);
+        await install(dir, kubo);
+    } catch (e) {
+        fs.rmSync(dir, { recursive: true, force: true }); // the folder was made here, for this
+        throw e;
+    }
+    return dir;
+}
+
+/**
+ * Rebases `root` from one package to another: every package in root's tree that depends on `from`, directly or
+ * not, is rebuilt with `from` swapped for `to`, and each that uses a rebuilt one is rebuilt in turn, up to root
+ * itself. Bottom up, each is checked with Unilog in its new tree before it is packed; the first that doesn't check
+ * stops the rebase. What was packed before it stays in the node: those packages are good ones.
+ */
+export async function rebase(root: string, from: string, to: string, say: (e: RebaseEvent) => void): Promise<void> {
+    for (const c of [root, from, to]) if (!isCid(c)) throw new Error(`Not a CID: '${c}'`);
+    if (from === to) throw new Error('Swap a package for a different one.');
+    if (from === root) throw new Error("The package to swap out is in the root's tree, not the root itself.");
+    const kubo = node();
+    const graph = await fetchTree(kubo, [root, to]);
+    const depsOf = (c: string) => known.get(c)?.deps ?? graph.packages[c]?.deps ?? [];
+    const reaches = new Map<string, boolean>();
+    const reachesFrom = (c: string): boolean => {
+        if (c === from) return true;
+        if (!reaches.has(c)) reaches.set(c, depsOf(c).some(reachesFrom));
+        return reaches.get(c)!;
+    };
+    if (!reachesFrom(root)) throw new Error(`${short(root)} doesn't depend on ${short(from)}, directly or not.`);
+    const order: string[] = [];
+    const visit = (c: string) => {
+        if (order.includes(c)) return;
+        for (const d of depsOf(c)) if (d !== from && reachesFrom(d)) visit(d);
+        order.push(c);
+    };
+    visit(root);
+    say({ k: 'plan', order });
+
+    const made = new Map<string, string>([[from, to]]);
+    for (const cid of order) {
+        say({ k: 'check', cid });
+        const deps = [...new Set(depsOf(cid).map((d) => made.get(d) ?? d))];
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-rebase-'));
+        try {
+            await unpack(dir, cid, kubo);
+            writeManifest(dir, { deps });
+            // Its new tree, as Unilog loads it: the package itself, then everything it now depends on.
+            const tree: string[] = [];
+            const walk = (c: string) => {
+                if (tree.includes(c)) return;
+                tree.push(c);
+                depsOf(c).forEach(walk);
+            };
+            deps.forEach(walk);
+            const files: Files = {};
+            const own = unilogFiles(dir);
+            for (const [f, t] of Object.entries(own)) files[`/p/new/${f}`] = t;
+            for (const c of tree)
+                for (const [f, t] of Object.entries((await packageOf(kubo, c)).files)) files[`/p/${c}/${f}`] = t;
+            const problem = load(
+                files,
+                ['new', ...tree].map((n) => `/p/${n}`),
+            ).problems[0];
+            if (problem) {
+                const where = problem.file?.replace(
+                    /^\/p\/([^/]+)\//,
+                    (_m, n: string) => `${short(n === 'new' ? cid : n)}/`,
+                );
+                const message = problem.message.replace(/^\/p\/[^:]+:\d+:\d+: /, '');
+                say({
+                    k: 'failed',
+                    cid,
+                    message: where ? `${where}${problem.line ? `, line ${problem.line}` : ''}: ${message}` : message,
+                });
+                return;
+            }
+            const now = await pack(dir, kubo);
+            known.set(now, { cid: now, deps, files: own });
+            made.set(cid, now);
+            say({ k: 'made', cid, made: now });
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+    made.delete(from);
+    say({ k: 'done', root: made.get(root)!, made: Object.fromEntries(made) });
+}

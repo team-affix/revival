@@ -1,6 +1,6 @@
 // The page's side of the host (host/vite.ts): it asks the server Revival runs on to read folders from disk, and
 // listens for changes to them. In the desktop app, the same questions go to its main process instead.
-import type { Host, Opened, Package } from './model/packages';
+import type { Host, NodeStatus, Opened, Package, RebaseEvent } from './model/packages';
 
 async function ask<T>(what: string, body: unknown): Promise<T> {
     let res: Response;
@@ -26,5 +26,33 @@ export const serverHost: Host = {
         if (typeof EventSource === 'undefined') return;
         const events = new EventSource('./@revival/events');
         events.onmessage = (e: MessageEvent<string>) => changed((JSON.parse(e.data) as { path: string }).path);
+    },
+    write: async (folder, file, text) => void (await ask<object>('write', { folder, file, text })),
+    node: () => ask<NodeStatus>('node', {}),
+    create: (area, name, namespace, deps) => ask<Opened>('create', { area, name, namespace, deps }),
+    setDeps: (folder, deps) => ask<Opened>('deps', { folder, deps }),
+    pack: (folder) => ask<Package>('pack', { folder }),
+    unpack: (cid, area, name) => ask<Opened>('unpack', { cid, area, name }),
+    async rebase(root, from, to, say) {
+        const res = await fetch('./@revival/rebase', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ root, from, to }),
+        });
+        if (!res.ok || !res.body) {
+            const data = (await res.json().catch(() => null)) as { error?: string } | null;
+            throw new Error(data?.error ?? `The disk didn't answer (${res.status}).`);
+        }
+        // One event per line, as the rebase goes.
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let rest = '';
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const lines = (rest + value).split('\n');
+            rest = lines.pop() ?? '';
+            for (const line of lines) if (line.trim()) say(JSON.parse(line) as RebaseEvent);
+        }
+        if (rest.trim()) say(JSON.parse(rest) as RebaseEvent);
     },
 };

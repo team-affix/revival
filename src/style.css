@@ -1115,22 +1115,22 @@ pre.src {
 }
 
 /* Writing a theorem */
-#form {
+:is(#form, .pform) {
     display: flex;
     flex-direction: column;
 }
-#form label {
+:is(#form, .pform) label {
     font-weight: 600;
     font-size: 14px;
     margin: 12px 0 4px;
 }
-#form label span {
+:is(#form, .pform) label span {
     font-weight: 400;
     color: var(--soft);
 }
-#form input,
-#form select,
-#form textarea {
+:is(#form, .pform) input,
+:is(#form, .pform) select,
+:is(#form, .pform) textarea {
     width: 100%;
     min-height: 42px;
     border: 1px solid var(--line);
@@ -1139,15 +1139,15 @@ pre.src {
     background: var(--bg);
     font-size: 15px;
 }
-#form select {
+:is(#form, .pform) select {
     font-family: Inter, system-ui, sans-serif;
 }
-#form textarea {
+:is(#form, .pform) textarea {
     resize: vertical;
     line-height: 1.45;
 }
-#form input,
-#form textarea {
+:is(#form, .pform) input,
+:is(#form, .pform) textarea {
     font-variant-ligatures: none;
 }
 #f-desc {
@@ -1733,4 +1733,46 @@ body.nothing-open #new-btn {
     font: 500 12.5px var(--mono);
     text-decoration: underline;
     text-underline-offset: 2px;
+}
+
+/* Forms in a side panel other than the theorem's: a draft from a package, a rebase */
+.pform .status:empty {
+    display: none;
+}
+.pform .actions {
+    margin-top: 14px;
+}
+.rebase-steps {
+    margin: 10px 0 0;
+    padding-left: 22px;
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+.rebase-steps:empty {
+    display: none;
+}
+.rebase-steps li {
+    margin: 4px 0;
+    color: var(--soft);
+}
+.rebase-steps li span {
+    overflow-wrap: anywhere;
+}
+.rebase-steps li.doing {
+    color: var(--ink);
+}
+.rebase-steps li.ok span {
+    color: var(--ok);
+}
+.rebase-steps li.bad span {
+    color: var(--bad);
+}
+.rebase-done {
+    margin-top: 12px;
+}
+.node-line.bad {
+    color: var(--bad);
+}
+.node-packages small {
+    font-family: var(--mono);
 }

@@ -388,9 +388,9 @@ something about yours.
   or a theorem in it, moves the work there, and so does clicking a theorem that only another set holds.
   While you write a theorem, clicking one puts its name in the proof only if your set holds it too: otherwise the panel says so, and **Edit a copy** is the way
   to bring it over.
-- **Open or create** opens another package folder (a folder picker, in the app), or makes a **New package**:
-  a name, a namespace, and what it depends on. Opening a set makes it a dependency of nothing, so none of it
-  joins another set. (Revival asks DPM to create a new package.)
+- **Open or create** opens another package folder (a folder picker, in the app), or makes a **New draft** in
+  your drafts folder: a name, a namespace, and what it depends on (below). Opening a set makes it a dependency
+  of nothing, so none of it joins another set.
 - The **Packages** view shows the trees of every open set together, so shared dependencies are visible as
   shared.
 - Only the narrower scopes (a module, a dependency) show one set on its own.
@@ -525,7 +525,47 @@ Since the package is the whole state, moving to another computer means opening i
 
 Revival keeps nothing of its own on disk: no settings file, and no list of what was open. It starts with nothing
 open, every time, and what you open lives in memory until you close it or Revival. Everything that lasts is in
-the package folders.
+the package folders, and in your IPFS node. The browser remembers two things: the side panel's width, and your
+drafts folder.
+
+### Drafts, and packages made from packages
+
+A **draft** is a package being written: a package folder on this computer, the root of an open belief set,
+which has no CID until it is packed. Every open set has one, drawn as a dashed box in the graph.
+
+- **New draft** makes a folder in your **drafts folder** (which you choose once; the browser remembers it): a
+  `dpm.json` with what it depends on, a module to write in, and a `unilog.json`. What it depends on is fetched
+  before the folder is made, then installed (`dpm install`).
+- **Dependencies**, on a draft's panel, sets what it depends on. Revival checks the set it would make with
+  Unilog first, and changes nothing if it doesn't check; then it writes `dpm.json` and installs it.
+- **Pack** runs `dpm pack` on the draft: its package goes into your IPFS node, pinned, with its CID, and other
+  drafts can depend on it. The draft stays open, as it was, to keep working in.
+- **Start a draft from it**, on any package (in the Packages view, or on the first screen for the packages your
+  node keeps), makes a new folder in your drafts folder with the package's files (`dpm unpack <cid>`, in the
+  empty folder, then `dpm install`). Change it and pack it: a new package, made from the old one, which stays as
+  it is. This is how a package is "edited": nothing published ever changes.
+
+### Rebasing
+
+A package depends on others by CID, so a new version of one of them changes nothing for the packages that use the
+old one. **Rebase** brings it in: on a package in the Packages view, choose a package in its tree to swap out,
+and what to swap it for. Revival rebuilds every package in the tree that depends on the swapped one, directly or
+not, from the bottom up: each gets the same files, with its `dpm.json` pointing at the rebuilt packages, and is
+checked by Unilog in its new tree before it is packed. The rebuilt root is the result.
+
+- **It can fail.** A rebuilt package may not check: the new version dropped a theorem it uses, say. The rebase
+  stops at the first that doesn't check, and says which and why. The packages rebuilt before it stay in your
+  node: they checked, so they are good packages, just not the whole way up.
+- **It is about packages, not drafts.** To rebase a draft, pack it, rebase the package, then start a draft from
+  the result. One step more, and much simpler.
+- **One root at a time.** Every use of the swapped package under that root is swapped; nothing outside it is.
+- **Why Revival, and not DPM.** Rebuilding is DPM's business, but whether each step checks is Unilog's, and a
+  rebase that doesn't check must stop there, not go on to the root. Revival knows both.
+
+Two uses: taking a new version of a package (a theorem changed, or an axiom proved and made an inference), and
+**peer dependency conflicts**. Two packages in a tree that hold the same module, at different CIDs, don't load
+together: Unilog says the module is ambiguous. DPM leaves this to the tools that use it, and the fix is a rebase:
+swap one of the two for the other, wherever it is used.
 
 ### Finding statements to respond to
 
@@ -539,7 +579,7 @@ to a statement ("who disagreed with this?"), which needs the indexes in the main
 
 ### Publishing
 
-**Publish** runs `dpm pack` on the open package. Packing puts it into the IPFS node on your computer (Kubo)
+**Publish** is **Pack** (above): it runs `dpm pack` on the draft. Packing puts it into the IPFS node on your computer (Kubo)
 and gives it its CID, and IPFS does the rest: anyone you give the CID to can fetch it. Dependencies are not
 packed again. They are referred to by their CIDs, which DPM knows.
 
@@ -550,18 +590,24 @@ online. Revival then shows the new CID.
 
 ### Revival and DPM
 
-Revival calls DPM for four things: packing the open package, fetching a package by CID, adding or removing a
-dependency, and listing what is pinned on this computer (through Kubo). Everything else reads the files
-directly, which is why most of Revival works without DPM or Kubo:
+Revival uses DPM's library, and the Kubo node the `dpm` command talks to (`dpm node`), for: making a draft with
+dependencies and setting a draft's dependencies (`dpm install`), packing (`dpm pack`), starting a draft from a
+package (`dpm unpack`), listing the DPM packages the node keeps (its pins), and rebasing, which is all of these
+with a Unilog check before each pack. Everything else reads the files directly, which is why most of Revival
+works without DPM or Kubo:
 
 | Works with only the files | Needs DPM and a running Kubo |
 |---|---|
-| Viewing, search, the dependency tree, stances, New theorem, conflicts, what follows, changing your mind about your own statements | Publishing, opening and browsing by CID, adopting and dropping packages, packages pinned on this computer |
+| Viewing, search, the dependency tree, stances, New theorem, New module, a new draft with no dependencies, conflicts, what follows, changing your mind about your own statements | Packing, drafts made from packages, setting dependencies, rebasing, packages pinned on this computer |
 
 The four calls sit behind one small interface. If people later want another package manager, the commands
 Revival runs for each can be made configurable.
 
 ## Keeping the files and Revival in step
+
+**Revival is a viewer over the files.** What it shows is what is on disk, and nothing else: there are no
+unsaved changes, and no state of its own to fall out of step. Every change Revival makes is written to the
+folder, and then the folder is read again, the same way a save from any other editor is.
 
 - **Watching.** Revival watches the package folder: the `.ul` files, `unilog.json`, and the manifests. When
   something is saved, Revival reloads with Unilog (after a short pause, so a burst of saves counts as one) and
@@ -628,12 +674,14 @@ Not in version 1. When it comes:
   conclusion of a rule is Revival's own, on top of the same matching.
 - The readable rendering of a proposition ("for every X: if …, then …").
 - Two dependencies providing the same module are an error today. Until Unilog can tell them apart, Revival
-  must refuse to adopt a package that would add such a dependency, and say why.
+  must refuse to adopt a package that would add such a dependency, and say why (Dependencies does: it checks
+  first). The way out is a rebase (above).
 
 **DPM**
 
-- Packing, installing by CID into `deps/`, adding and removing dependencies, and listing the DPM packages
-  pinned in the local node that contain `.ul` files, all callable from Revival.
+- Packing, installing by CID into `deps/`, adding and removing dependencies, unpacking a package into an empty
+  folder (`dpm unpack <cid>`, added for Revival in DPM 0.8.0), all callable from DPM's library. Revival lists
+  the packages pinned in the local node itself, through the same Kubo client.
 - Manifests that Revival can read without DPM installed, for the dependency tree.
 
 ## Building it
@@ -649,7 +697,8 @@ Each step can be used on its own:
    the simple search.
 5. **DPM.** Publish, open and browse by CID, adopt and drop packages, and packages pinned on this computer.
 
-Steps 1 and 3 are built, in the browser for now: the app in this repository (see [the README](../../README.md)),
+Steps 1 and 3 are built, and most of step 5: drafts, dependencies, packing, drafts made from packages, the
+packages your node keeps, and rebasing. In the browser for now: the app in this repository (see [the README](../../README.md)),
 with sample packages and the real Unilog checker. It began as a prototype in the Unilog repository.
 
 ## Open questions

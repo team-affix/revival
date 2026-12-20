@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { clickTheorem, expect, openSamples, test } from './fixtures';
 
 test('opens both sample belief sets side by side', async ({ page }) => {
@@ -67,21 +70,27 @@ test('shows quantifiers by their own name', async ({ page }) => {
     await expect(page.locator('#side .pretty')).toHaveText(/for every X\s*exists Y\s*loves X Y/);
 });
 
-test('keeps changes in memory only: they go when Revival is opened again, or on going back to the disk', async ({
-    page,
-}) => {
-    const addModule = async (name: string) => {
-        await page.locator('[data-act="new-module"]').click();
-        await page.fill('#m-name', name);
-        await page.locator('#m-add').click();
-        await expect(page.locator('#scopes')).toContainText(name);
-    };
-    await addModule('Heron7f3a.Kept');
-    await page.locator('.sample-note [data-act="reset"]').click();
+test('writes every change to the folder on disk, and shows what is on disk', async ({ page }) => {
+    // The samples open as a fresh copy: changing them never changes Revival's own.
+    const folder = (await page.locator('#side .facts dd code').first().textContent())!;
+    expect(folder.startsWith(os.tmpdir())).toBe(true);
+    await page.locator('[data-act="new-module"]').click();
+    await page.fill('#m-name', 'Heron7f3a.Kept');
+    await page.locator('#m-add').click();
+    await expect(page.locator('#scopes')).toContainText('Heron7f3a.Kept');
+    expect(fs.existsSync(path.join(folder, 'Heron7f3a', 'Kept.ul'))).toBe(true);
+
+    await page.locator('#new-btn').click();
+    await page.fill('#f-name', 'kept_on_disk');
+    await page.fill('#f-prop', 'kept everything');
+    await page.locator('#f-add').click();
+    await expect(page.locator('#side .badge')).toContainText('Axiom');
+    expect(fs.readFileSync(path.join(folder, 'Heron7f3a', 'Kept.ul'), 'utf8')).toContain('kept_on_disk');
+
+    // Gone from disk, gone from Revival.
+    fs.rmSync(path.join(folder, 'Heron7f3a', 'Kept.ul'));
     await expect(page.locator('#scopes')).not.toContainText('Heron7f3a.Kept');
-    await addModule('Heron7f3a.Kept');
     await page.reload();
-    await expect(page.locator('#welcome')).toBeVisible();
     await openSamples(page);
     await expect(page.locator('#scopes')).not.toContainText('Heron7f3a.Kept');
 });

@@ -2,17 +2,27 @@
 // through DPM, and watches the ones it read. It works the same on the dev server and the preview server. The
 // desktop app's main process will answer the same questions.
 //
-//   POST /@revival/open     { "path": "..." }  one package folder, with every package installed in it
-//   POST /@revival/samples  {}                 the sample folders, and the pinned sample packages
-//   GET  /@revival/events                      a stream: { "path": "..." } when a file in an opened folder changes
+//   POST /@revival/open     { path }                       one package folder, with every package installed in it
+//   POST /@revival/samples  {}                             a fresh copy of the sample folders, and the sample pins
+//   POST /@revival/write    { folder, file, text | null }  writes (or deletes) one module file of an open folder
+//   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
+//   POST /@revival/create   { area, name, namespace, deps }  a new draft folder in the drafts folder
+//   POST /@revival/deps     { folder, deps }               sets what an open folder depends on, and installs it
+//   POST /@revival/pack     { folder }                     packs an open folder into the node: its new package
+//   POST /@revival/unpack   { cid, area, name }            a new draft in the drafts folder, made from a package
+//   POST /@revival/rebase   { root, from, to }             a stream of what the rebase does, one JSON per line
+//   GET  /@revival/events                                  a stream: { path } when a file in an opened folder changes
 //
-// It reads only what the page asks for, and keeps nothing: what is open lives in the page, until it is closed.
+// Every change is made on disk (or in the node), and the page reads the folder again to show it: what Revival
+// shows is always what is on disk. It keeps nothing of its own: what is open lives in the page, until it is closed.
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { readFolder, readPinned } from './disk';
+import { copySamples, readFolder, readPinned, writeModule } from './disk';
+import type { RebaseEvent } from '../src/model/packages';
+import { createDraft, packDraft, rebase, setDeps, status, unpackDraft } from './node';
 
 /** Where the samples are: the folders to open, in order, and the packages that stand in for an IPFS node's pins. */
 export interface Samples {
@@ -22,6 +32,7 @@ export interface Samples {
 
 export function host(samples: Samples): Plugin {
     const watching = new Map<string, fs.FSWatcher>();
+    const opened = new Set<string>(); // every folder the page opened: the only ones Revival writes to
     const listeners = new Set<ServerResponse>();
     const waits = new Map<string, ReturnType<typeof setTimeout>>();
     // A save often writes several times: say so once, when it has settled.
@@ -82,30 +93,92 @@ export function host(samples: Samples): Plugin {
         }
         let body = '';
         req.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
-        req.on('end', () => {
-            const send = (status: number, data: unknown) => {
-                res.statusCode = status;
-                res.setHeader('content-type', 'application/json');
-                res.end(JSON.stringify(data));
-            };
-            try {
-                if (url === '/@revival/open') {
-                    const asked = (JSON.parse(body || '{}') as { path?: unknown }).path;
-                    if (typeof asked !== 'string' || !asked.trim()) throw new Error('Give the path of a folder.');
-                    const opened = readFolder(home(asked.trim()));
-                    watch(opened.folder.path!);
-                    return send(200, opened);
-                }
-                if (url === '/@revival/samples') {
-                    const folders = samples.open.map((dir) => readFolder(dir));
-                    for (const o of folders) watch(o.folder.path!);
-                    return send(200, { folders, pinned: readPinned(samples.pinned) });
-                }
-                send(404, { error: `Revival can't answer ${url}` });
-            } catch (e) {
-                send(400, { error: (e as Error).message });
+        req.on('end', () => void reply(url, body, res));
+    }
+
+    /** A folder the page opened: the only ones Revival writes to. */
+    const openFolder = (p: unknown): string => {
+        if (typeof p !== 'string' || !opened.has(p)) throw new Error(`${String(p)} isn't an open folder.`);
+        return p;
+    };
+    const text = (v: unknown, what: string): string => {
+        if (typeof v !== 'string') throw new Error(`Give ${what}.`);
+        return v.trim();
+    };
+    const read = (dir: string) => {
+        const o = readFolder(dir);
+        opened.add(o.folder.path);
+        watch(o.folder.path);
+        return o;
+    };
+
+    async function reply(url: string, body: string, res: ServerResponse) {
+        const send = (status: number, data: unknown) => {
+            res.statusCode = status;
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(data));
+        };
+        try {
+            const q = JSON.parse(body || '{}') as Record<string, unknown>;
+            if (url === '/@revival/open') {
+                const asked = text(q.path, 'the path of a folder');
+                if (!asked) throw new Error('Give the path of a folder.');
+                return send(200, read(home(asked)));
             }
-        });
+            if (url === '/@revival/samples')
+                return send(200, {
+                    folders: copySamples(samples.open).map(read),
+                    pinned: readPinned(samples.pinned),
+                });
+            if (url === '/@revival/write') {
+                if (q.text !== null && typeof q.text !== 'string') throw new Error('Give the text to write.');
+                writeModule(openFolder(q.folder), text(q.file, 'a file'), q.text);
+                return send(200, {});
+            }
+            if (url === '/@revival/node') return send(200, await status());
+            const deps = (): string[] => {
+                if (!Array.isArray(q.deps) || q.deps.some((d) => typeof d !== 'string'))
+                    throw new Error('Give what it depends on.');
+                return q.deps as string[];
+            };
+            if (url === '/@revival/create') {
+                const dir = await createDraft(
+                    home(text(q.area, 'a drafts folder')),
+                    text(q.name, 'a name'),
+                    text(q.namespace, 'a namespace'),
+                    deps(),
+                );
+                return send(200, read(dir));
+            }
+            if (url === '/@revival/deps') {
+                const dir = openFolder(q.folder);
+                await setDeps(dir, deps());
+                return send(200, read(dir));
+            }
+            if (url === '/@revival/pack') return send(200, await packDraft(openFolder(q.folder)));
+            if (url === '/@revival/unpack') {
+                const dir = await unpackDraft(
+                    text(q.cid, 'a CID'),
+                    home(text(q.area, 'a drafts folder')),
+                    text(q.name, 'a name'),
+                );
+                return send(200, read(dir));
+            }
+            if (url === '/@revival/rebase') {
+                res.statusCode = 200;
+                res.setHeader('content-type', 'application/x-ndjson');
+                const say = (e: RebaseEvent) => res.write(`${JSON.stringify(e)}\n`);
+                try {
+                    await rebase(text(q.root, 'a root'), text(q.from, 'a package'), text(q.to, 'a package'), say);
+                } catch (e) {
+                    say({ k: 'error', message: (e as Error).message });
+                }
+                return res.end();
+            }
+            send(404, { error: `Revival can't answer ${url}` });
+        } catch (e) {
+            send(400, { error: (e as Error).message });
+        }
     }
 
     return {
