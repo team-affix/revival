@@ -14,7 +14,6 @@ const open = async (page: import('@playwright/test').Page, dir: string) => {
 test('starts in the usual window, empty, with one way to open or create: + Open or create', async ({ page }) => {
     await expect(page.locator('#beliefs')).toBeVisible();
     await expect(page.locator('.views')).toBeVisible();
-    await expect(page.locator('#scope-title')).toHaveText('Nothing open');
     await expect(page.locator('#stage .node')).toHaveCount(0);
     await expect(page.locator('#new-btn')).toBeDisabled();
     await expect(page.locator('.open-path')).toHaveCount(0);
@@ -49,7 +48,6 @@ test('says why a folder will not open', async ({ page }) => {
 test('closing the last belief set leaves the window empty, and it can be opened again', async ({ page }) => {
     await open(page, mine);
     await page.locator('[data-act="close-ws"]').first().click();
-    await expect(page.locator('#scope-title')).toHaveText('Nothing open');
     await expect(page.locator('#stage .node')).toHaveCount(0);
     await page.locator('#scopes [data-act="open-ws"]').click();
     await page.locator('#side [data-act="open-pkg"]', { hasText: 'my-beliefs' }).click();

@@ -67,7 +67,8 @@ test('shows every module in the Modules view, with what it imports and what impo
         await expect(side.locator('dd .chip', { hasText: m })).toHaveCount(1);
     await side.locator('[data-act="mod-theorems"]').click();
     await expect(page.locator('#v-beliefs')).toHaveClass(/on/);
-    await expect(page.locator('#scope-title')).toHaveText('Ethics.Kant');
+    // Its theorem, and the one in my-beliefs that uses it.
+    await expect(page.locator('#stage .node text.label')).toHaveText(['lying_is_wrong', 'lie_is_wrong']);
 });
 
 test('goes from a package to one of its modules, and back', async ({ page }) => {

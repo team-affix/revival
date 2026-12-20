@@ -332,50 +332,7 @@ export function startApp(host: Host): void {
                 .join('');
     }
 
-    function scopeTitle(): [string, string] {
-        const s = state.scope;
-        if (!MINE)
-            return [
-                'Nothing open',
-                'Open a package folder, or create a draft, with + Open or create. Each opens as a belief set: a draft, which can be edited, and every package it depends on.',
-            ];
-        if (s.kind === 'all' && state.open.length > 1)
-            return [
-                'Open belief sets',
-                `${state.open.length} belief sets: each is a draft (a dashed box, which can be edited) and every package it depends on (a box of its own, with an arrow to it). A package two sets depend on is drawn once. You are working in ${titleOf(MINE)}: click another draft's name, or a theorem only it holds, to work there.`,
-            ];
-        if (s.kind === 'all')
-            return [
-                'Complete belief set',
-                `Everything ${titleOf(MINE)} holds: its own theorems, in the dashed box (the draft, which can be edited), and everything in the packages it depends on, each a box of its own.`,
-            ];
-        if (s.kind === 'module') {
-            const under = state.loaded.decls.filter((d) => underModule(d, s.name));
-            const pkgs = [...new Set(under.map(pkgOf))];
-            const mods = new Set(under.map((d) => d.module));
-            const what = mods.size === 1 && mods.has(s.name) ? 'A module' : `${mods.size} modules under this name`;
-            return [
-                s.name,
-                pkgs.length === 1 && pkgs[0] === MINE
-                    ? `${what} of ${titleOf(MINE)}.`
-                    : `${what}, from ${pkgs.length === 1 ? 'one package' : `${pkgs.length} packages`}.`,
-            ];
-        }
-        if (s.kind === 'package')
-            return [
-                `Package ${titleOf(s.name)}`,
-                `Holds ${holds(s.name, 99)}. A dependency, so all of it is in the set: deps/${cidOf(s.name)}`,
-            ];
-        return [
-            `Package ${titleOf(s.name)}`,
-            `Holds ${holds(s.name, 99)}. Pinned on this computer (${cidOf(s.name)}) but not a dependency: nothing here is in the set.`,
-        ];
-    }
-
     function renderHead() {
-        const [title, sub] = scopeTitle();
-        $('scope-title').textContent = title;
-        $('scope-sub').textContent = sub;
         const kinds: [Kind, string][] = [
             ['all', 'All'],
             ['axiom', 'Axioms'],
