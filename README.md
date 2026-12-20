@@ -14,7 +14,7 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
   depends on); search by name, symbol or pattern.
 - **Reading.** A click on a theorem shows its proposition, proof and name exactly as Unilog has them; under
   More, the proposition laid out as a rule, one antecedent per line, and the proof step by step. Shift (or ctrl,
-  or cmd) and a click, or shift and a drag to draw a box, selects several theorems at once. Each view keeps where
+  or cmd) and a click, or shift and a drag to draw a box, selects several theorems at once, each with its own pop-up. Each view keeps where
   it was panned and zoomed to.
 - **Writing.** New and edited theorems, checked by Unilog as they are typed, and new modules: each written to
   the folder on disk.

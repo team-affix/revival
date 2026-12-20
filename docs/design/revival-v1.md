@@ -189,9 +189,10 @@ shows its proposition, its proof (for an inference) and its name, exactly as Uni
 proposition laid out, the proof step by step, its description, where it is, what it rests on and what uses it.
 Unilog's syntax is drawn exactly as typed: `=>` is two characters, never a font's arrow. **Several theorems at
 once:** shift (or ctrl, or cmd) and a click adds a theorem to what is selected, or takes it out; shift and a drag
-on the graph's background draws a box, and selects the theorems in it. Cards work the same way. The pop-up then
-lists each one's name, proposition and proof; a name selects that one alone, and its × takes it out. Only
-theorems of the set being worked in can be selected together. Each view (Theorems, Modules, Packages, and the
+on the graph's background draws a box, and selects the theorems in it. Cards work the same way. Each theorem selected has its own pop-up, all shown at once, each
+beside its theorem and following it; where they would cover one another, each moves to the nearest free place.
+Each pop-up's ×, **Edit** and **More** are its own theorem's. (On a phone, only the last one clicked shows, as
+the sheet along the bottom.) Only theorems of the set being worked in can be selected together. Each view (Theorems, Modules, Packages, and the
 cards) keeps where it was panned and zoomed to: switching away and back leaves it as it was, and only showing
 other theorems (another scope or set) frames the graph afresh. Once opened, More stays open for that kind
 of thing. A click never moves the graph: what you clicked stays where it was, and only the pop-up appears. (Going

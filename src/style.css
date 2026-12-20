@@ -850,6 +850,7 @@ body.composing #stage .node {
 /* The pop-up: what was clicked, beside it, with what can be done with it. It also holds the forms. Revival
    places it (app.ts: place); it is hidden while it has nothing in it. */
 #side,
+.also-pop,
 #pside,
 #mside {
     position: absolute;
@@ -866,6 +867,7 @@ body.composing #stage .node {
     box-shadow: 0 14px 40px rgb(0 0 0 / 0.28);
 }
 #side h2,
+.also-pop h2,
 #pside h2,
 #mside h2 {
     font-size: 20px;
@@ -902,34 +904,6 @@ body.composing #stage .node {
     font-size: 18px;
     min-width: 28px;
     min-height: 28px;
-}
-.badge.many {
-    border: 2px solid var(--ink);
-    color: var(--ink);
-}
-/* Several theorems selected: one after another, each with its name, proposition and proof. */
-.several {
-    list-style: none;
-    margin: 8px 0 12px;
-    padding: 0;
-}
-.several li {
-    padding: 8px 0 4px;
-    border-top: 1px solid var(--line);
-}
-.several li:first-child {
-    border-top: 0;
-}
-.several-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-#side .several h3 {
-    margin: 6px 0 4px;
-}
-.several .formal {
-    margin-bottom: 4px;
 }
 .badge {
     display: inline-block;
@@ -1027,6 +1001,7 @@ dl.facts dd {
     overflow-wrap: anywhere;
 }
 #side h3,
+.also-pop h3,
 #pside h3,
 #mside h3 {
     font-size: 13px;
@@ -1035,17 +1010,17 @@ dl.facts dd {
     font-weight: 600;
 }
 /* A theorem's first fields: close together, under its badge. */
-#side .fields h3 {
+:is(#side, .also-pop) .fields h3 {
     margin: 10px 0 4px;
 }
-#side .fields .formal {
+:is(#side, .also-pop) .fields .formal {
     margin-bottom: 4px;
 }
-#side .laid-out h2 {
+:is(#side, .also-pop) .laid-out h2 {
     font-size: 16px;
     margin: 0 0 12px;
 }
-#side details.more > h3:first-of-type {
+:is(#side, .also-pop) details.more > h3:first-of-type {
     margin-top: 10px;
 }
 .links {
@@ -1470,6 +1445,9 @@ details.gen summary {
         display: block;
     }
     /* On a phone the pop-up is a sheet along the bottom of the screen. */
+    .also-pop {
+        display: none;
+    }
     #side,
     #pside,
     #mside {

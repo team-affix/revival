@@ -1050,14 +1050,47 @@ export function startApp(host: Host): void {
 
     // ---------- Side panel: a theorem ----------
 
+    // Each theorem selected besides the one clicked last has a pop-up of its own, beside it: they are made here, and
+    // put away when it is no longer selected.
+    const alsoPops = new Map<string, HTMLElement>();
+    function renderAlso(keys: string[], L: Load) {
+        for (const [k, el] of alsoPops)
+            if (!keys.includes(k)) {
+                el.remove();
+                alsoPops.delete(k);
+            }
+        let after: Element = $('side');
+        for (const k of keys) {
+            let el = alsoPops.get(k);
+            if (!el) {
+                el = document.createElement('aside');
+                el.className = 'also-pop';
+                el.dataset.key = k;
+                alsoPops.set(k, el);
+            }
+            after.after(el);
+            after = el;
+            el.innerHTML = theoremPop(L.byKey.get(k)!, L, true);
+        }
+    }
+
     function renderSide(): void {
-        if (state.form) return; // the form stays as it is while it is open
+        if (state.form) return renderAlso([], currentLoad()); // the form stays as it is while it is open
         $('side').scrollTop = 0;
-        if (!state.sel && state.modSel) return renderModuleSide(state.modSel);
         const L = currentLoad();
+        const keys = chosen();
+        renderAlso(keys.length > 1 ? keys.slice(0, -1) : [], L);
+        if (!state.sel && state.modSel) return renderModuleSide(state.modSel);
         const d = state.sel ? L.byKey.get(state.sel) : undefined;
         if (!d) return renderSetSide();
-        if (chosen().length > 1) return renderSeveral(chosen().map((k) => L.byKey.get(k)!));
+        $('side').innerHTML = theoremPop(d, L, keys.length > 1);
+    }
+
+    /**
+     * A theorem's pop-up. First, the theorem as Unilog has it: its proposition and its proof, as written, and its
+     * name; the laid-out readings, and the rest, are under More. One of `several` selected closes on its own.
+     */
+    function theoremPop(d: Theorem, L: Load, several: boolean): string {
         const browse = state.scope.kind === 'browse';
         const pkg = pkgOf(d);
         const mine = pkg === MINE && !browse && editable();
@@ -1089,12 +1122,12 @@ export function startApp(host: Host): void {
                           `<button type="button" class="ghost" data-act="copy-in" data-ws="${esc(t)}">Edit a copy in ${esc(titleOf(t))}</button>`,
                   )
                   .join('');
-        // First, the theorem as Unilog has it: its proposition and its proof, as written, and its name. The laid-out
-        // readings, and the rest, are under More.
-        $('side').innerHTML =
+        return (
             `<div class="side-head"><span class="badge ${contra ? 'contra' : browse ? 'browse' : d.kind === 'axiom' ? 'ax' : 'inf'}" style="--c:${colorOf(pkg)}">${browse ? 'Outside the set · ' : ''}${contra ? '⊥ Contradiction' : d.kind === 'axiom' ? 'Axiom' : '∴ Inference'}</span>` +
             `<span class="grow"></span>${mine ? `<button type="button" class="ghost small" data-act="edit">Edit</button>` : ''}` +
-            `<button type="button" class="x" data-act="close" aria-label="Close">×</button></div>` +
+            (several
+                ? `<button type="button" class="x" data-act="unchoose" data-key="${esc(d.key)}" aria-label="Close this one">×</button></div>`
+                : `<button type="button" class="x" data-act="close" aria-label="Close">×</button></div>`) +
             `<div class="fields">` +
             box(
                 'Proposition',
@@ -1106,7 +1139,8 @@ export function startApp(host: Host): void {
             `</div>` +
             (contra && !browse ? refuteSection(d, L, rests, targets) : '') +
             more(
-                'theorem',
+                // Alone, More stays open for every theorem once opened; with several, each pop-up has its own.
+                several ? `theorem:${d.key}` : 'theorem',
                 (d.desc ? `<h3>Description</h3><p class="desc">${esc(d.desc)}</p>` : '') +
                     `<h3>Proposition, laid out</h3><div class="laid-out">${statement(d)}</div>` +
                     (d.proof
@@ -1122,31 +1156,8 @@ export function startApp(host: Host): void {
                         ? `<ul class="links">${usedBy.map(link).join('')}</ul>`
                         : `<p class="note">Nothing uses it yet.</p>`) +
                     `<div class="btn-row"><button type="button" class="ghost" data-copy="${esc(source)}">Copy source</button>${copies}</div>`,
-            );
-    }
-
-    /**
-     * Several theorems selected: each one's name, proposition and proof, as Unilog has them. A name selects that one
-     * alone; its × takes it out of the selection.
-     */
-    function renderSeveral(ds: Theorem[]) {
-        const code = (label: string, text: string) =>
-            `<h3>${label}</h3><div class="formal"><code>${esc(text)}</code></div>`;
-        const source = ds.map((d) => d.src).join('\n');
-        $('side').innerHTML =
-            `<div class="side-head"><span class="badge many">${ds.length} theorems</span><span class="grow"></span>` +
-            `<button type="button" class="x" data-act="close" aria-label="Close">×</button></div>` +
-            `<ul class="several">${ds
-                .map(
-                    (d) =>
-                        `<li><div class="several-head">${dot(pkgOf(d))}<button type="button" class="linkish" data-key="${esc(d.key)}" title="Select only this one"><code>${esc(d.name)}</code></button>` +
-                        `<span class="grow"></span><button type="button" class="x small" data-act="unchoose" data-key="${esc(d.key)}" aria-label="Take ${esc(d.name)} out of the selection">×</button></div>` +
-                        code('Proposition', d.parts?.prop || d.prop) +
-                        (d.kind === 'inference' ? code('Proof', d.parts ? d.parts.proof : d.src) : '') +
-                        `</li>`,
-                )
-                .join('')}</ul>` +
-            `<div class="btn-row"><button type="button" class="ghost" data-copy="${esc(source)}">Copy their source</button></div>`;
+            )
+        );
     }
 
     /** The belief set being worked in, once its name is clicked: what it is, and what can be done with it. */
@@ -2620,6 +2631,7 @@ export function startApp(host: Host): void {
         state.alsoFor = state.sel;
         state.modSel = null;
         state.setSel = false;
+        $('tip').hidden = true;
         if (state.mode === 'graph') highlightGraph();
         else renderCards();
         renderSide();
@@ -2770,6 +2782,9 @@ export function startApp(host: Host): void {
             );
             return;
         }
+        // A button in the pop-up of one of several theorems acts on that theorem: it becomes the one clicked last.
+        const of = t.closest<HTMLElement>('.also-pop')?.dataset.key;
+        if (of && data.act && data.act !== 'unchoose') setChosen([...chosen().filter((k) => k !== of), of]);
         if (data.act) return act(t);
         if (data.ws) {
             if (writing() || state.form?.mode === 'module') return;
@@ -2860,14 +2875,16 @@ export function startApp(host: Host): void {
     // what it is about, and follows it as the graph moves; a form stays where it opened, beside the button that
     // opened it, or where the pop-up was when it turned into the form.
 
+    /** Where a theorem is drawn: its node in the graph, or its card. */
+    const drawnAt = (key: string): Element | null =>
+        state.mode === 'graph'
+            ? document.querySelector(`#stage .node[data-id="${CSS.escape(gid(key))}"]`)
+            : document.querySelector(`#cards .card[data-key="${CSS.escape(key)}"]`);
     /** What a pop-up stands beside while it shows what was clicked: the thing itself, wherever it is now. */
     function followed(id: string): Element | null {
         const q = (sel: string) => document.querySelector(sel);
         if (id === 'side') {
-            if (state.sel)
-                return state.mode === 'graph'
-                    ? q(`#stage .node[data-id="${CSS.escape(gid(state.sel))}"]`)
-                    : q(`#cards .card[data-key="${CSS.escape(state.sel)}"]`);
+            if (state.sel) return drawnAt(state.sel);
             if (state.modSel) return q(`#stage .hull-label[data-group="${CSS.escape(regionOf(state.modSel))}"]`);
             if (state.setSel) return q('#scopes .ws.cur');
             return null;
@@ -2882,7 +2899,7 @@ export function startApp(host: Host): void {
         'click',
         (e) => {
             const t = e.target instanceof Element ? e.target.closest('button') : null;
-            if (!t || t.closest('#side, #pside, #mside, svg, #results, #picker')) return;
+            if (!t || t.closest('#side, .also-pop, #pside, #mside, svg, #results, #picker')) return;
             opener = t;
             freshOpener = true;
         },
@@ -2914,6 +2931,76 @@ export function startApp(host: Host): void {
             if (pop.id === 'side' && state.form) continue; // a form stays where it is
             const t = followed(pop.id);
             if (t) place(pop, t);
+        }
+        // With several theorems selected, each has its pop-up beside it. On a phone, only the last one clicked: its
+        // sheet along the bottom.
+        const several: [HTMLElement, Element][] = [];
+        for (const [k, pop] of alsoPops) {
+            const at = drawnAt(k);
+            pop.hidden = !at || phone.matches || !!state.form;
+            if (pop.hidden) continue;
+            place(pop, at!);
+            several.push([pop, at!]);
+        }
+        if (several.length && shown($('side')) && state.sel) several.push([$('side'), drawnAt(state.sel)!]);
+        unstack(several.filter(([, at]) => at));
+    }
+    /**
+     * Pop-ups beside theorems near one another would cover one another. From the top, each takes the free place
+     * nearest the one beside its theorem: beside, above or below a pop-up already placed, and inside the view. Only if
+     * there is none does it go below the others.
+     */
+    interface Box {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    }
+    function unstack(list: [HTMLElement, Element][]) {
+        const gap = 8,
+            m = 8;
+        const sorted = list
+            .map(([p, at]) => ({ p, y: at.getBoundingClientRect().top }))
+            .sort((a, b) => a.y - b.y)
+            .map((e) => e.p);
+        const done: Box[] = [];
+        const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+        for (const p of sorted) {
+            const view = p.parentElement!.getBoundingClientRect();
+            const at: Box = { x: p.offsetLeft, y: p.offsetTop, w: p.offsetWidth, h: p.offsetHeight };
+            const inside = (b: Box) =>
+                b.x >= m - 0.5 &&
+                b.y >= m - 0.5 &&
+                b.x + b.w <= view.width - m + 0.5 &&
+                b.y + b.h <= view.height - m + 0.5;
+            const places: Box[] = [at];
+            for (const o of done)
+                places.push(
+                    { ...at, x: o.x + o.w + gap },
+                    { ...at, x: o.x - at.w - gap },
+                    { ...at, y: o.y + o.h + gap },
+                    { ...at, y: o.y - at.h - gap },
+                    { ...at, x: o.x + o.w + gap, y: o.y },
+                    { ...at, x: o.x - at.w - gap, y: o.y },
+                );
+            const free = places
+                .filter((b) => inside(b) && !done.some((o) => meets(b, o)))
+                .sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0];
+            let b = free;
+            if (!b) {
+                b = { ...at };
+                for (let moved = true; moved;) {
+                    moved = false;
+                    for (const o of done)
+                        if (meets(b, o)) {
+                            b.y = o.y + o.h + gap;
+                            moved = true;
+                        }
+                }
+            }
+            p.style.left = `${Math.round(b.x)}px`;
+            p.style.top = `${Math.round(b.y)}px`;
+            done.push(b);
         }
     }
     for (const pop of pops) {
