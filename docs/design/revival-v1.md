@@ -192,7 +192,9 @@ once:** shift (or ctrl, or cmd) and a click adds a theorem to what is selected, 
 on the graph's background draws a box, and selects the theorems in it. Cards work the same way. Each theorem selected has its own pop-up, all shown at once, each
 beside its theorem and following it; where they would cover one another, each moves to the nearest free place.
 Each pop-up's ×, **Edit** and **More** are its own theorem's. (On a phone, only the last one clicked shows, as
-the sheet along the bottom.) Only theorems of the set being worked in can be selected together. Each view (Theorems, Modules, Packages, and the
+the sheet along the bottom.) The wheel goes through a pop-up to the graph under it: a zoom
+doesn't stop when the pointer passes over one. Only a wheel that starts over a pop-up with more to show than fits
+scrolls the pop-up, and a pinch always zooms. Only theorems of the set being worked in can be selected together. Each view (Theorems, Modules, Packages, and the
 cards) keeps where it was panned and zoomed to: switching away and back leaves it as it was, and only showing
 other theorems (another scope or set) frames the graph afresh. Once opened, More stays open for that kind
 of thing. A click never moves the graph: what you clicked stays where it was, and only the pop-up appears. (Going

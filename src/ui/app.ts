@@ -3029,6 +3029,32 @@ export function startApp(host: Host): void {
         },
         true,
     );
+    // The wheel over a pop-up goes through to the graph under it: a zoom doesn't stop because the pointer passed
+    // over one. Only a wheel that starts over a pop-up with more to show, and isn't a pinch, scrolls the pop-up.
+    document.addEventListener(
+        'wheel',
+        (e) => {
+            const pop =
+                e.target instanceof Element ? e.target.closest<HTMLElement>('#side, .also-pop, #pside, #mside') : null;
+            if (!pop || phone.matches) return;
+            const graph =
+                pop.id === 'pside' ? pgraph : pop.id === 'mside' ? mgraph : state.mode === 'graph' ? tgraph : null;
+            if (!graph) return;
+            const zooming = e.timeStamp - graph.lastWheel < 400;
+            if (!zooming && !e.ctrlKey && scrolls(e.target as Element, pop, e.deltaY)) return;
+            graph.wheel(e);
+        },
+        { passive: false, capture: true },
+    );
+    /** Whether the wheel would scroll something in a pop-up, from `el` out to the pop-up itself, that way. */
+    function scrolls(el: Element, pop: HTMLElement, dy: number): boolean {
+        for (let n: Element | null = el; n && pop.contains(n); n = n.parentElement) {
+            const o = getComputedStyle(n).overflowY;
+            if (o !== 'auto' && o !== 'scroll') continue;
+            if (dy > 0 ? n.scrollTop + n.clientHeight < n.scrollHeight - 1 : dy < 0 && n.scrollTop > 0) return true;
+        }
+        return false;
+    }
     $('v-beliefs').addEventListener('click', () => setView('beliefs'));
     $('v-modules').addEventListener('click', () => setView('modules'));
     $('v-packages').addEventListener('click', () => setView('packages'));

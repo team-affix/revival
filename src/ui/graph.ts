@@ -797,6 +797,26 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         n.el.classList.add('born');
     }
 
+    /** When the wheel last zoomed this graph: a zoom still going on keeps zooming it, whatever the pointer is over. */
+    lastWheel = -Infinity;
+
+    /** Zooms in or out about the pointer, by the wheel (or a pinch: ctrl and the wheel). */
+    wheel(e: WheelEvent): void {
+        e.preventDefault();
+        this.lastWheel = e.timeStamp;
+        const r = this.svg.getBoundingClientRect();
+        const mx = e.clientX - r.left,
+            my = e.clientY - r.top;
+        const k = Math.min(4, Math.max(0.2, this.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
+        const f = k / this.k;
+        this.tx = mx - (mx - this.tx) * f;
+        this.ty = my - (my - this.ty) * f;
+        this.k = k;
+        this.autoFit = false;
+        this.focusId = null;
+        this.draw();
+    }
+
     private world(e: PointerEvent): [number, number] {
         const r = this.svg.getBoundingClientRect();
         return [(e.clientX - r.left - this.tx) / this.k, (e.clientY - r.top - this.ty) / this.k];
@@ -906,24 +926,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         svg.addEventListener('pointerleave', (e) => {
             if (!drag) this.o.onHover(null, e);
         });
-        svg.addEventListener(
-            'wheel',
-            (e) => {
-                e.preventDefault();
-                const r = svg.getBoundingClientRect();
-                const mx = e.clientX - r.left,
-                    my = e.clientY - r.top;
-                const k = Math.min(4, Math.max(0.2, this.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
-                const f = k / this.k;
-                this.tx = mx - (mx - this.tx) * f;
-                this.ty = my - (my - this.ty) * f;
-                this.k = k;
-                this.autoFit = false;
-                this.focusId = null;
-                this.draw();
-            },
-            { passive: false },
-        );
+        svg.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
         svg.addEventListener('keydown', (e) => {
             const g = closest(e, '.node');
             if (g && (e.key === 'Enter' || e.key === ' ')) {
