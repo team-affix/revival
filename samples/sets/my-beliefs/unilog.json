@@ -4,6 +4,7 @@
         "deps/*"
     ],
     "check": [
-        "Heron7f3a"
+        "Beliefs.ul",
+        "Trolley.ul"
     ]
 }

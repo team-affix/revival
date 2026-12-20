@@ -17,8 +17,6 @@ export interface Folder {
     name: string;
     /** Where it is on disk. */
     path: string;
-    /** The first part of its modules' names, so they can't clash with other packages' modules. */
-    namespace: string;
     /** What its dpm.json says it depends on. */
     deps: string[];
     files: Files;
@@ -91,8 +89,8 @@ export interface Host {
     write(folder: string, file: string, text: string | null): Promise<void>;
     /** Whether the IPFS node answers, and the DPM packages it keeps. */
     node(): Promise<NodeStatus>;
-    /** A new draft in the drafts folder `area`: a package folder depending on `deps`, with one module. */
-    create(area: string, name: string, namespace: string, deps: string[]): Promise<Opened>;
+    /** A new draft in the drafts folder `area`: a package folder depending on `deps`, with no modules yet. */
+    create(area: string, name: string, deps: string[]): Promise<Opened>;
     /** Sets what an open folder depends on, and installs it. */
     setDeps(folder: string, deps: string[]): Promise<Opened>;
     /** Packs an open folder into the node (dpm pack): the package it made. */
@@ -105,23 +103,4 @@ export interface Host {
     makeFolder(parent: string, name: string): Promise<string>;
     /** Rebases the package `root` from `from` to `to`, saying what it does as it goes. */
     rebase(root: string, from: string, to: string, say: (e: RebaseEvent) => void): Promise<void>;
-}
-
-/**
- * A folder's namespace: the first folder its modules are in (Heron7f3a for Heron7f3a/Beliefs.ul). A folder with no
- * modules yet gets one made from its name (my-beliefs: MyBeliefs).
- */
-export function namespaceOf(folder: string, files: Files): string {
-    const first = Object.keys(files)
-        .map((f) => f.split('/'))
-        .filter((parts) => parts.length > 1)
-        .map((parts) => parts[0]!)
-        .sort()[0];
-    if (first) return first;
-    const made = folder
-        .split(/[^A-Za-z0-9]+/)
-        .filter(Boolean)
-        .map((w) => w[0]!.toUpperCase() + w.slice(1))
-        .join('');
-    return /^[A-Za-z]/.test(made) ? made : `Beliefs${made}`;
 }

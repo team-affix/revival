@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEPS, isCid, readInstalled, readManifest, readPackageFolder } from '@team-affix/dpm';
-import { namespaceOf, type Files, type FolderList, type Opened, type Package } from '../src/model/packages';
+import { type Files, type FolderList, type Opened, type Package } from '../src/model/packages';
 
 /** A package's Unilog files, as DPM sees the package: without deps/ and hidden entries. */
 export function unilogFiles(dir: string): Files {
@@ -40,7 +40,7 @@ export function readFolder(dir: string): Opened {
     }));
     const name = path.basename(at);
     const files = unilogFiles(at);
-    return { folder: { name, path: at, namespace: namespaceOf(name, files), deps: [...tree.root], files }, packages };
+    return { folder: { name, path: at, deps: [...tree.root], files }, packages };
 }
 
 /** Reads a folder of published packages, each in a folder named by its CID: they stand in for an IPFS node's pins. */
@@ -51,6 +51,33 @@ export function readPinned(dir: string): Package[] {
             const at = path.join(dir, cid);
             return { cid, deps: [...readManifest(at).deps], files: unilogFiles(at) };
         });
+}
+
+/**
+ * Keeps the "check" list of a package's unilog.json (what the unilog command checks) in step with its modules: a new
+ * module file is added to it, unless a folder on the list holds it already, and a deleted one is taken off. A
+ * package without a unilog.json, or with one Revival can't read, is left as it is.
+ */
+function keepChecked(dir: string, file: string, added: boolean): void {
+    const at = path.join(dir, 'unilog.json');
+    let config: { check?: unknown };
+    try {
+        config = JSON.parse(fs.readFileSync(at, 'utf8')) as { check?: unknown };
+    } catch {
+        return;
+    }
+    const check = config.check;
+    if (!Array.isArray(check) || !check.every((c) => typeof c === 'string')) return;
+    const listed = check.map((c: string) => path.posix.normalize(c).replace(/\/$/, ''));
+    if (added) {
+        if (listed.some((c) => c === '.' || c === file || file.startsWith(`${c}/`))) return;
+        check.push(file);
+    } else {
+        const i = listed.indexOf(file);
+        if (i < 0) return;
+        check.splice(i, 1);
+    }
+    fs.writeFileSync(at, JSON.stringify(config, null, 4) + '\n');
 }
 
 /**
@@ -67,12 +94,15 @@ export function writeModule(dir: string, file: string, text: string | null): voi
     )
         throw new Error(`Revival writes only a package's own .ul files, not ${file}`);
     const at = path.join(dir, ...parts);
+    const existed = fs.existsSync(at);
     if (text === null) {
-        if (fs.existsSync(at)) fs.rmSync(at);
+        if (existed) fs.rmSync(at);
+        keepChecked(dir, file, false);
         return;
     }
     fs.mkdirSync(path.dirname(at), { recursive: true });
     fs.writeFileSync(at, text);
+    if (!existed) keepChecked(dir, file, true);
 }
 
 /**

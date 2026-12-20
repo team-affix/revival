@@ -8,7 +8,7 @@
 //   POST /@revival/samples  {}                             a fresh copy of the sample folders, and the sample pins
 //   POST /@revival/write    { folder, file, text | null }  writes (or deletes) one module file of an open folder
 //   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
-//   POST /@revival/create   { area, name, namespace, deps }  a new draft folder in the drafts folder
+//   POST /@revival/create   { area, name, deps }  a new draft folder in the drafts folder
 //   POST /@revival/deps     { folder, deps }               sets what an open folder depends on, and installs it
 //   POST /@revival/pack     { folder }                     packs an open folder into the node: its new package
 //   POST /@revival/unpack   { cid, area, name }            a new draft in the drafts folder, made from a package
@@ -148,12 +148,7 @@ export function host(samples: Samples): Plugin {
                 return q.deps as string[];
             };
             if (url === '/@revival/create') {
-                const dir = await createDraft(
-                    home(text(q.area, 'a drafts folder')),
-                    text(q.name, 'a name'),
-                    text(q.namespace, 'a namespace'),
-                    deps(),
-                );
+                const dir = await createDraft(home(text(q.area, 'a drafts folder')), text(q.name, 'a name'), deps());
                 return send(200, read(dir));
             }
             if (url === '/@revival/deps') {

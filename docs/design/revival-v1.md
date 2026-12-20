@@ -48,20 +48,17 @@ Revival opens the source folder of a DPM package:
 ```
 my-beliefs/
 ├── (DPM's manifest)     the package's dependencies, by CID
-├── unilog.json          { "roots": [".", "deps/*"], "check": ["Ana"] }
-├── Ana/
-│   ├── Beliefs.ul       theorems you wrote yourself: New theorem adds them here
-│   └── Stances.ul       your Agree and Disagree on other people's statements
+├── unilog.json          { "roots": [".", "deps/*"], "check": ["Beliefs.ul", "Stances.ul"] }
+├── Beliefs.ul           theorems you wrote yourself: New theorem adds them here
+├── Stances.ul           your Agree and Disagree on other people's statements
 └── deps/<cid>/…         the packages it depends on, installed by DPM
 ```
 
 Revival expects this layout: the package's own modules, and its dependencies in `deps/`. Each package's
 manifest says what it depends on, which is how Revival draws the dependency tree.
 
-`Ana` is your **namespace**: the name of your modules. Module names are global, so if everyone used the same
-one, two people's beliefs couldn't be loaded together. When you create a belief package, Revival suggests a
-random namespace (for example `Heron7f3a`). You can pick a pseudonym instead. Revival never suggests your real
-name.
+A new package has no modules: you add them, and name them as you like. Revival keeps `unilog.json`'s `check`
+list in step with the modules you add and delete, for the `unilog` command.
 
 ### What you believe
 
@@ -160,7 +157,7 @@ packages that hold the modules and what each depends on ([below](#packages)).
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
-│  Revival   my-beliefs (Heron7f3a)        [ Search statements…           ]   +   Publish (3)    │
+│  Revival   my-beliefs                    [ Search statements…           ]   +   Publish (3)    │
 ├──────────────────────┬─────────────────────────────────────────────┬───────────────────────────┤
 │  SHOW                │  Ethics.Kant  ·  dependency QmKant…         │  lying_is_wrong           │
 │  ● Complete set   12 │  ╭──────────────────────╮                   │  ─────────────────────    │
@@ -168,14 +165,14 @@ packages that hold the modules and what each depends on ([below](#packages)).
 │  ○ Follows from    2 │  │ lies X, then wrong X │                   │  then wrong X.            │
 │    my beliefs        │  │ ✓ Adopted            │                   │  Ethics.Kant · QmKant…    │
 │                      │  ╰──────────────────────╯                   │  Believed: you adopted    │
-│  MY PACKAGE          │  Heron7f3a.Stances                          │  its package.             │
-│    Heron7f3a.Beliefs │  ╭──────────────────────╮ ╭──────────────╮  │                           │
-│    Heron7f3a.Stances │  │ lies answering_the_  │ │ saves_lives  │  │  [Drop the package…]      │
+│  MY PACKAGE          │  Stances                                    │  its package.             │
+│    Beliefs           │  ╭──────────────────────╮ ╭──────────────╮  │                           │
+│    Stances           │  │ lies answering_the_  │ │ saves_lives  │  │  [Drop the package…]      │
 │                      │  │ murderer             │ │ answering_…  │  │                           │
 │  DEPENDENCIES        │  │ ✓ Agree              │ │ ✗ Disagree   │  │  SUPPORTS                 │
 │    Ethics (QmKant…)  │  ╰──────────────────────╯ ╰──────────────╯  │  · wrong answering_the_   │
 │                      │                                             │    murderer  (follows)    │
-│  BROWSING            │  Heron7f3a.Beliefs                          │  CONFLICTS  none          │
+│  BROWSING            │  Beliefs                                    │  CONFLICTS  none          │
 │    Ethics (QmShared…)│  ╭──────────────────────╮                   │                           │
 │    Mill (QmMill…)    │  │ For every X: if      │                   │  Show source ▸            │
 │                      │  │ harms X, then wrong X│                   │                           │
@@ -224,9 +221,8 @@ answer. The sketch above is older, and fuller than this.
   it, and its theorems). Clicking a name part like `Ethics` shows the modules under it, which can come from several
   packages: a package can hold several modules, and modules that share a name part can come from different
   packages. **+ New module**, under this package's modules in the left column, adds a module: a name
-  (letters, digits, `_` and `'`, with dots between parts; it should start with the package's own name part,
-  so that it can't clash with another package's modules) and an optional description. Revival creates the
-  file the name maps to (`Heron7f3a.Critiques` → `Heron7f3a/Critiques.ul`), with the description as a
+  (letters, digits, `_` and `'`, with dots between parts) and an optional description. Revival creates the
+  file the name maps to (`Critiques` → `Critiques.ul`, `Ethics.Critiques` → `Ethics/Critiques.ul`), with the description as a
   comment at its top, and Unilog checks it. Modules are added only to the root package: a dependency is what
   someone else published. Drag a node and its neighbours
   follow; drag the background to pan; scroll to zoom. Axioms are solid dots, inferences are rings marked ∴,
@@ -306,7 +302,7 @@ what it uses.
 │               harms answering_the_murderer               │
 │  Proof        [ honesty_matters lie_to_murderer      ]   │
 │               optional: leave it empty for an axiom      │
-│  Module       [ Heron7f3a.Beliefs ▾ ]                    │
+│  Module       [ Beliefs ▾ ]                              │
 │  harms · in 3    answering_the_murderer · in 4           │
 │  ✓ Unilog: an inference. The proof checks, and it rests  │
 │    on 2 axioms: lie_to_murderer, honesty_matters.        │
@@ -401,7 +397,7 @@ something about yours.
   While you write a theorem, clicking one puts its name in the proof only if your set holds it too: otherwise the panel says so, and **Edit a copy** is the way
   to bring it over.
 - **Open or create** opens another package folder (chosen in the folder picker), or makes a **New draft** in
-  your drafts folder: a name, a namespace, and what it depends on (below). Opening a set makes it a dependency
+  your drafts folder: a name and what it depends on (below). Opening a set makes it a dependency
   of nothing, so none of it joins another set.
 - The **Packages** view shows the trees of every open set together, so shared dependencies are visible as
   shared.
@@ -495,7 +491,7 @@ right from the open package, and pinned packages outside the tree float in a ban
 
     ┌────────────────────┐
     │  ◉ my-beliefs      │──────▶ ● Ethics.Kant ───────▶ ● Ethics.Core
-    │    Heron7f3a       │                                  ▲
+    │                    │                                  ▲
     │    14 statements   │──────▶ ● Logic.Prelude           │
     └────────────────────┘──────▶ ● Ethics.Scenarios ────────┘
                                      ⚠ 1 conflict
@@ -654,7 +650,8 @@ folder, and then the folder is read again, the same way a save from any other ed
   that it has your package, along with its address. Anyone watching can link the package to that address.
   Running the node behind a VPN or similar avoids this. Revival says so on the publish screen, and its
   settings should make routing the node through one easy.
-- **Your namespace is the only name in your package.** Revival suggests a random one.
+- **Revival never writes your name into a package.** A package holds only the module and theorem names you
+  choose.
 
 ## AI later
 
@@ -723,11 +720,10 @@ with sample packages and the real Unilog checker. It began as a prototype in the
 
 ## Open questions
 
-1. **Namespaces.** A random one by default (recommended, for privacy) or a pseudonym the user picks.
-2. **Which folders to skip** when collecting beliefs: hidden ones only (recommended), or also what
+1. **Which folders to skip** when collecting beliefs: hidden ones only (recommended), or also what
    `.gitignore` lists.
-3. **Electron or Tauri**, and bundling DPM, Unilog and an IPFS node (open decisions in [the main design](revival.md#open-decisions)).
-4. **Introducing a symbol.** Unilog has no declaration for a new symbol: `harms` exists as soon as a
+2. **Electron or Tauri**, and bundling DPM, Unilog and an IPFS node (open decisions in [the main design](revival.md#open-decisions)).
+3. **Introducing a symbol.** Unilog has no declaration for a new symbol: `harms` exists as soon as a
    proposition uses it. Revival flags a symbol used nowhere else as new, but a symbol can't carry a
    description of its own. A Unilog form for introducing a symbol (a name and a description, perhaps its
    arity) would give Revival something to show for it and catch typos for certain. A change to Unilog, so

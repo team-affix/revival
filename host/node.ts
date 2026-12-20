@@ -11,7 +11,7 @@ import { fetchTree, install, isCid, Kubo, readManifest, writeManifest } from '@t
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
 import type { Files, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
 import { load } from '../src/unilog';
-import { unilogFiles, writeModule } from './disk';
+import { unilogFiles } from './disk';
 
 /** DPM's Kubo client, and one more question Revival asks it: what the node keeps (its pins). */
 class Node extends Kubo {
@@ -81,23 +81,21 @@ function newFolder(area: string, name: string): string {
 }
 
 /**
- * A new draft: a package folder in the drafts folder, depending on `deps`, with one module to write in, and a
- * unilog.json for the unilog command. What it
- * depends on is fetched before the folder is made, then installed in it. A draft without dependencies needs no node.
+ * A new draft: a package folder in the drafts folder, depending on `deps`, with no modules yet, and a unilog.json
+ * for the unilog command. What it depends on is fetched before the folder is made, then installed in it. A draft
+ * without dependencies needs no node.
  */
-export async function createDraft(area: string, name: string, namespace: string, deps: string[]): Promise<string> {
-    if (!/^[A-Za-z][A-Za-z0-9_']*$/.test(namespace))
-        throw new Error("A namespace is one name part: letters, digits, _ and ', starting with a letter.");
+export async function createDraft(area: string, name: string, deps: string[]): Promise<string> {
     const dir = newFolder(area, name);
     const kubo = node();
     if (deps.length) await fetchTree(kubo, deps);
     fs.mkdirSync(dir, { recursive: true });
     writeManifest(dir, { deps });
-    writeModule(dir, `${namespace}/Beliefs.ul`, `# ${name}'s own theorems.\n`);
-    // For the unilog command, as in the samples: where modules are (the draft, and what is installed), and what to check.
+    // For the unilog command, as in the samples: where modules are (the draft, and what is installed), and what to
+    // check. Each module added to the draft is added to "check" as it is written.
     fs.writeFileSync(
         path.join(dir, 'unilog.json'),
-        JSON.stringify({ roots: ['.', 'deps/*'], check: [namespace] }, null, 4) + '\n',
+        JSON.stringify({ roots: ['.', 'deps/*'], check: [] }, null, 4) + '\n',
     );
     await install(dir, kubo);
     return dir;

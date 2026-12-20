@@ -472,7 +472,7 @@ export function startApp(host: Host): void {
                 parent: parent ? `${pkg}::${parent.path}` : pkgRegion(pkg),
                 label: parent ? t.path.slice(parent.path.length + 1) : t.path,
                 style: `--c:${colorOf(pkg)}`,
-                cls: `${t.mod ? 'module' : 'ns'}${isLocal(pkg) ? ' mine' : ''}`,
+                cls: `${t.mod ? 'module' : 'part'}${isLocal(pkg) ? ' mine' : ''}`,
             });
             anchors.set(t.path, { x, y });
             const rr = spread(t);
@@ -944,11 +944,12 @@ export function startApp(host: Host): void {
     function openModuleForm() {
         state.form = { mode: 'module' };
         if (state.view !== 'beliefs') setView('beliefs');
-        const ns = local(MINE).namespace;
+        const none = !Object.keys(state.files).length;
         $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
       <div class="side-head"><h2>New module in ${esc(titleOf(MINE))}</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
+      ${none ? '<p class="reading">Theorems are written in modules. This package has none yet.</p>' : ''}
       <label for="m-name">Name</label>
-      <input id="m-name" value="${esc(ns)}.">
+      <input id="m-name" placeholder="Stances">
       <p class="reading" id="m-file"></p>
       <label for="m-desc">Description <span>optional, kept as a comment at the top of the file</span></label>
       <textarea id="m-desc" rows="3" placeholder="What this module is for"></textarea>
@@ -971,7 +972,6 @@ export function startApp(host: Host): void {
     let moduleDraft: { name: string; file: string; text: string } | null = null;
     function checkModuleForm() {
         const name = field('m-name').value.trim();
-        const ns = local(MINE).namespace;
         const st = $('m-status');
         const set = (cls: string, text: string) => {
             st.className = `status ${cls}`;
@@ -982,7 +982,7 @@ export function startApp(host: Host): void {
         const parts = name.split('.');
         const file = `${parts.join('/')}.ul`;
         $('m-file').textContent = parts.every((p) => p) ? `File: ${file}` : '';
-        if (!name || name === `${ns}.`) return set('', `Give it a name, such as ${ns}.Stances.`);
+        if (!name) return set('', 'Give it a name.');
         const bad = parts.find((p) => !/^[A-Za-z0-9_']+$/.test(p));
         if (bad !== undefined)
             return set(
@@ -1004,12 +1004,7 @@ export function startApp(host: Host): void {
         if (L.problems.length) return set('bad', clean(L.problems[0]!.message));
         moduleDraft = { name, file, text };
         field('m-add').disabled = false;
-        set(
-            'ok',
-            parts[0] === ns
-                ? 'Ready.'
-                : `Ready. Modules in this package usually start with ${ns}, so that their names can't clash with modules in other packages.`,
-        );
+        set('ok', 'Ready.');
     }
 
     async function addModule() {
@@ -1135,7 +1130,7 @@ export function startApp(host: Host): void {
             packedLine(r) +
             more(
                 'set',
-                `<dl class="facts">${l ? `<dt>Folder</dt><dd><code>${esc(l.path)}</code></dd><dt>Namespace</dt><dd>${esc(l.namespace)}</dd>` : ''}` +
+                `<dl class="facts">${l ? `<dt>Folder</dt><dd><code>${esc(l.path)}</code></dd>` : ''}` +
                     `<dt>Theorems</dt><dd>${all.length}: ${own} its own, ${all.length - own} from what it depends on</dd>` +
                     `<dt>Axioms</dt><dd>${ax}</dd><dt>Inferences</dt><dd>${all.length - ax}</dd>` +
                     `<dt>Depends on</dt><dd>${
@@ -1232,9 +1227,10 @@ export function startApp(host: Host): void {
             );
             return;
         }
+        const mods = Object.keys(state.files).map(moduleOfPath);
+        if (!d && !mods.length) return openModuleForm(); // a theorem needs a module to go in
         state.form = { mode, key: d?.key };
         if (state.view !== 'beliefs') setView('beliefs');
-        const mods = Object.keys(state.files).map(moduleOfPath);
         const selMod = state.sel ? state.loaded.byKey.get(state.sel)?.module : undefined;
         // It goes where the person is looking: the module they picked, are viewing, or last added to.
         const prefer = [
@@ -1868,18 +1864,14 @@ export function startApp(host: Host): void {
         el.textContent = text;
     };
 
-    const BIRDS = ['Wren', 'Kite', 'Tern', 'Finch', 'Lark', 'Rook', 'Swift', 'Plover'];
     function openPackageForm(dep?: string) {
         state.form = { mode: 'package' };
         if (state.view !== 'beliefs') setView('beliefs');
-        const ns = BIRDS[Math.floor(Math.random() * BIRDS.length)]! + Math.random().toString(16).slice(2, 6);
         const name = dep ? `critique-of-${(modulesOf(dep)[0] ?? dep).split('.').pop()!.toLowerCase()}` : '';
         $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
       <div class="side-head"><h2>New draft</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
       <label for="k-name">Name <span>the folder's name</span></label>
       <input id="k-name" value="${esc(name)}" placeholder="my-arguments">
-      <label for="k-ns">Namespace <span>the first part of its modules' names, so they can't clash with others'</span></label>
-      <input id="k-ns" value="${esc(ns)}">
       ${areaField()}
       <label>Depends on <span>all of each is in the new draft's set</span></label>
       ${depChecks([], dep ? [dep] : [])}
@@ -1897,24 +1889,13 @@ export function startApp(host: Host): void {
     }
 
     function packageDraft(): Folder | { error: string } {
-        const name = field('k-name').value.trim(),
-            namespace = field('k-ns').value.trim();
+        const name = field('k-name').value.trim();
         const deps = checked();
         if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
             return { error: name ? 'A name is lowercase letters, digits and -.' : 'Give it a name.' };
         if (known(name)) return { error: `There is already a draft named ${name}.` };
-        if (!/^[A-Za-z][A-Za-z0-9_']*$/.test(namespace))
-            return { error: "A namespace is one name part: letters, digits, _ and ', starting with a letter." };
-        if ([...locals.values()].some((l) => l.namespace === namespace))
-            return { error: `Another open draft uses the namespace ${namespace}.` };
         if (!draftsArea()) return { error: 'Choose a drafts folder: Revival makes the draft there.' };
-        return {
-            name,
-            namespace,
-            deps,
-            path: '',
-            files: { [`${namespace}/Beliefs.ul`]: `# ${name}'s own theorems.\n` },
-        };
+        return { name, deps, path: '', files: {} };
     }
     function checkPackageForm() {
         const k = packageDraft();
@@ -1923,7 +1904,7 @@ export function startApp(host: Host): void {
             'error' in k ? 'bad' : 'ok',
             'error' in k
                 ? k.error
-                : `Ready: ${draftsArea()}/${k.name}, with ${k.namespace}/Beliefs.ul to write in${k.deps.length ? `, and ${k.deps.length} dependenc${k.deps.length === 1 ? 'y' : 'ies'}` : ''}.`,
+                : `Ready: ${draftsArea()}/${k.name}${k.deps.length ? `, with ${k.deps.length} dependenc${k.deps.length === 1 ? 'y' : 'ies'}` : ''}.`,
         );
         field('k-add').disabled = 'error' in k;
     }
@@ -1937,7 +1918,7 @@ export function startApp(host: Host): void {
         field('k-add').disabled = true;
         formStatus('k-status', '', k.deps.length ? 'Creating it, and installing what it depends on…' : 'Creating it…');
         try {
-            const name = takeIn(await host.create(area, k.name, k.namespace, k.deps));
+            const name = takeIn(await host.create(area, k.name, k.deps));
             show([name]);
         } catch (e) {
             formStatus('k-status', 'bad', (e as Error).message);
@@ -2317,7 +2298,7 @@ export function startApp(host: Host): void {
             `</div>` +
             more(
                 'package',
-                `<dl class="facts">${isLocal(n) ? `<dt>Folder</dt><dd><code>${esc(local(n).path)}</code></dd><dt>Namespace</dt><dd>${esc(local(n).namespace)}</dd>` : `<dt>CID</dt><dd><code class="cid">${esc(cidOf(n))}</code> <button type="button" class="ghost small" data-copy="${esc(cidOf(n))}">Copy</button></dd>`}` +
+                `<dl class="facts">${isLocal(n) ? `<dt>Folder</dt><dd><code>${esc(local(n).path)}</code></dd>` : `<dt>CID</dt><dd><code class="cid">${esc(cidOf(n))}</code> <button type="button" class="ghost small" data-copy="${esc(cidOf(n))}">Copy</button></dd>`}` +
                     `<dt>Axioms</dt><dd>${ax}</dd><dt>Inferences</dt><dd>${decls.length - ax}</dd>` +
                     `<dt>Modules</dt><dd>${mods.length ? `<div class="chips">${mods.map((m) => `<button type="button" class="chip" data-act="mod" data-id="${esc(modId(n, m))}">${esc(m)}</button>`).join('')}</div>` : 'none'}</dd>` +
                     `<dt>Depends on</dt><dd>${depsOf(n).length ? `<div class="chips">${depsOf(n).map(pkgChip).join('')}</div>` : 'nothing'}</dd>` +

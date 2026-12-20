@@ -13,7 +13,7 @@ describe('loading a package with Unilog', () => {
 
     it('says what each theorem is and what it rests on', () => {
         const L = tree('my-beliefs');
-        const d = L.byKey.get('Heron7f3a.Beliefs.lie_is_wrong')!;
+        const d = L.byKey.get('Beliefs.lie_is_wrong')!;
         expect(d.kind).toBe('inference');
         expect(d.prop).toBe('wrong answering_the_murderer');
         expect(d.restsOn.sort()).toEqual(['Ethics.Kant.lying_is_wrong', 'Ethics.MurdererAtTheDoor.lie_to_murderer']);
@@ -21,7 +21,7 @@ describe('loading a package with Unilog', () => {
     });
 
     it('gives each proof step the proposition it proves there', () => {
-        const d = tree('my-beliefs').byKey.get('Heron7f3a.Beliefs.lie_is_wrong')!;
+        const d = tree('my-beliefs').byKey.get('Beliefs.lie_is_wrong')!;
         expect(d.proof).toMatchObject({
             k: 'app',
             prop: 'wrong answering_the_murderer',
@@ -43,14 +43,14 @@ describe('loading a package with Unilog', () => {
     });
 
     it('reports a module that does not check', () => {
-        const L = tree('my-beliefs', { 'Heron7f3a/Bad.ul': 'oops = no_such_theorem;\n' });
+        const L = tree('my-beliefs', { 'Bad.ul': 'oops = no_such_theorem;\n' });
         expect(L.problems.length).toBeGreaterThan(0);
         expect(L.problems[0]!.message).toMatch(/no_such_theorem/);
     });
 
     it('finds theorems by pattern', () => {
         const L = tree('my-beliefs');
-        expect(L.provesQuery('wrong answering_the_murderer')).toContain('Heron7f3a.Beliefs.lie_is_wrong');
-        expect(L.matchQuery('wrong X')).toContain('Heron7f3a.Beliefs.lie_is_wrong');
+        expect(L.provesQuery('wrong answering_the_murderer')).toContain('Beliefs.lie_is_wrong');
+        expect(L.matchQuery('wrong X')).toContain('Beliefs.lie_is_wrong');
     });
 });

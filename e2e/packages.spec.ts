@@ -63,8 +63,7 @@ test('shows every module in the Modules view, with what it imports and what impo
     await expect(side.locator('h2')).toHaveText('Ethics.Kant');
     // Its package depends on the one holding Ethics.Core (see its dpm.json), but the module imports nothing.
     await expect(side.locator('dt:text-is("Imports") + dd')).toHaveText('nothing');
-    for (const m of ['Heron7f3a.Beliefs', 'Debate.Clash'])
-        await expect(side.locator('dd .chip', { hasText: m })).toHaveCount(1);
+    for (const m of ['Beliefs', 'Debate.Clash']) await expect(side.locator('dd .chip', { hasText: m })).toHaveCount(1);
     await side.locator('[data-act="mod-theorems"]').click();
     await expect(page.locator('#v-beliefs')).toHaveClass(/on/);
     // Its theorem, and the one in my-beliefs that uses it.
@@ -75,9 +74,9 @@ test('goes from a package to one of its modules, and back', async ({ page }) => 
     await page.locator('#v-packages').click();
     await page.locator('#pstage .node[data-id="my-beliefs"] .body').click({ force: true });
     await more(page, '#pside');
-    await page.locator('#pside .chip', { hasText: 'Heron7f3a.Beliefs' }).click();
+    await page.locator('#pside .chip', { hasText: 'Beliefs' }).click();
     await expect(page.locator('#v-modules')).toHaveClass(/on/);
-    await expect(page.locator('#mside h2')).toHaveText('Heron7f3a.Beliefs');
+    await expect(page.locator('#mside h2')).toHaveText('Beliefs');
     await more(page, '#mside');
     await page.locator('#mside [data-act="pkg-of"]').click();
     await expect(page.locator('#v-packages')).toHaveClass(/on/);

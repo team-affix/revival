@@ -113,6 +113,6 @@ test('shows a change made on disk, in a folder that is open', async ({ page }) =
     const dir = sampleInHome('my-beliefs');
     await openFolder(page, dir);
     await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/]);
-    fs.appendFileSync(path.join(dir, 'Heron7f3a', 'Beliefs.ul'), '\nsaved_in_an_editor : \\X. lies X => wrong X;\n');
+    fs.appendFileSync(path.join(dir, 'Beliefs.ul'), '\nsaved_in_an_editor : \\X. lies X => wrong X;\n');
     await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*37/]);
 });

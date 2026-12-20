@@ -21,9 +21,9 @@ describe('keeping a refutation', () => {
         const R = refutation(clash, S.byKey);
         // Kept in a package that holds none of the premises, and imports nothing.
         const text = `clash_refuted : ${R.prop} = ${R.proof};\n`;
-        const L = tree('my-beliefs', { 'Heron7f3a/Kept.ul': text });
+        const L = tree('my-beliefs', { 'Kept.ul': text });
         expect(L.problems).toEqual([]);
-        const kept = L.byKey.get('Heron7f3a.Kept.clash_refuted')!;
+        const kept = L.byKey.get('Kept.clash_refuted')!;
         expect(kept.kind).toBe('inference');
         expect(kept.restsOn).toEqual([]);
     });

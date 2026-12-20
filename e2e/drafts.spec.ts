@@ -42,6 +42,30 @@ fresh('makes a new draft in the drafts folder, with what it depends on installed
     expect(await pack(page)).toMatch(/^bafy/);
 });
 
+fresh('a new draft has no modules: its first theorem asks for one, which unilog.json then lists', async ({ page }) => {
+    await page.locator('#scopes [data-act="open-ws"]').click();
+    const area = drafts();
+    await page.locator('#side [data-act="new-pkg"]').click();
+    await page.fill('#k-name', 'notes');
+    await chooseArea(page, area);
+    await expect(page.locator('#k-status')).toHaveText(`Ready: ${area}/notes.`);
+    await page.locator('#k-add').click();
+    await expect(page.locator('#scopes .ws.cur')).toContainText('notes');
+    const dir = path.join(area, 'notes');
+    const check = () =>
+        (JSON.parse(fs.readFileSync(path.join(dir, 'unilog.json'), 'utf8')) as { check: string[] }).check;
+    expect(fs.readdirSync(dir).filter((f) => f.endsWith('.ul'))).toEqual([]);
+    expect(check()).toEqual([]);
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#form h2')).toHaveText('New module in notes');
+    await expect(page.locator('#m-status')).toHaveText('Give it a name.');
+    await page.fill('#m-name', 'Ethics.Stances');
+    await page.locator('#m-add').click();
+    await expect(page.locator('#scopes')).toContainText('Ethics.Stances');
+    expect(fs.existsSync(path.join(dir, 'Ethics', 'Stances.ul'))).toBe(true);
+    expect(check()).toEqual(['Ethics/Stances.ul']);
+});
+
 fresh('starts a draft from a package in the node, which packs back to the same package', async ({ page }) => {
     await needsNode(page);
     const area = drafts();

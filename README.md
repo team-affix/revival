@@ -58,8 +58,9 @@ node, and to list the folders the folder picker shows, so it needs `npm run dev`
 ## Your own folders
 
 A folder Revival opens is a DPM project (`dpm init` makes one), with its dependencies installed (`dpm install`).
-**New draft** makes one for you, in your drafts folder. Write in Revival or in your editor
-(`<Namespace>/<Module>.ul`): either way, it is the files on disk.
+**New draft** makes one for you, in your drafts folder. A new draft has no modules yet: **+ New module** adds one,
+named as you like. Write in Revival or in your editor (module `A.B` is the file `A/B.ul`): either way, it is the
+files on disk. Revival keeps the draft's `unilog.json` listing its modules, so that `unilog check` checks them.
 
 A draft becomes a package when you **Pack** it: its CID is what others depend on, and the draft stays open to keep
 working in. To change a package, yours or anyone's, **Start a draft from it** (`dpm unpack <cid>` in an empty
@@ -87,7 +88,7 @@ A package can hold any number of modules, and the samples have both kinds:
 | `ethics-cases` | `Ethics.MurdererAtTheDoor`, `Ethics.Trolley` |
 | `arithmetic` (pinned) | `Arithmetic.Peano`, `Arithmetic.Order` |
 | `ethics-core`, `kant`, `mill` | one each: `Ethics.Core`, `Ethics.Kant`, `Ethics.Mill` |
-| `my-beliefs` (a folder) | `Heron7f3a.Beliefs`, `Heron7f3a.Trolley` |
+| `my-beliefs` (a folder) | `Beliefs`, `Trolley` |
 | `kant-vs-mill` (a folder) | `Debate.Clash` |
 
 Depending on a package puts all of its modules in the set, whichever of them are imported: my-beliefs depends

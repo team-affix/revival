@@ -3,16 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readFolder, readPinned } from '../host/disk';
-import { namespaceOf } from '../src/model/packages';
 import { holding, library } from './load';
 
 describe('reading package folders from disk', () => {
     it('opens a folder with what its dpm.json depends on, and knows where it is', () => {
         expect(library.folders.map((f) => f.name)).toEqual(['my-beliefs', 'kant-vs-mill']);
         const mine = library.folders.find((f) => f.name === 'my-beliefs')!;
-        expect(mine.namespace).toBe('Heron7f3a');
         expect(mine.path).toBe(path.resolve('samples/sets/my-beliefs'));
-        expect(Object.keys(mine.files).sort()).toEqual(['Heron7f3a/Beliefs.ul', 'Heron7f3a/Trolley.ul']);
+        expect(Object.keys(mine.files).sort()).toEqual(['Beliefs.ul', 'Trolley.ul']);
         const deps = JSON.parse(fs.readFileSync('samples/sets/my-beliefs/dpm.json', 'utf8')) as { deps: string[] };
         expect(mine.deps).toEqual(deps.deps);
         expect([...mine.deps].sort()).toEqual(
@@ -54,12 +52,7 @@ describe('reading package folders from disk', () => {
         fs.writeFileSync(path.join(at, 'dpm.json'), '{ "deps": [] }\n');
         fs.writeFileSync(path.join(at, 'Ana', 'Beliefs.ul'), 'honesty_matters : \\X. lies X => wrong X;\n');
         const { folder, packages } = readFolder(at);
-        expect([folder.name, folder.namespace, Object.keys(folder.files), folder.deps]).toEqual([
-            'beliefs',
-            'Ana',
-            ['Ana/Beliefs.ul'],
-            [],
-        ]);
+        expect([folder.name, Object.keys(folder.files), folder.deps]).toEqual(['beliefs', ['Ana/Beliefs.ul'], []]);
         expect(packages).toEqual([]);
         fs.rmSync(dir, { recursive: true });
     });
@@ -67,11 +60,5 @@ describe('reading package folders from disk', () => {
     it('reads pinned packages by their CIDs, and nothing else in that folder', () => {
         const pinned = readPinned('samples/pinned');
         expect(pinned.map((p) => p.cid).sort()).toEqual(['Ethics.Mill', 'Arithmetic.Peano'].map(holding).sort());
-    });
-
-    it('names a folder with no modules yet from its folder name', () => {
-        expect(namespaceOf('my-beliefs', {})).toBe('MyBeliefs');
-        expect(namespaceOf('2026 notes', {})).toBe('Beliefs2026Notes');
-        expect(namespaceOf('x', { 'Ana/Beliefs.ul': '' })).toBe('Ana');
     });
 });

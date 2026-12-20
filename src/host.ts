@@ -29,7 +29,7 @@ export const serverHost: Host = {
     },
     write: async (folder, file, text) => void (await ask<object>('write', { folder, file, text })),
     node: () => ask<NodeStatus>('node', {}),
-    create: (area, name, namespace, deps) => ask<Opened>('create', { area, name, namespace, deps }),
+    create: (area, name, deps) => ask<Opened>('create', { area, name, deps }),
     setDeps: (folder, deps) => ask<Opened>('deps', { folder, deps }),
     pack: (folder) => ask<Package>('pack', { folder }),
     unpack: (cid, area, name) => ask<Opened>('unpack', { cid, area, name }),

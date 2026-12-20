@@ -60,9 +60,9 @@ test('writes a new theorem, checked as it is typed', async ({ page }) => {
 
 test('adds a module, shown before it has theorems', async ({ page }) => {
     await page.locator('[data-act="new-module"]').click();
-    await page.fill('#m-name', 'Heron7f3a.Stances');
+    await page.fill('#m-name', 'Stances');
     await page.locator('#m-add').click();
-    await expect(page.locator('#scopes')).toContainText('Heron7f3a.Stances');
+    await expect(page.locator('#scopes')).toContainText('Stances');
     await expect(page.locator('#stage .node.empty')).toHaveCount(1);
 });
 
@@ -87,22 +87,22 @@ test('writes every change to the folder on disk, and shows what is on disk', asy
     const folder = (await page.locator('#side .facts dd code').first().textContent())!;
     expect(folder.startsWith(os.tmpdir())).toBe(true);
     await page.locator('[data-act="new-module"]').click();
-    await page.fill('#m-name', 'Heron7f3a.Kept');
+    await page.fill('#m-name', 'Kept');
     await page.locator('#m-add').click();
-    await expect(page.locator('#scopes')).toContainText('Heron7f3a.Kept');
-    expect(fs.existsSync(path.join(folder, 'Heron7f3a', 'Kept.ul'))).toBe(true);
+    await expect(page.locator('#scopes')).toContainText('Kept');
+    expect(fs.existsSync(path.join(folder, 'Kept.ul'))).toBe(true);
 
     await page.locator('#new-btn').click();
     await page.fill('#f-name', 'kept_on_disk');
     await page.fill('#f-prop', 'kept everything');
     await page.locator('#f-add').click();
     await expect(page.locator('#side .badge')).toContainText('Axiom');
-    expect(fs.readFileSync(path.join(folder, 'Heron7f3a', 'Kept.ul'), 'utf8')).toContain('kept_on_disk');
+    expect(fs.readFileSync(path.join(folder, 'Kept.ul'), 'utf8')).toContain('kept_on_disk');
 
     // Gone from disk, gone from Revival.
-    fs.rmSync(path.join(folder, 'Heron7f3a', 'Kept.ul'));
-    await expect(page.locator('#scopes')).not.toContainText('Heron7f3a.Kept');
+    fs.rmSync(path.join(folder, 'Kept.ul'));
+    await expect(page.locator('#scopes')).not.toContainText('Kept');
     await page.reload();
     await openSamples(page);
-    await expect(page.locator('#scopes')).not.toContainText('Heron7f3a.Kept');
+    await expect(page.locator('#scopes')).not.toContainText('Kept');
 });
