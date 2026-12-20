@@ -186,7 +186,14 @@ click was. There is no side panel: the graph has the whole window. A click on a 
 a card or a set's name opens a **pop-up beside it**, which says what it is, in a line or two, with what can be
 done with it (**Show its theorems**, **Edit**, **Pack**), and **More** has the rest. For a theorem, the pop-up
 shows its proposition, its proof (for an inference) and its name, exactly as Unilog has them; More has the
-proposition laid out, the proof step by step, its description, where it is, what it rests on and what uses it. Once opened, More stays open for that kind
+proposition laid out, the proof step by step, its description, where it is, what it rests on and what uses it.
+Unilog's syntax is drawn exactly as typed: `=>` is two characters, never a font's arrow. **Several theorems at
+once:** shift (or ctrl, or cmd) and a click adds a theorem to what is selected, or takes it out; shift and a drag
+on the graph's background draws a box, and selects the theorems in it. Cards work the same way. The pop-up then
+lists each one's name, proposition and proof; a name selects that one alone, and its × takes it out. Only
+theorems of the set being worked in can be selected together. Each view (Theorems, Modules, Packages, and the
+cards) keeps where it was panned and zoomed to: switching away and back leaves it as it was, and only showing
+other theorems (another scope or set) frames the graph afresh. Once opened, More stays open for that kind
 of thing. A click never moves the graph: what you clicked stays where it was, and only the pop-up appears. (Going
 to a theorem from elsewhere, such as a search result or a link in a pop-up, brings it into view only if it is out of
 view.) The pop-up follows what it is about as the graph moves, pans or zooms; on a phone it is a sheet along

@@ -71,6 +71,21 @@ textarea,
 input {
     font-family: var(--mono);
 }
+/* Unilog's syntax as it is typed: => stays two characters, never drawn as one arrow. */
+code,
+textarea,
+input,
+.links small,
+.mod-head span,
+.checks small,
+.premises small,
+.node-packages small,
+.stage text {
+    font-variant-ligatures: none;
+    font-feature-settings:
+        'calt' 0,
+        'liga' 0;
+}
 .dot {
     display: inline-block;
     width: 9px;
@@ -384,6 +399,16 @@ input {
 }
 .stage.panning {
     cursor: grabbing;
+}
+.stage.boxing {
+    cursor: crosshair;
+}
+/* The box drawn with shift and a drag, to select the theorems in it. */
+.select-box {
+    fill: color-mix(in srgb, var(--fire) 10%, transparent);
+    stroke: var(--fire);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
 }
 .stage .link {
     stroke: var(--edge);
@@ -872,6 +897,39 @@ body.composing #stage .node {
 }
 .x:hover {
     background: var(--bg);
+}
+.x.small {
+    font-size: 18px;
+    min-width: 28px;
+    min-height: 28px;
+}
+.badge.many {
+    border: 2px solid var(--ink);
+    color: var(--ink);
+}
+/* Several theorems selected: one after another, each with its name, proposition and proof. */
+.several {
+    list-style: none;
+    margin: 8px 0 12px;
+    padding: 0;
+}
+.several li {
+    padding: 8px 0 4px;
+    border-top: 1px solid var(--line);
+}
+.several li:first-child {
+    border-top: 0;
+}
+.several-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+#side .several h3 {
+    margin: 6px 0 4px;
+}
+.several .formal {
+    margin-bottom: 4px;
 }
 .badge {
     display: inline-block;

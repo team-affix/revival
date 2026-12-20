@@ -130,11 +130,13 @@ export interface GraphOptions<N> {
     onClick?: (id: string | null, e: Event) => void;
     onHover?: (n: N | null, e: Event) => void;
     onGroupClick?: (id: string) => void;
+    /** Shift and a drag on the background draws a box: the nodes in it, when it is let go. */
+    onBoxSelect?: (ids: string[]) => void;
 }
 
 export class ForceGraph<T extends GraphNode = GraphNode> {
-    private readonly o: Required<Omit<GraphOptions<T & Placed>, 'onGroupClick'>> &
-        Pick<GraphOptions<T & Placed>, 'onGroupClick'>;
+    private readonly o: Required<Omit<GraphOptions<T & Placed>, 'onGroupClick' | 'onBoxSelect'>> &
+        Pick<GraphOptions<T & Placed>, 'onGroupClick' | 'onBoxSelect'>;
     nodes: (T & Placed)[] = [];
     private links: Link<T & Placed>[] = [];
     private groups: Group<T & Placed>[] = [];
@@ -145,6 +147,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     private tx = 0;
     private ty = 0;
     private autoFit = true;
+    /** The links of the graph shown, to tell when the same graph is shown again. */
+    private linkKey = '';
     private focusId: string | null = null;
     private alpha = 0;
     private alphaTarget = 0;
@@ -273,13 +277,21 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.groupLinks = groupLinks
             .filter((l) => this.groupById.has(l.source) && this.groupById.has(l.target))
             .map((l) => ({ ...l, el: null as unknown as SVGPathElement }));
+        const linkKey = this.links
+            .map((l) => `${l.source}>${l.target}`)
+            .sort()
+            .join(' ');
+        const same = !added && old.size === nodes.length && linkKey === this.linkKey;
+        this.linkKey = linkKey;
         this.build();
-        if (fit) {
+        // Framed afresh when asked, or when everything in it is new; otherwise the view stays where it was.
+        if (fit || (nodes.length && added === nodes.length)) {
             this.autoFit = true;
             this.focusId = null;
         }
-        // A new view (fit) settles afresh; an edit only nudges what is there.
-        this.reheat(added === nodes.length ? 1 : fit ? 0.7 : added ? 0.5 : 0.08);
+        // A new view settles afresh, and an edit nudges what is there; the same graph again doesn't move at all.
+        if (!same || fit) this.reheat(added === nodes.length ? 1 : fit ? 0.7 : added ? 0.5 : 0.08);
+        else this.draw();
     }
 
     /** Where a node's anchor is now: from the middle of its box, if it is anchored in one. */
@@ -755,10 +767,17 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     }
 
     /** Marks the selected node and the ones related to it; the rest fade. `off` fades nodes a filter hides. */
-    highlight(sel: string | null, related = new Set<string>(), off = new Set<string>()): void {
-        const lit = (id: string) => id === sel || related.has(id);
+    /** Lights the selected node (and `also`, when several are selected) and `related`; dims the rest, and `off`. */
+    highlight(
+        sel: string | null,
+        related = new Set<string>(),
+        off = new Set<string>(),
+        also = new Set<string>(),
+    ): void {
+        const chosen = (id: string) => id === sel || also.has(id);
+        const lit = (id: string) => chosen(id) || related.has(id);
         for (const n of this.nodes) {
-            n.el.classList.toggle('sel', n.id === sel);
+            n.el.classList.toggle('sel', chosen(n.id));
             n.el.classList.toggle('hl', related.has(n.id));
             n.el.classList.toggle('dim', (sel != null && !lit(n.id)) || off.has(n.id));
         }
@@ -794,6 +813,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             tx: number;
             ty: number;
             moved: boolean;
+            /** Drawing a box to select what is in it, not panning. */
+            box?: SVGRectElement;
         } | null = null;
         svg.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
@@ -806,8 +827,9 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             const g = closest(e, '.node');
             const n = g ? this.byId.get(g.dataset.id!) : undefined;
             drag = { n, x: e.clientX, y: e.clientY, tx: this.tx, ty: this.ty, moved: false };
+            if (!n && e.shiftKey && this.o.onBoxSelect) drag.box = make('rect', { class: 'select-box' }, svg);
             svg.setPointerCapture(e.pointerId);
-            svg.classList.add(n ? 'dragging-node' : 'panning');
+            svg.classList.add(n ? 'dragging-node' : drag.box ? 'boxing' : 'panning');
         });
         svg.addEventListener('pointermove', (e) => {
             if (!drag) {
@@ -821,6 +843,19 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                 this.autoFit = false;
                 this.focusId = null;
                 this.o.onHover(null, e);
+            }
+            if (drag.box) {
+                const r = svg.getBoundingClientRect();
+                const x0 = Math.min(drag.x, e.clientX) - r.left,
+                    y0 = Math.min(drag.y, e.clientY) - r.top;
+                for (const [k, v] of Object.entries({
+                    x: x0,
+                    y: y0,
+                    width: Math.abs(e.clientX - drag.x),
+                    height: Math.abs(e.clientY - drag.y),
+                }))
+                    drag.box.setAttribute(k, String(v));
+                return;
             }
             if (drag.n) {
                 const [x, y] = this.world(e);
@@ -845,7 +880,20 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             if (!drag) return;
             const d = drag;
             drag = null;
-            svg.classList.remove('dragging-node', 'panning');
+            svg.classList.remove('dragging-node', 'panning', 'boxing');
+            if (d.box) {
+                d.box.remove();
+                if (d.moved) {
+                    // The nodes whose middles are in the box, by where they are on screen.
+                    const r = svg.getBoundingClientRect();
+                    const [x0, x1] = [d.x, e.clientX].map((v) => (v - r.left - this.tx) / this.k).sort((a, b) => a - b);
+                    const [y0, y1] = [d.y, e.clientY].map((v) => (v - r.top - this.ty) / this.k).sort((a, b) => a - b);
+                    this.o.onBoxSelect?.(
+                        this.nodes.filter((n) => n.x >= x0! && n.x <= x1! && n.y >= y0! && n.y <= y1!).map((n) => n.id),
+                    );
+                    return;
+                }
+            }
             if (d.n) {
                 d.n.fx = d.n.fy = null;
                 this.alphaTarget = 0;

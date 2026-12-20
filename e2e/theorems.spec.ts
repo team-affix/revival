@@ -25,6 +25,13 @@ test('shows a theorem as Unilog has it, and under More laid out, with its proof 
         'lying_is_wrong lie_to_murderer',
         'lie_is_wrong',
     ]);
+    // Drawn as typed: no font ligature turns => into one arrow.
+    expect(
+        await side
+            .locator('.fields .formal code')
+            .first()
+            .evaluate((el) => getComputedStyle(el).fontVariantLigatures),
+    ).toBe('none');
     // Laid out, and the proof step by step, a click away: More.
     await expect(side.locator('.steps')).toBeHidden();
     await more(page, '#side');

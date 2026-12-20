@@ -111,7 +111,9 @@ export function startApp(host: Host): void {
         mode: 'graph' as Mode,
         scope: { kind: 'all' } as Scope,
         kindFilter: 'all' as Kind,
-        sel: null as string | null, // selected theorem's key
+        sel: null as string | null, // selected theorem's key: the one clicked last, when several are
+        also: [] as string[], // the other theorems selected with it (shift, ctrl or cmd and a click, or a box)
+        alsoFor: null as string | null, // the sel they were selected with: once sel changes otherwise, they aren't
         modSel: null as string | null, // selected module (or name part, like Ethics), from a region's label
         setSel: false, // whether the belief set being worked in is chosen: its name was clicked
         pkgSel: null as string | null,
@@ -126,6 +128,16 @@ export function startApp(host: Host): void {
         packed: new Map<string, string>(), // folder -> the CID it was last packed as, while Revival runs
     };
     const writing = () => !!state.form && (state.form.mode === 'new' || state.form.mode === 'edit');
+    /** The theorems selected, in the order they were chosen: the last is state.sel. */
+    const chosen = (): string[] => {
+        if (!state.sel) return [];
+        const L = currentLoad();
+        const also = state.alsoFor === state.sel ? state.also.filter((k) => k !== state.sel && L.byKey.has(k)) : [];
+        return [...also, state.sel];
+    };
+    /** Whether a click adds to what is selected, or takes away from it: with shift, ctrl or cmd held. */
+    const adding = (e?: Event) =>
+        !!e && ((e as MouseEvent).shiftKey || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey);
     // Graph ids say which package holds a theorem: "<package>::Module.name". Each package is drawn once, so each of
     // its theorems is too, however many open sets hold it. `L` is the load the key is from.
     const gid = (k: string, L: Load = currentLoad()) => {
@@ -348,7 +360,7 @@ export function startApp(host: Host): void {
     function related(L: Load = currentLoad()): Map<string, 'rests on' | 'uses it'> {
         const rel = new Map<string, 'rests on' | 'uses it'>();
         const d = state.sel ? L.byKey.get(state.sel) : undefined;
-        if (!d) return rel;
+        if (!d || chosen().length > 1) return rel;
         const down = (k: string) => {
             for (const u of L.byKey.get(k)?.uses || [])
                 if (!rel.has(u)) {
@@ -396,6 +408,7 @@ export function startApp(host: Host): void {
         },
         onClick: graphClick,
         onGroupClick: groupClick,
+        onBoxSelect: boxChosen,
         onHover: tip,
     });
 
@@ -692,12 +705,17 @@ export function startApp(host: Host): void {
         state.loaded.names.includes(pkg) ? MINE : state.open.find((r) => loadOf(r).names.includes(pkg));
 
     /** A click in the graph. A theorem only another open set holds moves the work there, unless a form is open. */
-    function graphClick(id: string | null): void {
+    function graphClick(id: string | null, e?: Event): void {
         if (!id) {
-            if (!state.form) select(null);
+            if (!state.form && !adding(e)) select(null);
             return;
         }
         const [pkg, key] = splitId(id);
+        if (adding(e) && !state.form) {
+            // Several at once: only theorems of the set being worked in.
+            if (currentLoad().byKey.has(key) && gid(key) === id) toggleChosen(key);
+            return;
+        }
         if (key.startsWith('+')) {
             if (state.form) return;
             activate(pkg);
@@ -763,7 +781,8 @@ export function startApp(host: Host): void {
             return tgraph.highlight('', lit, off);
         }
         const rel = new Set([...related(L).keys()].map((k) => gid(k)));
-        tgraph.highlight(state.sel ? gid(state.sel) : null, rel, off);
+        const also = new Set(chosen().map((k) => gid(k)));
+        tgraph.highlight(state.sel ? gid(state.sel) : null, rel, off, also);
     }
 
     function tip(n: ((TNode | PkgNode | ModNode) & Placed) | null, e: Event) {
@@ -773,7 +792,7 @@ export function startApp(host: Host): void {
             n &&
             ((n.t === 'pkg' && n.id === state.pkgSel) ||
                 (n.t === 'mod' && n.id === state.modGraphSel) ||
-                (!!state.sel && n.id === gid(state.sel)));
+                (n.t === 'theorem' && chosen().some((k) => gid(k) === n.id)));
         if (!n || open) {
             t.hidden = true;
             return;
@@ -849,7 +868,7 @@ export function startApp(host: Host): void {
               : `∴ Inference · rests on ${d.restsOn.length}`;
         const r = rel.get(d.key);
         return (
-            `<button type="button" class="card ${cls}${state.sel === d.key ? ' sel' : ''}${r ? ' rel' : ''}" style="--c:${colorOf(pkgOf(d))}" data-key="${esc(d.key)}"${r ? ` data-rel="${r}"` : ''}>` +
+            `<button type="button" class="card ${cls}${chosen().includes(d.key) ? ' sel' : ''}${r ? ' rel' : ''}" style="--c:${colorOf(pkgOf(d))}" data-key="${esc(d.key)}"${r ? ` data-rel="${r}"` : ''}>` +
             `<span class="kind">${esc(kind)}</span><span class="say">${reading(d.view || d.prop)}</span>` +
             (d.desc ? `<span class="desc">${esc(d.desc)}</span>` : '') +
             `<span class="nm">${esc(d.name)}</span></button>`
@@ -1038,6 +1057,7 @@ export function startApp(host: Host): void {
         const L = currentLoad();
         const d = state.sel ? L.byKey.get(state.sel) : undefined;
         if (!d) return renderSetSide();
+        if (chosen().length > 1) return renderSeveral(chosen().map((k) => L.byKey.get(k)!));
         const browse = state.scope.kind === 'browse';
         const pkg = pkgOf(d);
         const mine = pkg === MINE && !browse && editable();
@@ -1103,6 +1123,30 @@ export function startApp(host: Host): void {
                         : `<p class="note">Nothing uses it yet.</p>`) +
                     `<div class="btn-row"><button type="button" class="ghost" data-copy="${esc(source)}">Copy source</button>${copies}</div>`,
             );
+    }
+
+    /**
+     * Several theorems selected: each one's name, proposition and proof, as Unilog has them. A name selects that one
+     * alone; its × takes it out of the selection.
+     */
+    function renderSeveral(ds: Theorem[]) {
+        const code = (label: string, text: string) =>
+            `<h3>${label}</h3><div class="formal"><code>${esc(text)}</code></div>`;
+        const source = ds.map((d) => d.src).join('\n');
+        $('side').innerHTML =
+            `<div class="side-head"><span class="badge many">${ds.length} theorems</span><span class="grow"></span>` +
+            `<button type="button" class="x" data-act="close" aria-label="Close">×</button></div>` +
+            `<ul class="several">${ds
+                .map(
+                    (d) =>
+                        `<li><div class="several-head">${dot(pkgOf(d))}<button type="button" class="linkish" data-key="${esc(d.key)}" title="Select only this one"><code>${esc(d.name)}</code></button>` +
+                        `<span class="grow"></span><button type="button" class="x small" data-act="unchoose" data-key="${esc(d.key)}" aria-label="Take ${esc(d.name)} out of the selection">×</button></div>` +
+                        code('Proposition', d.parts?.prop || d.prop) +
+                        (d.kind === 'inference' ? code('Proof', d.parts ? d.parts.proof : d.src) : '') +
+                        `</li>`,
+                )
+                .join('')}</ul>` +
+            `<div class="btn-row"><button type="button" class="ghost" data-copy="${esc(source)}">Copy their source</button></div>`;
     }
 
     /** The belief set being worked in, once its name is clicked: what it is, and what can be done with it. */
@@ -1621,7 +1665,7 @@ export function startApp(host: Host): void {
         state.scope = { kind: 'all' };
         state.sel = null;
         state.modSel = null;
-        if (state.view !== 'beliefs') setView('beliefs');
+        if (state.view !== 'beliefs') setView('beliefs', true);
         else render(true);
     }
     async function openPath(path: string) {
@@ -2517,7 +2561,11 @@ export function startApp(host: Host): void {
 
     // ---------- Wiring ----------
 
-    function setView(v: View) {
+    /**
+     * Shows one of the three views. Each keeps where it was panned and zoomed to, for when it is shown again: only a
+     * change of what it shows (`fit`) frames it afresh.
+     */
+    function setView(v: View, fit = false) {
         state.view = v;
         $('v-beliefs').classList.toggle('on', v === 'beliefs');
         $('v-modules').classList.toggle('on', v === 'modules');
@@ -2526,7 +2574,7 @@ export function startApp(host: Host): void {
         $('modules').hidden = v !== 'modules';
         $('packages').hidden = v !== 'packages';
         $('tip').hidden = true;
-        render(true);
+        render(fit);
     }
     function render(fit = false) {
         document.body.classList.toggle('nothing-open', !MINE);
@@ -2547,12 +2595,15 @@ export function startApp(host: Host): void {
     }
     function select(key: string | null, reveal = true) {
         if (state.view !== 'beliefs') setView('beliefs');
+        // A plain click selects one theorem: the one clicked, or nothing if it was the only one selected.
+        const several = chosen().length > 1;
+        state.also = [];
         if (key && !currentLoad().byKey.has(key)) {
             state.scope = { kind: 'all' };
             state.sel = key;
             render(true);
         } else {
-            state.sel = state.sel === key ? null : key;
+            state.sel = state.sel === key && !several ? null : key;
             state.modSel = null;
             state.setSel = false;
             if (state.mode === 'graph') highlightGraph();
@@ -2560,6 +2611,31 @@ export function startApp(host: Host): void {
             renderSide();
         }
         if (reveal && state.sel && state.mode === 'graph') tgraph.reveal(gid(state.sel));
+    }
+
+    /** Selects these theorems together, the last as the one the pop-up stands beside. */
+    function setChosen(keys: string[]) {
+        state.sel = keys.at(-1) ?? null;
+        state.also = keys.slice(0, -1);
+        state.alsoFor = state.sel;
+        state.modSel = null;
+        state.setSel = false;
+        if (state.mode === 'graph') highlightGraph();
+        else renderCards();
+        renderSide();
+    }
+    /** Adds a theorem to what is selected, or takes it away if it is selected. */
+    function toggleChosen(key: string) {
+        const keys = chosen();
+        setChosen(keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]);
+    }
+    /** The theorems in a box drawn on the graph: added to what is selected. */
+    function boxChosen(ids: string[]) {
+        if (state.form) return;
+        const L = currentLoad();
+        const keys = ids.map((id) => splitId(id)[1]).filter((k, i) => L.byKey.has(k) && gid(k) === ids[i]);
+        const was = chosen();
+        if (keys.length) setChosen([...was, ...keys.filter((k) => !was.includes(k))]);
     }
 
     /** The theorems of one module, in the belief set that holds it: the one being worked in if it can. */
@@ -2571,7 +2647,7 @@ export function startApp(host: Host): void {
             if (set !== MINE) activate(set);
             state.scope = { kind: 'module', name: module };
         } else state.scope = { kind: 'browse', name: pkg };
-        setView('beliefs');
+        setView('beliefs', true);
     }
 
     function act(el: HTMLElement) {
@@ -2599,6 +2675,7 @@ export function startApp(host: Host): void {
             setView('beliefs');
             render(true);
         }
+        if (a === 'unchoose') return toggleChosen(el.dataset.key ?? '');
         if (a === 'cancel') closeForm();
         if (a === 'delete') void deleteTheorem(el);
         if (a === 'close') {
@@ -2633,7 +2710,7 @@ export function startApp(host: Host): void {
                     state.modGraphSel,
                     state.modGraphSel ? modRelated(mods, state.modGraphSel) : new Set(),
                 );
-                if (state.modGraphSel) mgraph.focus(state.modGraphSel);
+                if (state.modGraphSel) mgraph.reveal(state.modGraphSel);
             } else setView('modules');
         }
         if (a === 'pkg-of') {
@@ -2667,7 +2744,7 @@ export function startApp(host: Host): void {
                   ? { kind: 'package', name: n }
                   : { kind: 'browse', name: n };
             state.sel = null;
-            setView('beliefs');
+            setView('beliefs', true);
         }
     }
 
@@ -2712,6 +2789,7 @@ export function startApp(host: Host): void {
             state.sel = null;
             return select(data.key ?? null);
         }
+        if (data.key && t.classList.contains('card') && adding(e) && !state.form) return toggleChosen(data.key);
         if (data.key) return pick(data.key);
         if (data.module) return selectModule(data.module);
         if (data.scope) {
@@ -2730,7 +2808,7 @@ export function startApp(host: Host): void {
         if (data.mode) {
             state.mode = data.mode as Mode;
             if (state.mode === 'graph') state.kindFilter = 'all';
-            return render(true);
+            return render();
         }
         if (data.fill !== undefined) {
             field('f-prop').value = data.fill;

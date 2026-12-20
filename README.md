@@ -12,7 +12,10 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
 
 - **The viewer.** Belief sets side by side as a live graph of theorems, in module circles inside package boxes: each open set's draft (its editable folder) is a dashed box, with arrows to the boxes of the packages it depends on, each drawn once, or as cards; the modules graph (what each module imports) and the packages graph (what each package
   depends on); search by name, symbol or pattern.
-- **Reading.** A theorem's proposition laid out as a rule, one antecedent per line, and its proof step by step.
+- **Reading.** A click on a theorem shows its proposition, proof and name exactly as Unilog has them; under
+  More, the proposition laid out as a rule, one antecedent per line, and the proof step by step. Shift (or ctrl,
+  or cmd) and a click, or shift and a drag to draw a box, selects several theorems at once. Each view keeps where
+  it was panned and zoomed to.
 - **Writing.** New and edited theorems, checked by Unilog as they are typed, and new modules: each written to
   the folder on disk.
 - **Drafts and packages.** A new draft (a package folder of your own) in your drafts folder; what a draft depends
