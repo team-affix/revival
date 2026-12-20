@@ -22,7 +22,7 @@
         "samples:pin": "node scripts/pin-samples.mjs"
     },
     "dependencies": {
-        "@team-affix/dpm": "https://github.com/team-affix/dpm/releases/download/v0.8.0/team-affix-dpm-0.8.0.tgz",
+        "@team-affix/dpm": "https://github.com/team-affix/dpm/releases/download/v0.8.1/team-affix-dpm-0.8.1.tgz",
         "@team-affix/unilog": "https://github.com/team-affix/unilog/releases/download/v0.3.5/team-affix-unilog-0.3.5.tgz"
     },
     "devDependencies": {
