@@ -87,11 +87,14 @@ test('sets what a draft depends on: checked first, then written and installed', 
     await showMore(page, '#side');
     const folder = (await page.locator('#side .facts dd code').first().textContent())!;
     await page.locator('#side [data-act="deps"]').click();
-    // Without Ethics.Kant, my-beliefs doesn't check: nothing is written.
-    await page.locator('.checks label', { hasText: 'Ethics.Kant' }).locator('input').uncheck();
+    // Without the Ethics.Kant it depends on, my-beliefs doesn't check: nothing is written. (A rebase may have packed
+    // other packages holding Ethics.Kant into the node: this is the one in its dpm.json.)
+    const deps = (JSON.parse(fs.readFileSync(path.join(folder, 'dpm.json'), 'utf8')) as { deps: string[] }).deps;
+    const mine = page.locator(deps.map((d) => `.checks label:has-text("Ethics.Kant") input[value="${d}"]`).join(', '));
+    await mine.uncheck();
     await page.locator('#d-save').click();
     await expect(page.locator('#d-status')).toContainText("That doesn't check");
-    await page.locator('.checks label', { hasText: 'Ethics.Kant' }).locator('input').check();
+    await mine.check();
     await page.locator('.checks label', { hasText: 'Arithmetic.Peano' }).locator('input').check();
     await page.locator('#d-save').click();
     await expect(page.locator('#scopes [data-scope="package"]', { hasText: 'Arithmetic.Peano' })).toHaveCount(1);

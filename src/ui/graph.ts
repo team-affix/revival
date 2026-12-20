@@ -605,6 +605,19 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         return Math.abs(k - this.k) > 0.002 || Math.abs(tx - this.tx) > 0.5 || Math.abs(ty - this.ty) > 0.5;
     }
 
+    /**
+     * Brings a node into view only if it is out of it, as focus does. A node already on screen stays where it is, and
+     * so does the view: what the person was looking at doesn't move.
+     */
+    reveal(id: string): void {
+        const n = this.byId.get(id);
+        if (!n) return;
+        const x = this.tx + n.x * this.k,
+            y = this.ty + n.y * this.k,
+            m = 30;
+        if (x < m || y < m || x > this.W - m || y > this.H - m) this.focus(id);
+    }
+
     /** Pans to a node and keeps it in the middle while the graph settles. */
     focus(id: string): void {
         const n = this.byId.get(id);

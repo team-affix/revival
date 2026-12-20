@@ -704,7 +704,8 @@ export function startApp(host: Host): void {
             render();
             return selectModule(key.slice(1));
         }
-        if (currentLoad().byKey.has(key) && gid(key) === id) return pick(key);
+        // A click on a node only opens its pop-up: the view stays where it is.
+        if (currentLoad().byKey.has(key) && gid(key) === id) return pick(key, false);
         if (writing()) {
             $('f-status').className = 'status bad';
             $('f-status').textContent =
@@ -716,7 +717,7 @@ export function startApp(host: Host): void {
         if (!r) return;
         activate(r);
         render();
-        select(key);
+        select(key, false);
     }
 
     function groupClick(id: string): void {
@@ -1464,9 +1465,12 @@ export function startApp(host: Host): void {
         );
     }
 
-    /** A click on a theorem: while writing one, it puts the name in the proof; otherwise it selects it. */
-    function pick(key: string) {
-        if (!state.form) return select(key);
+    /**
+     * A click on a theorem: while writing one, it puts the name in the proof; otherwise it selects it. From anywhere
+     * but the graph itself (`reveal`), the graph brings it into view if it is out of view.
+     */
+    function pick(key: string, reveal = true) {
+        if (!state.form) return select(key, reveal);
         if (!writing()) return;
         const d = currentLoad().byKey.get(key);
         if (!d) return;
@@ -1505,7 +1509,7 @@ export function startApp(host: Host): void {
         const saved = state.loaded.byKey.get(key);
         if (state.scope.kind === 'browse' || !saved || !inScope(saved)) state.scope = { kind: 'all' };
         render();
-        tgraph.focus(gid(key));
+        tgraph.reveal(gid(key));
         if (wasNew) tgraph.flash(gid(key));
         const el = document.querySelector(`.card[data-key="${CSS.escape(key)}"]`);
         if (el) {
@@ -2538,7 +2542,7 @@ export function startApp(host: Host): void {
             renderPkgSide();
         }
     }
-    function select(key: string | null) {
+    function select(key: string | null, reveal = true) {
         if (state.view !== 'beliefs') setView('beliefs');
         if (key && !currentLoad().byKey.has(key)) {
             state.scope = { kind: 'all' };
@@ -2552,7 +2556,7 @@ export function startApp(host: Host): void {
             else renderCards();
             renderSide();
         }
-        if (state.sel && state.mode === 'graph') tgraph.focus(gid(state.sel));
+        if (reveal && state.sel && state.mode === 'graph') tgraph.reveal(gid(state.sel));
     }
 
     /** The theorems of one module, in the belief set that holds it: the one being worked in if it can. */

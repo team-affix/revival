@@ -186,7 +186,9 @@ click was. There is no side panel: the graph has the whole window. A click on a 
 a card or a set's name opens a **pop-up beside it**, which says what it is, in a line or two, with what can be
 done with it (**Show its theorems**, **Edit**, **Pack**), and **More** has the rest: a theorem's proof step by
 step, its source, where it is, what it rests on and what uses it. Once opened, More stays open for that kind
-of thing. The pop-up follows what it is about as the graph moves, pans or zooms; on a phone it is a sheet along
+of thing. A click never moves the graph: what you clicked stays where it was, and only the pop-up appears. (Going
+to a theorem from elsewhere, such as a search result or a link in a pop-up, brings it into view only if it is out of
+view.) The pop-up follows what it is about as the graph moves, pans or zooms; on a phone it is a sheet along
 the bottom of the screen. Its ×, Escape, or a click on the graph's background puts it away. Forms open in the
 same pop-up, beside the button that opened them (or where the pop-up was, for **Edit**), and stay where they
 opened while you write. The left column lists the open belief sets, then the modules of the one being worked in, with what it

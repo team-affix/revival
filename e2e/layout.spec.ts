@@ -1,6 +1,7 @@
+import type { Page } from '@playwright/test';
 import { clickTheorem, expect, test } from './fixtures';
 
-const phone = (page: import('@playwright/test').Page) => page.viewportSize()!.width <= 720;
+const phone = (page: Page) => page.viewportSize()!.width <= 720;
 
 test('fits the window without scrolling sideways', async ({ page }) => {
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -31,11 +32,41 @@ test('shows what is clicked in a pop-up beside it, inside the window', async ({ 
     expect(p.y + p.height).toBeGreaterThanOrEqual(node.y);
 });
 
+/** Where a theorem is on screen, once the graph has stopped moving. */
+async function settled(page: Page, name: string): Promise<number[]> {
+    const node = page
+        .locator('#stage .node')
+        .filter({ has: page.locator('text.label', { hasText: new RegExp(`^${name}$`) }) });
+    let last: number[] = [];
+    await expect
+        .poll(async () => {
+            const b = (await node.first().boundingBox())!;
+            const now = [Math.round(b.x), Math.round(b.y)];
+            const same = now.join() === last.join();
+            last = now;
+            return same;
+        })
+        .toBe(true);
+    return last;
+}
+
+test('clicking a theorem leaves the graph where it is', async ({ page }) => {
+    const [x0 = 0, y0 = 0] = await settled(page, 'lie_is_wrong');
+    await clickTheorem(page, 'lie_is_wrong');
+    await expect(page.locator('#side .badge')).toHaveText('∴ Inference');
+    await page.waitForTimeout(800);
+    const [x = 0, y = 0] = await settled(page, 'lie_is_wrong');
+    expect(Math.abs(x - x0)).toBeLessThanOrEqual(3);
+    expect(Math.abs(y - y0)).toBeLessThanOrEqual(3);
+});
+
 test('the pop-up follows what it is about when the graph moves', async ({ page }) => {
     test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
+    await settled(page, 'lie_is_wrong');
     await clickTheorem(page, 'lie_is_wrong');
     const pop = page.locator('#side');
     await expect(pop).toBeVisible();
+    await settled(page, 'lie_is_wrong');
     const before = (await pop.boundingBox())!;
     const node = (await page.locator('#stage .node.sel').first().boundingBox())!;
     // Pan the graph by dragging its background, from just above the theorem.
@@ -46,9 +77,10 @@ test('the pop-up follows what it is about when the graph moves', async ({ page }
     await expect
         .poll(async () => {
             const after = (await pop.boundingBox())!;
-            return [Math.round(after.x - before.x), Math.round(after.y - before.y)];
+            // Within a pixel: the pop-up is placed on whole pixels.
+            return Math.abs(after.x - before.x + 60) <= 1 && Math.abs(after.y - before.y - 60) <= 1;
         })
-        .toEqual([-60, 60]);
+        .toBe(true);
 });
 
 test('opens a form beside the button that opened it', async ({ page }) => {
