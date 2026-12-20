@@ -976,6 +976,20 @@ dl.facts dd {
     margin: 18px 0 6px;
     font-weight: 600;
 }
+/* A theorem's first fields: close together, under its badge. */
+#side .fields h3 {
+    margin: 10px 0 4px;
+}
+#side .fields .formal {
+    margin-bottom: 4px;
+}
+#side .laid-out h2 {
+    font-size: 16px;
+    margin: 0 0 12px;
+}
+#side details.more > h3:first-of-type {
+    margin-top: 10px;
+}
 .links {
     list-style: none;
     margin: 0;

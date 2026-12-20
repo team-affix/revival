@@ -14,11 +14,18 @@ test('opens both sample belief sets side by side', async ({ page }) => {
     await expect(page.locator('#side')).toBeHidden();
 });
 
-test('shows a theorem laid out, and its proof step by step', async ({ page }) => {
+test('shows a theorem as Unilog has it, and under More laid out, with its proof step by step', async ({ page }) => {
     await clickTheorem(page, 'lie_is_wrong');
     const side = page.locator('#side');
     await expect(side.locator('.badge')).toHaveText('∴ Inference');
-    // The proof is a click away: More.
+    // First its proposition, its proof and its name, in Unilog's own syntax.
+    await expect(side.locator('.fields h3')).toHaveText(['Proposition', 'Proof', 'Name']);
+    await expect(side.locator('.fields .formal code')).toHaveText([
+        'wrong answering_the_murderer',
+        'lying_is_wrong lie_to_murderer',
+        'lie_is_wrong',
+    ]);
+    // Laid out, and the proof step by step, a click away: More.
     await expect(side.locator('.steps')).toBeHidden();
     await more(page, '#side');
     await expect(side.locator('.steps')).toContainText(
@@ -77,6 +84,8 @@ test('shows quantifiers by their own name', async ({ page }) => {
     await page.locator('#scopes details.deps summary').click();
     await page.locator('#scopes button', { hasText: 'Logic.Quantifiers' }).click();
     await clickTheorem(page, 'everyone_loves_someone');
+    await expect(page.locator('#side .fields .formal code').first()).toHaveText('\\X. exists \\Y. loves X Y');
+    await more(page, '#side');
     await expect(page.locator('#side .pretty')).toHaveText(/for every X\s*exists Y\s*loves X Y/);
 });
 

@@ -1069,27 +1069,30 @@ export function startApp(host: Host): void {
                           `<button type="button" class="ghost" data-act="copy-in" data-ws="${esc(t)}">Edit a copy in ${esc(titleOf(t))}</button>`,
                   )
                   .join('');
+        // First, the theorem as Unilog has it: its proposition and its proof, as written, and its name. The laid-out
+        // readings, and the rest, are under More.
         $('side').innerHTML =
             `<div class="side-head"><span class="badge ${contra ? 'contra' : browse ? 'browse' : d.kind === 'axiom' ? 'ax' : 'inf'}" style="--c:${colorOf(pkg)}">${browse ? 'Outside the set · ' : ''}${contra ? '⊥ Contradiction' : d.kind === 'axiom' ? 'Axiom' : '∴ Inference'}</span>` +
             `<span class="grow"></span>${mine ? `<button type="button" class="ghost small" data-act="edit">Edit</button>` : ''}` +
             `<button type="button" class="x" data-act="close" aria-label="Close">×</button></div>` +
-            statement(d) +
-            (d.desc ? `<p class="desc">${esc(d.desc)}</p>` : '') +
+            `<div class="fields">` +
+            box(
+                'Proposition',
+                written || d.prop,
+                written ? '' : `<p class="note">Not written in the file: Unilog works it out from the proof.</p>`,
+            ) +
+            (d.kind === 'inference' ? box('Proof', proof) : '') +
+            box('Name', d.name) +
+            `</div>` +
             (contra && !browse ? refuteSection(d, L, rests, targets) : '') +
             more(
                 'theorem',
-                (d.proof
-                    ? `<h3>Proof, step by step</h3><div class="steps">${steps(d.proof, (k) => L.byKey.get(k))}</div>`
-                    : '') +
-                    box(
-                        'Proposition',
-                        written || d.prop,
-                        written
-                            ? ''
-                            : `<p class="note">Not written in the file: Unilog works it out from the proof.</p>`,
-                    ) +
-                    (d.kind === 'inference' ? box('Proof', proof) : '') +
-                    `<dl class="facts"><dt>Name</dt><dd><code>${esc(d.name)}</code></dd><dt>Module</dt><dd>${esc(d.module)}</dd>` +
+                (d.desc ? `<h3>Description</h3><p class="desc">${esc(d.desc)}</p>` : '') +
+                    `<h3>Proposition, laid out</h3><div class="laid-out">${statement(d)}</div>` +
+                    (d.proof
+                        ? `<h3>Proof, step by step</h3><div class="steps">${steps(d.proof, (k) => L.byKey.get(k))}</div>`
+                        : '') +
+                    `<dl class="facts"><dt>Module</dt><dd>${esc(d.module)}</dd>` +
                     `<dt>Package</dt><dd>${dot(pkg)}${isLocal(pkg) ? `${esc(pkg)}${mine ? ' (this draft)' : ''}` : `<code>${esc(shortCid(pkg))}</code>`}</dd><dt>File</dt><dd><code>${esc(relFile(d.file))}:${d.line}</code></dd></dl>` +
                     (d.kind === 'axiom'
                         ? ''
@@ -1167,7 +1170,7 @@ export function startApp(host: Host): void {
             `<div class="refute"><span>These can't all be true:</span>${premises}` +
             (others.length
                 ? `<div class="btn-row">${buttons}</div>`
-                : `<p class="note">Open another package folder beside this one to keep it there.</p>`) +
+                : `<p class="note">Open another draft beside this one to keep it there.</p>`) +
             `</div>`
         );
     }
@@ -1650,7 +1653,7 @@ export function startApp(host: Host): void {
         const closed = closedSets();
         $('side').innerHTML = `<div id="form" class="open-panel">
       <div class="side-head"><h2>Open or create</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
-      <div class="btn-row"><button type="button" class="primary" data-act="pick-open">Open a folder…</button><button type="button" class="ghost" data-act="new-pkg">+ New draft</button><button type="button" class="ghost" data-act="open-samples">Open the samples</button></div>
+      <div class="btn-row"><button type="button" class="primary" data-act="pick-open">Open a draft folder…</button><button type="button" class="ghost" data-act="new-pkg">+ New draft</button><button type="button" class="ghost" data-act="open-samples">Open the samples</button></div>
       <p class="status" id="o-status" aria-live="polite"></p>
       ${closed.length ? `<h3>Opened before, now closed</h3><ul class="links">${closed.map(closedRow).join('')}</ul>` : ''}
       ${nodeLine()}</div>`;
@@ -1659,9 +1662,9 @@ export function startApp(host: Host): void {
     async function pickAndOpen() {
         const dir = await pickFolder(
             {
-                title: 'Open a package folder',
+                title: 'Open a draft folder',
                 choose: 'Open',
-                can: (l) => (l.package ? true : 'Choose a package folder: they are marked package.'),
+                can: (l) => (l.package ? true : 'Choose a draft folder: they are marked draft.'),
             },
             pickerAt ?? (draftsArea() || undefined),
         );
@@ -1722,7 +1725,7 @@ export function startApp(host: Host): void {
                     ? l.folders
                           .map(
                               (f) =>
-                                  `<li><button type="button" data-go="${esc(f.path)}" data-name="${esc(f.name)}"><span class="folder" aria-hidden="true"></span>${esc(f.name)}${f.package ? `<span class="tag">package</span>` : ''}</button></li>`,
+                                  `<li><button type="button" data-go="${esc(f.path)}" data-name="${esc(f.name)}"><span class="folder" aria-hidden="true"></span>${esc(f.name)}${f.package ? `<span class="tag">draft</span>` : ''}</button></li>`,
                           )
                           .join('')
                     : `<li class="none">No folders in here.</li>`;
@@ -1812,7 +1815,7 @@ export function startApp(host: Host): void {
                 title: 'Choose the drafts folder',
                 choose: 'Use this folder',
                 newFolder: true,
-                can: (l) => (l.package ? "A package folder can't hold drafts: choose another." : true),
+                can: (l) => (l.package ? "That's a draft, so it can't hold drafts: choose another folder." : true),
             },
             draftsArea() || pickerAt,
         );

@@ -46,7 +46,7 @@ test("works in another draft from its box's name, and in a dependency only it ho
         .locator('.body')
         .click({ force: true });
     await expect(page.locator('#scopes .ws.cur')).toContainText('kant-vs-mill');
-    await expect(page.locator('#side h2')).toContainText('if saves_lives X, then permitted X');
+    await expect(page.locator('#side .fields .formal code').first()).toHaveText('\\X. saves_lives X => permitted X');
 });
 
 test('shows every module in the Modules view, with what it imports and what imports it', async ({ page }) => {

@@ -45,8 +45,8 @@ npm run dev        # http://localhost:5173
 ```
 
 Revival opens straight into its main window, with nothing open. Everything is opened or made from one place:
-**+ Open or create**, in the left column. There, **Open a folder…** and choose a package folder in the folder
-picker, press **Open the samples**, or make a **New draft**. Open as many folders as you like: each opens as a
+**+ Open or create**, in the left column. There, **Open a draft folder…** and choose one in the folder picker (draft
+folders are marked draft), press **Open the samples**, or make a **New draft**. Open as many folders as you like: each opens as a
 belief set, beside the others. You never type a path: every folder, the drafts folder too, is chosen in the
 folder picker, which starts in your home folder and can make a new folder.
 

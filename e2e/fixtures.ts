@@ -69,7 +69,7 @@ export async function pick(page: Page, dir: string) {
     await page.locator('#picker [data-pick="choose"]').click();
     await expect(page.locator('#picker')).toHaveCount(0);
 }
-/** Opens a package folder the one way there is: + Open or create, Open a folder…, and the folder picker. */
+/** Opens a package folder the one way there is: + Open or create, Open a draft folder…, and the folder picker. */
 export async function openFolder(page: Page, dir: string) {
     if (!(await page.locator('#side [data-act="pick-open"]').isVisible()))
         await page.locator('#scopes [data-act="open-ws"]').click();

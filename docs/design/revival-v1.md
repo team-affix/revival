@@ -184,8 +184,9 @@ packages that hold the modules and what each depends on ([below](#packages)).
 **Little at first, and where you are looking.** Revival shows only what it is asked for, and shows it where the
 click was. There is no side panel: the graph has the whole window. A click on a theorem, a module, a package,
 a card or a set's name opens a **pop-up beside it**, which says what it is, in a line or two, with what can be
-done with it (**Show its theorems**, **Edit**, **Pack**), and **More** has the rest: a theorem's proof step by
-step, its source, where it is, what it rests on and what uses it. Once opened, More stays open for that kind
+done with it (**Show its theorems**, **Edit**, **Pack**), and **More** has the rest. For a theorem, the pop-up
+shows its proposition, its proof (for an inference) and its name, exactly as Unilog has them; More has the
+proposition laid out, the proof step by step, its description, where it is, what it rests on and what uses it. Once opened, More stays open for that kind
 of thing. A click never moves the graph: what you clicked stays where it was, and only the pop-up appears. (Going
 to a theorem from elsewhere, such as a search result or a link in a pop-up, brings it into view only if it is out of
 view.) The pop-up follows what it is about as the graph moves, pans or zooms; on a phone it is a sheet along
@@ -526,7 +527,7 @@ Revival opens straight into its main window, with nothing open: the views are th
 separate first screen. There is one way to open or make anything, **+ Open or create** at the top of the list
 of open sets, and it offers:
 
-- **Open a folder…:** a package folder on disk, chosen in the folder picker. Further packages open beside it,
+- **Open a draft folder…:** a draft on disk, chosen in the folder picker, which marks each draft folder. Further packages open beside it,
   each in a box of its own ([above](#belief-sets-side-by-side)).
 - **New draft:** a new package folder, made in your drafts folder ([below](#drafts-and-packages-made-from-packages)).
 - **Open the samples.**

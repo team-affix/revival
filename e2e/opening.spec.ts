@@ -35,7 +35,7 @@ test('opens a package folder, chosen with the folder picker, with what it depend
     await expect(page.locator('#scopes .ws.cur')).toContainText('my-beliefs');
 });
 
-test('the folder picker opens only package folders, and says why one will not open', async ({ page }) => {
+test('the folder picker opens only draft folders, and says why one will not open', async ({ page }) => {
     const dir = inHome('mixed');
     fs.mkdirSync(path.join(dir, 'notes'));
     fs.cpSync(path.resolve('samples/sets/my-beliefs'), path.join(dir, 'my-beliefs'), { recursive: true });
@@ -50,9 +50,9 @@ test('the folder picker opens only package folders, and says why one will not op
     const picker = page.locator('#picker');
     await expect(picker).toHaveAttribute('data-path', HOME);
     await goTo(page, dir);
-    await expect(picker.locator('.picker-list button')).toHaveText(['brokenpackage', 'my-beliefspackage', 'notes']);
+    await expect(picker.locator('.picker-list button')).toHaveText(['brokendraft', 'my-beliefsdraft', 'notes']);
     await expect(picker.locator('[data-pick="choose"]')).toBeDisabled();
-    await expect(picker.locator('.status')).toContainText('Choose a package folder');
+    await expect(picker.locator('.status')).toContainText('Choose a draft folder: they are marked draft.');
     await picker.locator('[data-name="my-beliefs"]').click();
     await expect(picker.locator('[data-pick="choose"]')).toBeEnabled();
     // Up again, by the path at the top, and into the broken one.
