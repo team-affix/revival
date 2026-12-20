@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { HOME, chooseArea, expect, goTo, inHome, openFolder, sampleInHome, fresh as test } from './fixtures';
+import { HOME, chooseArea, expect, goTo, inHome, openFolder, sampleInHome, setPanel, fresh as test } from './fixtures';
 
 test('starts in the usual window, empty, with one way to open or create: + Open or create', async ({ page }) => {
     await expect(page.locator('#beliefs')).toBeVisible();
@@ -14,7 +14,7 @@ test('starts in the usual window, empty, with one way to open or create: + Open 
     await expect(page.locator('#side input')).toHaveCount(0);
     // The other views work with nothing open too.
     await page.locator('#v-packages').click();
-    await expect(page.locator('#pside h2')).toHaveText('Packages');
+    await expect(page.locator('#packages')).toHaveClass(/bare/);
 });
 
 test('opens a package folder, chosen with the folder picker, with what it depends on', async ({ page }) => {
@@ -101,7 +101,8 @@ test('the drafts folder is chosen with the folder picker, which can make a new f
 
 test('closing the last belief set leaves the window empty, and it can be opened again', async ({ page }) => {
     await openFolder(page, sampleInHome('my-beliefs'));
-    await page.locator('[data-act="close-ws"]').first().click();
+    await setPanel(page);
+    await page.locator('#side [data-act="close-ws"]').click();
     await expect(page.locator('#stage .node')).toHaveCount(0);
     await page.locator('#scopes [data-act="open-ws"]').click();
     await page.locator('#side [data-act="open-pkg"]', { hasText: 'my-beliefs' }).click();

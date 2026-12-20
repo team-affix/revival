@@ -1,4 +1,4 @@
-import { expect, openSamples, test } from './fixtures';
+import { expect, openSamples, setPanel, test } from './fixtures';
 
 test('fits the window without scrolling sideways', async ({ page }) => {
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -6,6 +6,7 @@ test('fits the window without scrolling sideways', async ({ page }) => {
 });
 
 test('puts the side panel where it fits', async ({ page }) => {
+    await setPanel(page);
     const side = await page.locator('#side').boundingBox();
     const stage = await page.locator('#stage').boundingBox();
     const narrow = page.viewportSize()!.width <= 720;
@@ -15,6 +16,7 @@ test('puts the side panel where it fits', async ({ page }) => {
 });
 
 test('widens the side panel, and puts it back', async ({ page }) => {
+    await setPanel(page);
     test.skip(page.viewportSize()!.width <= 720, 'On a phone the panel is under the graph, full width.');
     const width = async () => (await page.locator('#side').boundingBox())!.width;
     const before = await width();
@@ -25,6 +27,7 @@ test('widens the side panel, and puts it back', async ({ page }) => {
 });
 
 test('drags the side panel wider and narrower', async ({ page }) => {
+    await setPanel(page);
     test.skip(page.viewportSize()!.width <= 720, 'On a phone the panel is under the graph, full width.');
     const width = async () => (await page.locator('#side').boundingBox())!.width;
     const drag = async (by: number) => {
@@ -43,6 +46,7 @@ test('drags the side panel wider and narrower', async ({ page }) => {
     // Kept across a reload: the one thing Revival keeps.
     await page.reload();
     await openSamples(page);
+    await setPanel(page);
     expect(await width()).toBeCloseTo(before + 90, -1);
     // Double-click puts it back.
     await page.locator('#beliefs .grip').dblclick({ position: { x: 6, y: 20 } });
@@ -50,6 +54,7 @@ test('drags the side panel wider and narrower', async ({ page }) => {
 });
 
 test('drags the side panel by its button, which still widens it when clicked', async ({ page }) => {
+    await setPanel(page);
     test.skip(page.viewportSize()!.width <= 720, 'On a phone the panel is under the graph, full width.');
     const width = async () => (await page.locator('#side').boundingBox())!.width;
     const button = page.locator('#beliefs .widen');
@@ -69,6 +74,7 @@ test('drags the side panel by its button, which still widens it when clicked', a
 });
 
 test('resizes the side panel from the keyboard', async ({ page }) => {
+    await setPanel(page);
     test.skip(page.viewportSize()!.width <= 720, 'On a phone the panel is under the graph, full width.');
     const width = async () => (await page.locator('#side').boundingBox())!.width;
     const before = await width();

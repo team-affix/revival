@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { expect, test } from './fixtures';
+import { expect, more, test } from './fixtures';
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) <= 720, 'Checked on wide windows; layout.spec checks phones.');
 
@@ -73,9 +73,12 @@ test('shows every module in the Modules view, with what it imports and what impo
 
 test('goes from a package to one of its modules, and back', async ({ page }) => {
     await page.locator('#v-packages').click();
+    await page.locator('#pstage .node[data-id="my-beliefs"] .body').click({ force: true });
+    await more(page, '#pside');
     await page.locator('#pside .chip', { hasText: 'Heron7f3a.Beliefs' }).click();
     await expect(page.locator('#v-modules')).toHaveClass(/on/);
     await expect(page.locator('#mside h2')).toHaveText('Heron7f3a.Beliefs');
+    await more(page, '#mside');
     await page.locator('#mside [data-act="pkg-of"]').click();
     await expect(page.locator('#v-packages')).toHaveClass(/on/);
     await expect(page.locator('#pside h2')).toHaveText('my-beliefs');

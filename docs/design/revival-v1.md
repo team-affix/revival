@@ -184,9 +184,18 @@ packages that hold the modules and what each depends on ([below](#packages)).
 └──────────────────────┴─────────────────────────────────────────────┴───────────────────────────┘
 ```
 
+**Little at first.** Revival shows only what it is asked for. Beside the graph there is nothing until
+something is clicked. Then a panel shows what it is, in a line or two, and its main actions, and **More** has
+the rest: a theorem's proof step by step, its source, where it is, what it rests on and what uses it. Once
+opened, More stays open for that kind of thing. The panel's × or a click on the graph's background puts it
+away. The left column lists the open belief sets, then the modules of the one being worked in, with what it
+depends on folded under **Dependencies**. A set's name shows all of it, and its panel (Pack, Dependencies,
+Close). There are no hints under the graphs and no footer, and the IPFS node is mentioned only when it doesn't
+answer. The sketch above is older, and fuller than this.
+
 - **Left: what to show.** Scopes, so that a large belief set stays readable:
-  - **Complete belief set**: everything in the package and its dependencies, grouped by package and module.
-    This is the default. It isn't called "what I believe": a package can just as well be someone else's
+  - **The whole set** (its name): everything in the package and its dependencies, grouped by package and
+    module. This is the default. It isn't called "what I believe": a package can just as well be someone else's
     position, written out to steelman it.
   - **Conflicts** and **Follows from my beliefs** (below).
   - **My package**, each **dependency** and each package you're **browsing**, down to single modules.

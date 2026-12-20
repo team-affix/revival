@@ -9,7 +9,7 @@ export const fresh = base.extend({
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('/');
-        await expect(page.locator('#pkg')).toContainText('No folder open');
+        await expect(page.locator('#scopes [data-act="open-ws"]')).toBeVisible();
         await use(page);
         expect(errors, 'errors in the page').toEqual([]);
     },
@@ -81,4 +81,13 @@ export async function chooseArea(page: Page, dir: string) {
     await page.locator('[data-act="pick-area"]').click();
     await pick(page, dir);
     await expect(page.locator('#x-area')).toHaveText(dir);
+}
+
+/** Shows the panel of the belief set being worked in: a click on its name. */
+export const setPanel = (page: Page) => page.locator('#scopes .ws.cur').click();
+/** Opens More in a panel (#side, #pside or #mside), if it isn't open already. */
+export async function more(page: Page, panel: string) {
+    const d = page.locator(`${panel} details.more`);
+    if ((await d.getAttribute('open')) === null) await d.locator('summary').click();
+    await expect(d).toHaveAttribute('open', '');
 }

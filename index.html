@@ -11,7 +11,6 @@
 <body>
 <header class="top">
   <div class="brand"><span class="mark" aria-hidden="true"></span>Revival</div>
-  <div class="pkg" id="pkg"></div>
   <nav class="views" aria-label="View">
     <button id="v-beliefs" class="on" type="button">Theorems</button>
     <button id="v-modules" type="button">Modules</button>
@@ -38,7 +37,6 @@
     </div>
     <svg id="stage" class="stage" role="img" aria-label="Theorems, linked by the proofs that use them"></svg>
     <div id="cards" hidden></div>
-    <p class="hint" id="stage-hint">Drag theorems to move them. Drag the background to pan, and scroll to zoom. Arrows point from a proof to what it uses.</p>
   </section>
   <div class="grip" data-grip="side" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" tabindex="0"><button type="button" class="widen" aria-label="Widen the panel" title="Widen the panel"></button></div>
   <aside id="side"></aside>
@@ -47,7 +45,6 @@
 <main id="modules" class="view" hidden>
   <section id="mcanvas">
     <svg id="mstage" class="stage" role="img" aria-label="Module graph: every module, in its package"></svg>
-    <p class="hint">Drag modules to move them. Arrows point to what a module imports. Each solid circle is a package; packages in a dashed band above are pinned on this computer but not in any open set.</p>
   </section>
   <div class="grip" data-grip="mside" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" tabindex="0"><button type="button" class="widen" aria-label="Widen the panel" title="Widen the panel"></button></div>
   <aside id="mside"></aside>
@@ -55,7 +52,6 @@
 <main id="packages" class="view" hidden>
   <section id="pcanvas">
     <svg id="pstage" class="stage" role="img" aria-label="Dependency graph of my-beliefs"></svg>
-    <p class="hint">Drag packages to move them. Arrows point to what a package depends on. Dashed packages are pinned on this computer but not in the tree.</p>
   </section>
   <div class="grip" data-grip="pside" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" tabindex="0"><button type="button" class="widen" aria-label="Widen the panel" title="Widen the panel"></button></div>
   <aside id="pside"></aside>
@@ -63,8 +59,6 @@
 
 
 <div id="tip" hidden></div>
-
-<p class="sample-note">Package folders read from disk through DPM. Theorems are checked by the real Unilog checker, running in this page. Every change is written to the folder on disk, and Revival shows what is there: a change made with another editor shows here too.</p>
 
 <script type="module" src="/src/main.ts"></script>
 </body>
