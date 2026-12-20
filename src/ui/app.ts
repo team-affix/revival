@@ -17,7 +17,6 @@ import {
 import * as Unilog from '../unilog';
 import { ForceGraph, type GraphGroup, type GraphLink, type GraphNode, type GroupLink, type Placed } from './graph';
 import { $, esc, field } from './html';
-import { panelWidth } from './panel-width';
 import { atomsOf, reading, statement, steps } from './words';
 
 type View = 'beliefs' | 'modules' | 'packages';
@@ -768,7 +767,13 @@ export function startApp(host: Host): void {
 
     function tip(n: ((TNode | PkgNode | ModNode) & Placed) | null, e: Event) {
         const t = $('tip');
-        if (!n) {
+        // What has a pop-up open says it there: no tooltip on top of it.
+        const open =
+            n &&
+            ((n.t === 'pkg' && n.id === state.pkgSel) ||
+                (n.t === 'mod' && n.id === state.modGraphSel) ||
+                (!!state.sel && n.id === gid(state.sel)));
+        if (!n || open) {
             t.hidden = true;
             return;
         }
@@ -2725,6 +2730,7 @@ export function startApp(host: Host): void {
             const kind = data.scope as Scope['kind'];
             state.scope = kind === 'all' ? { kind } : { kind, name: data.name ?? '' };
             state.modSel = null;
+            state.setSel = false;
             if (!state.form) state.sel = null;
             return render(true);
         }
@@ -2765,16 +2771,101 @@ export function startApp(host: Host): void {
         if (e.key === 'Escape') {
             $('results').hidden = true;
             $('tip').hidden = true;
+            // Puts away what a pop-up shows, but never a form in it.
+            const pop = pops.find(shown);
+            if (!pop || state.form || pop.querySelector('form')) return;
+            if (pop.id === 'side') {
+                state.modSel = null;
+                select(null);
+            } else if (pop.id === 'pside') {
+                state.pkgSel = null;
+                renderPkgSide();
+                pgraph.highlight(null);
+            } else {
+                state.modGraphSel = null;
+                renderModSide();
+                mgraph.highlight(null);
+            }
         }
     });
-    panelWidth();
-    // A panel shows only while it has something in it: what was clicked, or a form. Otherwise the graph has the room.
-    for (const id of ['side', 'pside', 'mside']) {
-        const aside = $(id);
-        const fit = () => aside.parentElement!.classList.toggle('bare', !aside.childElementCount);
-        new MutationObserver(fit).observe(aside, { childList: true });
-        fit();
+    // ---------- The pop-up: what was clicked, beside it ----------
+    //
+    // Each view has one pop-up (#side, #pside, #mside), shown only while it has something in it. It stands beside
+    // what it is about, and follows it as the graph moves; a form stays where it opened, beside the button that
+    // opened it, or where the pop-up was when it turned into the form.
+
+    /** What a pop-up stands beside while it shows what was clicked: the thing itself, wherever it is now. */
+    function followed(id: string): Element | null {
+        const q = (sel: string) => document.querySelector(sel);
+        if (id === 'side') {
+            if (state.sel)
+                return state.mode === 'graph'
+                    ? q(`#stage .node[data-id="${CSS.escape(gid(state.sel))}"]`)
+                    : q(`#cards .card[data-key="${CSS.escape(state.sel)}"]`);
+            if (state.modSel) return q(`#stage .hull-label[data-group="${CSS.escape(regionOf(state.modSel))}"]`);
+            if (state.setSel) return q('#scopes .ws.cur');
+            return null;
+        }
+        if (id === 'pside') return state.pkgSel ? q(`#pstage .node[data-id="${CSS.escape(state.pkgSel)}"]`) : null;
+        return state.modGraphSel ? q(`#mstage .node[data-id="${CSS.escape(state.modGraphSel)}"]`) : null;
     }
+    // The button that opened the last form: any button outside the pop-ups and the graphs.
+    let opener: Element | null = null;
+    let freshOpener = false;
+    document.addEventListener(
+        'click',
+        (e) => {
+            const t = e.target instanceof Element ? e.target.closest('button') : null;
+            if (!t || t.closest('#side, #pside, #mside, svg, #results, #picker')) return;
+            opener = t;
+            freshOpener = true;
+        },
+        true,
+    );
+    const phone = matchMedia('(max-width: 720px)');
+    /** Puts a pop-up beside `by`: to its right if there is room, else to its left, and always inside its view. */
+    function place(pop: HTMLElement, by: Element) {
+        if (phone.matches) return; // on a phone it is a sheet along the bottom
+        const r = by.getBoundingClientRect();
+        if (!r.width && !r.height) return;
+        const v = pop.parentElement!.getBoundingClientRect();
+        const w = pop.offsetWidth,
+            h = pop.offsetHeight,
+            gap = 14,
+            m = 8;
+        let x = r.right - v.left + gap;
+        if (x + w > v.width - m) x = r.left - v.left - gap - w;
+        x = Math.max(m, Math.min(x, v.width - w - m));
+        const y = Math.max(m, Math.min(r.top - v.top - 10, v.height - h - m));
+        pop.style.left = `${Math.round(x)}px`;
+        pop.style.top = `${Math.round(y)}px`;
+    }
+    const pops = ['side', 'pside', 'mside'].map((id) => $(id));
+    const shown = (pop: HTMLElement) => !pop.hidden && !pop.parentElement!.hidden;
+    function follow() {
+        for (const pop of pops) {
+            if (!shown(pop)) continue;
+            if (pop.id === 'side' && state.form) continue; // a form stays where it is
+            const t = followed(pop.id);
+            if (t) place(pop, t);
+        }
+    }
+    for (const pop of pops) {
+        pop.hidden = true;
+        new MutationObserver(() => {
+            const was = pop.hidden;
+            pop.hidden = !pop.childElementCount;
+            if (!pop.hidden) $('tip').hidden = true;
+            if (!pop.hidden && pop.id === 'side' && state.form && (was || freshOpener) && opener) place(pop, opener);
+            freshOpener = false;
+            follow();
+        }).observe(pop, { childList: true });
+    }
+    const frame = () => {
+        follow();
+        requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
     document.addEventListener(
         'toggle',
         (e) => {

@@ -7,11 +7,11 @@ test('opens both sample belief sets side by side', async ({ page }) => {
     await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/, /kant-vs-mill\s*10/]);
     await expect(page.locator('#stage .hull.box')).toHaveCount(2);
     // Nothing shows beside the graph until something is clicked.
-    await expect(page.locator('#beliefs')).toHaveClass(/bare/);
+    await expect(page.locator('#side')).toBeHidden();
     await setPanel(page);
     await expect(page.locator('#side h2')).toHaveText('my-beliefs');
     await page.locator('#side [data-act="close"]').click();
-    await expect(page.locator('#beliefs')).toHaveClass(/bare/);
+    await expect(page.locator('#side')).toBeHidden();
 });
 
 test('shows a theorem laid out, and its proof step by step', async ({ page }) => {

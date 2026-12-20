@@ -245,94 +245,12 @@ input {
     min-height: 0;
     position: relative;
 }
-:root {
-    --side-w: 360px;
-}
 #beliefs {
-    grid-template-columns: 220px minmax(0, 1fr) var(--side-w);
+    grid-template-columns: 220px minmax(0, 1fr);
 }
 #packages,
 #modules {
-    grid-template-columns: minmax(0, 1fr) var(--side-w);
-}
-/* A panel shows only while it has something in it: until something is clicked, the graph has the room */
-#beliefs.bare {
-    grid-template-columns: 220px minmax(0, 1fr);
-}
-#packages.bare,
-#modules.bare {
     grid-template-columns: minmax(0, 1fr);
-}
-.view.bare > :is(#side, #pside, #mside),
-.view.bare > .grip {
-    display: none;
-}
-/* The panel's left edge: drag it to make the panel wider or narrower; its button widens it at once, or puts it back */
-.grip {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: var(--side-w);
-    width: 12px;
-    margin-right: -6px;
-    z-index: 5;
-    cursor: col-resize;
-    touch-action: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.grip::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 5px;
-    width: 2px;
-    background: transparent;
-    transition: background 0.15s;
-}
-.grip:hover::before,
-.grip:focus-visible::before,
-.grip.drag::before {
-    background: var(--fire);
-}
-.grip:focus-visible {
-    outline: none;
-}
-body.resizing {
-    cursor: col-resize;
-    user-select: none;
-}
-body.resizing .widen {
-    cursor: col-resize;
-}
-body.resizing .stage {
-    pointer-events: none;
-}
-.widen {
-    position: relative;
-    width: 22px;
-    height: 44px;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 99px;
-    background: var(--bg);
-    color: var(--soft);
-    cursor: pointer;
-    font-size: 15px;
-    line-height: 1;
-    box-shadow: 0 2px 8px #0002;
-}
-.widen::after {
-    content: '‹';
-}
-.grip.wide .widen::after {
-    content: '›';
-}
-.widen:hover {
-    color: var(--fire);
-    border-color: var(--fire);
 }
 #scopes {
     border-right: 1px solid var(--line);
@@ -904,14 +822,23 @@ body.composing #stage .node {
     padding: 30px 0;
 }
 
-/* Side panels */
+/* The pop-up: what was clicked, beside it, with what can be done with it. It also holds the forms. Revival
+   places it (app.ts: place); it is hidden while it has nothing in it. */
 #side,
 #pside,
 #mside {
-    border-left: 1px solid var(--line);
-    padding: 16px 18px 24px;
+    position: absolute;
+    z-index: 30;
+    left: 0;
+    top: 0;
+    width: min(360px, calc(100% - 16px));
+    max-height: calc(100% - 16px);
     overflow: auto;
+    padding: 12px 16px 16px;
     background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 14px 40px rgb(0 0 0 / 0.28);
 }
 #side h2,
 #pside h2,
@@ -1439,18 +1366,9 @@ details.gen summary {
 }
 
 @media (max-width: 1100px) {
-    :root {
-        --side-w: 320px;
-    }
     #beliefs {
-        grid-template-columns: minmax(0, 1fr) var(--side-w);
-        grid-template-rows: auto minmax(0, 1fr);
-    }
-    #beliefs.bare {
         grid-template-columns: minmax(0, 1fr);
-    }
-    #beliefs .grip {
-        top: 49px;
+        grid-template-rows: auto minmax(0, 1fr);
     }
     #scopes {
         grid-column: 1 / -1;
@@ -1479,14 +1397,15 @@ details.gen summary {
     .view {
         display: block;
     }
-    .grip {
-        display: none;
-    }
+    /* On a phone the pop-up is a sheet along the bottom of the screen. */
     #side,
     #pside,
     #mside {
-        border-left: 0;
-        border-top: 1px solid var(--line);
+        position: fixed;
+        inset: auto 0 0 0 !important;
+        width: auto;
+        max-height: 62vh;
+        border-radius: 16px 16px 0 0;
     }
     #canvas,
     #pcanvas,

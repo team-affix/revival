@@ -14,7 +14,7 @@ test('starts in the usual window, empty, with one way to open or create: + Open 
     await expect(page.locator('#side input')).toHaveCount(0);
     // The other views work with nothing open too.
     await page.locator('#v-packages').click();
-    await expect(page.locator('#packages')).toHaveClass(/bare/);
+    await expect(page.locator('#pside')).toBeHidden();
 });
 
 test('opens a package folder, chosen with the folder picker, with what it depends on', async ({ page }) => {

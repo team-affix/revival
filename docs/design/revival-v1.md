@@ -184,12 +184,16 @@ packages that hold the modules and what each depends on ([below](#packages)).
 └──────────────────────┴─────────────────────────────────────────────┴───────────────────────────┘
 ```
 
-**Little at first.** Revival shows only what it is asked for. Beside the graph there is nothing until
-something is clicked. Then a panel shows what it is, in a line or two, and its main actions, and **More** has
-the rest: a theorem's proof step by step, its source, where it is, what it rests on and what uses it. Once
-opened, More stays open for that kind of thing. The panel's × or a click on the graph's background puts it
-away. The left column lists the open belief sets, then the modules of the one being worked in, with what it
-depends on folded under **Dependencies**. A set's name shows all of it, and its panel (Pack, Dependencies,
+**Little at first, and where you are looking.** Revival shows only what it is asked for, and shows it where the
+click was. There is no side panel: the graph has the whole window. A click on a theorem, a module, a package,
+a card or a set's name opens a **pop-up beside it**, which says what it is, in a line or two, with what can be
+done with it (**Show its theorems**, **Edit**, **Pack**), and **More** has the rest: a theorem's proof step by
+step, its source, where it is, what it rests on and what uses it. Once opened, More stays open for that kind
+of thing. The pop-up follows what it is about as the graph moves, pans or zooms; on a phone it is a sheet along
+the bottom of the screen. Its ×, Escape, or a click on the graph's background puts it away. Forms open in the
+same pop-up, beside the button that opened them (or where the pop-up was, for **Edit**), and stay where they
+opened while you write. The left column lists the open belief sets, then the modules of the one being worked in, with what it
+depends on folded under **Dependencies**. A set's name shows all of it, and its pop-up (Pack, Dependencies,
 Close). There are no hints under the graphs and no footer, and the IPFS node is mentioned only when it doesn't
 answer. The sketch above is older, and fuller than this.
 
@@ -215,9 +219,9 @@ answer. The sketch above is older, and fuller than this.
   Inside a package, module circles nest by the module's dotted name: `Ethics.Kant` and `Ethics.Core`, in one
   package, are circles inside an `Ethics` circle, and a name part with a single module under it is folded into
   it (`Logic.Prelude` is one circle). A node's colour says which package it comes from, and clicking a
-  package's name shows it in the Packages view. Each region's name is clickable: it opens the module in the right-hand
-  panel (its package and file, what it imports and what imports it, its theorems, and **Show only this
-  module**). Clicking a name part like `Ethics` shows the modules under it, which can come from several
+  package's name shows it in the Packages view. Each region's name is clickable: it opens the module in a pop-up beside
+  the name (**Show only this module**, and under More its package and file, what it imports and what imports
+  it, and its theorems). Clicking a name part like `Ethics` shows the modules under it, which can come from several
   packages: a package can hold several modules, and modules that share a name part can come from different
   packages. **+ New module**, under this package's modules in the left column, adds a module: a name
   (letters, digits, `_` and `'`, with dots between parts; it should start with the package's own name part,
@@ -244,7 +248,7 @@ answer. The sketch above is older, and fuller than this.
 
   Arguments carry a small "∴ 2 premises" mark. Selecting a card dims everything except what it rests on
   and what rests on it.
-- **Right: the selected statement.** What it says, **laid out**, and its description. Laid out, a "for every"
+- **The pop-up: the selected statement.** What it says, **laid out**, and its description. Laid out, a "for every"
   opens an indented block, and so does any other quantifier. Unilog builds in only "for every"; another
   quantifier is a symbol handed a proposition with a gap (`exists \X. loves X lois`, `none \X. perfect X`),
   so it is shown by its own name, *exists X* or *none X*, with what follows indented under it. Unilog's
@@ -266,8 +270,7 @@ answer. The sketch above is older, and fuller than this.
   checked the proof. Then the **proposition**
   and, for an inference, the **proof**, each in a box of its own as Unilog source, to read or copy (when the
   file leaves the proposition out, the box shows what Unilog works out, and says so).
-  The panel can be made wider, for a long proof: drag its left edge, or click the button on that edge to widen
-  it to half the window (click again to put it back). Its width is kept from one session to the next. Then the stance
+  Then the stance
   buttons, what it rests on and what it supports (each with your stance), any conflict it's in, its module,
   package and file, and **Copy source** for the whole theorem. **Edit** changes one of your own theorems
   (below). A theorem in a dependency can't be changed, because its package is fixed by its CID; **Edit a
@@ -289,7 +292,7 @@ card can't say anything the formula doesn't. Readings for symbols ("{1} is a lie
 
 ### New theorem
 
-**+ New theorem** opens in the right-hand panel, beside the graph, not over it: the graph stays live while you
+**+ New theorem** opens in a pop-up that stays where it opened, not a dialog: the graph stays live while you
 write, and clicking a theorem in it puts its name in the proof. That is how a proof gets built, by picking
 what it uses.
 
@@ -543,8 +546,7 @@ Since the package is the whole state, moving to another computer means opening i
 
 Revival keeps nothing of its own on disk: no settings file, and no list of what was open. It starts with nothing
 open, every time, and what you open lives in memory until you close it or Revival. Everything that lasts is in
-the package folders, and in your IPFS node. The browser remembers two things: the side panel's width, and your
-drafts folder.
+the package folders, and in your IPFS node. The browser remembers one thing: your drafts folder.
 
 ### Drafts, and packages made from packages
 

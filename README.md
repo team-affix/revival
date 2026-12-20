@@ -51,8 +51,7 @@ belief set, beside the others. You never type a path: every folder, the drafts f
 folder picker, which starts in your home folder and can make a new folder.
 
 Revival has no settings file. Which folders are open lives in memory until you close them or Revival; the browser
-remembers two things, the width of the side panel and your drafts folder (where **New draft** and **Start a draft
-from it** make folders). The page asks the server it runs on to read and write folders, and to talk to your IPFS
+remembers one thing, your drafts folder (where **New draft** and **Start a draft from it** make folders). The page asks the server it runs on to read and write folders, and to talk to your IPFS
 node, and to list the folders the folder picker shows, so it needs `npm run dev` (or `npm run build` then
 `npx vite preview`): in the desktop app, its main process will do this.
 
@@ -126,7 +125,8 @@ tests packing, drafts made from packages and rebasing too; without Kubo, those t
 ## How it is built
 
 TypeScript, built with Vite, with no UI framework: each part of the page is drawn from HTML strings, and the
-layout (the side panel beside the graph, or above and below it on a narrow window) is plain CSS.
+layout is plain CSS. What is clicked shows in a pop-up beside it, placed by `app.ts`, or in a sheet along the
+bottom of a phone's screen.
 
 | Path | What it is |
 | --- | --- |
@@ -134,7 +134,7 @@ layout (the side panel beside the graph, or above and below it on a narrow windo
 | `host/` | What runs in Node: reading and writing package folders through DPM's library (`host/disk.ts`); the IPFS node, through DPM: new drafts, dependencies, packing, unpacking and rebasing, with Unilog checking each rebuilt package (`host/node.ts`); and the Vite plugin that answers the page and says when an opened folder changes (`host/vite.ts`). The desktop app's main process will do the same. |
 | `src/host.ts` | The page's side of that. |
 | `src/model/` | Packages, a theorem's place in its file, and refutations. No page code. |
-| `src/ui/app.ts` | The window: belief sets, the graphs, the side panel, the forms, search, and opening folders. |
+| `src/ui/app.ts` | The window: belief sets, the graphs, the pop-up, the forms, search, and opening folders. |
 | `src/ui/graph.ts` | The force-directed graph, in SVG, with no library. |
 | `src/ui/words.ts` | Propositions in words, laid out as rules, and proofs step by step. |
 | `src/style.css` | All the styles. |
