@@ -34,14 +34,18 @@ export interface Library {
     packages: Package[];
 }
 
-/** The IPFS node Revival talks to: the one the dpm command talks to. */
-export interface NodeStatus {
+/** Whether the IPFS node Revival talks to (the one the dpm command talks to) answers. */
+export interface NodeLink {
     /** Where the node is: its HTTP API. */
     api: string;
     /** Kubo's version, when it answers. */
     version?: string;
     /** Why it didn't answer. */
     error?: string;
+}
+
+/** The IPFS node, and what it holds. */
+export interface NodeStatus extends NodeLink {
     /** Every DPM package it keeps (pins). */
     packages: Package[];
 }
@@ -87,6 +91,8 @@ export interface Host {
     watch(changed: (path: string) => void): void;
     /** Writes one module file of an open folder (`file` relative to it), or deletes it (`text` null). */
     write(folder: string, file: string, text: string | null): Promise<void>;
+    /** Whether the IPFS node answers, and nothing more: quick, so it can be asked again and again. */
+    ping(): Promise<NodeLink>;
     /** Whether the IPFS node answers, and the DPM packages it keeps. */
     node(): Promise<NodeStatus>;
     /** A new draft in the drafts folder `area`: a package folder depending on `deps`, with no modules yet. */

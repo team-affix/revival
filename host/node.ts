@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fetchTree, install, isCid, Kubo, readManifest, writeManifest } from '@team-affix/dpm';
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
-import type { Files, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
+import type { Files, NodeLink, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
 import { load } from '../src/unilog';
 import { unilogFiles } from './disk';
 
@@ -49,15 +49,37 @@ async function packageOf(kubo: Kubo, cid: string): Promise<Package> {
     }
 }
 
+/** How long the node has to say it is there. A computer that is off, or behind a firewall, may never answer. */
+const PATIENCE = 5000;
+
+/** Whether a node answers. */
+async function reach(kubo: Kubo): Promise<NodeLink> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+            () => reject(new Error(`The IPFS node at ${kubo.api} didn't answer in ${PATIENCE / 1000} seconds.`)),
+            PATIENCE,
+        );
+    });
+    try {
+        return { api: kubo.api, version: await Promise.race([kubo.version(), late]) };
+    } catch (e) {
+        return { api: kubo.api, error: (e as Error).message };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** Whether the node dpm talks to answers. DPM's config is read again each time, so `dpm node set` shows at once. */
+export async function ping(): Promise<NodeLink> {
+    return reach(node());
+}
+
 /** Whether the node answers, and the DPM packages it keeps. */
 export async function status(): Promise<NodeStatus> {
     const kubo = node('20s');
-    let version: string;
-    try {
-        version = await kubo.version();
-    } catch (e) {
-        return { api: kubo.api, error: (e as Error).message, packages: [] };
-    }
+    const link = await reach(kubo);
+    if (link.error) return { ...link, packages: [] };
     const packages: Package[] = [];
     for (const cid of await kubo.pins()) {
         if (!isCid(cid) || notPackages.has(cid)) continue;
@@ -67,7 +89,7 @@ export async function status(): Promise<NodeStatus> {
             notPackages.add(cid); // pinned, but not a DPM package: not Revival's business
         }
     }
-    return { api: kubo.api, version, packages };
+    return { ...link, packages };
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;

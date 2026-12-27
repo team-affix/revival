@@ -25,7 +25,7 @@ export default defineConfig({
             testMatch: /drafts\.spec\.ts/,
             dependencies: ['desktop'],
         },
-        { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /layout\.spec\.ts/ },
+        { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /(layout|footer)\.spec\.ts/ },
         {
             name: 'mid',
             use: { ...devices['Desktop Chrome'], viewport: { width: 1000, height: 800 } },

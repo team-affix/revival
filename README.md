@@ -36,7 +36,7 @@ packages `dpm install` put in their `deps/<cid>/`, and real CIDs.
 **IPFS:** Revival talks to the Kubo node the `dpm` command talks to (`dpm node`, normally `ipfs daemon` on this
 computer). The DPM packages it keeps (its pins) are listed beside the ones installed in open folders. Packing,
 drafts made from packages, drafts with dependencies and rebasing need it; viewing and writing don't, and Revival
-says when no node answers.
+says when no node answers. The footer shows whether it does, and where it is, checked every few seconds.
 
 ## Run it
 

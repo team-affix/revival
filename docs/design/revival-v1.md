@@ -204,8 +204,8 @@ the bottom of the screen. Its ×, Escape, or a click on the graph's background p
 same pop-up, beside the button that opened them (or where the pop-up was, for **Edit**), and stay where they
 opened while you write. The left column lists the open belief sets, then the modules of the one being worked in, with what it
 depends on folded under **Dependencies**. A set's name shows all of it, and its pop-up (Pack, Dependencies,
-Close). There are no hints under the graphs and no footer, and the IPFS node is mentioned only when it doesn't
-answer. The sketch above is older, and fuller than this.
+Close). There are no hints under the graphs. A thin footer says one thing: whether the IPFS node the `dpm` command
+talks to answers, and where it is, checked every few seconds. The sketch above is older, and fuller than this.
 
 - **Left: what to show.** Scopes, so that a large belief set stays readable:
   - **The whole set** (its name): everything in the package and its dependencies, grouped by package and

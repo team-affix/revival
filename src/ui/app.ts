@@ -2,7 +2,17 @@
 // forms for writing theorems, modules and packages. Everything about a theorem (whether it checks, axiom or
 // inference, what it proves, what it rests on) comes from Unilog; this draws it and edits it.
 import { refutation } from '../model/refutation';
-import type { Files, Folder, FolderList, Host, NodeStatus, Opened, Package, RebaseEvent } from '../model/packages';
+import type {
+    Files,
+    Folder,
+    FolderList,
+    Host,
+    NodeLink,
+    NodeStatus,
+    Opened,
+    Package,
+    RebaseEvent,
+} from '../model/packages';
 import {
     appendDecl,
     declText,
@@ -125,6 +135,7 @@ export function startApp(host: Host): void {
         lastModule: null as string | null, // where the last theorem or module was added
         shown: new Map<string, Theorem>(), // the theorems the graph shows, by graph id
         node: null as NodeStatus | null, // the IPFS node, once asked
+        link: null as NodeLink | null, // whether it answered when last checked: the footer
         packed: new Map<string, string>(), // folder -> the CID it was last packed as, while Revival runs
     };
     const writing = () => !!state.form && (state.form.mode === 'new' || state.form.mode === 'edit');
@@ -1902,6 +1913,35 @@ export function startApp(host: Host): void {
         if (redraw && !state.form) render();
     }
 
+    /** The footer: whether the IPFS node answers, and where it is. Why it doesn't is in its tooltip. */
+    function drawLink() {
+        const { api, version, error } = state.link!;
+        const el = $('link');
+        const text = !error
+            ? `Connected to Kubo ${version} at ${api}`
+            : api
+              ? `Not connected to Kubo at ${api}`
+              : "Can't check the IPFS node";
+        el.dataset.state = error ? 'bad' : 'ok';
+        el.title = error ?? '';
+        if (el.textContent !== text) el.textContent = text; // it is read aloud when it changes, and only then
+    }
+    /**
+     * Checks that the node answers, now and every few seconds. When that changes (it was started or stopped, or dpm
+     * was pointed at another), asks it again what it keeps.
+     */
+    async function watchNode() {
+        const was = state.link;
+        try {
+            state.link = await host.ping();
+        } catch (e) {
+            state.link = { api: '', error: (e as Error).message };
+        }
+        drawLink();
+        if (!was || was.api !== state.link.api || !was.error !== !state.link.error) void askNode();
+        setTimeout(() => void watchNode(), 5000);
+    }
+
     /**
      * Whether a draft would check with these dependencies: Unilog loads its tree as it would be. Revival changes
      * nothing on disk before this says yes.
@@ -3076,5 +3116,5 @@ export function startApp(host: Host): void {
     });
     state.loaded = nothing();
     setView(state.view);
-    void askNode();
+    void watchNode();
 }

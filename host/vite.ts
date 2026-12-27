@@ -7,6 +7,7 @@
 //   POST /@revival/mkdir    { parent, name }               a new, empty folder: the folder picker's New folder
 //   POST /@revival/samples  {}                             a fresh copy of the sample folders, and the sample pins
 //   POST /@revival/write    { folder, file, text | null }  writes (or deletes) one module file of an open folder
+//   POST /@revival/ping     {}                             the IPFS node: only whether it answers
 //   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
 //   POST /@revival/create   { area, name, deps }  a new draft folder in the drafts folder
 //   POST /@revival/deps     { folder, deps }               sets what an open folder depends on, and installs it
@@ -24,7 +25,7 @@ import path from 'node:path';
 import type { Plugin } from 'vite';
 import { copySamples, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
 import type { RebaseEvent } from '../src/model/packages';
-import { createDraft, packDraft, rebase, setDeps, status, unpackDraft } from './node';
+import { createDraft, packDraft, ping, rebase, setDeps, status, unpackDraft } from './node';
 
 /** Where the samples are: the folders to open, in order, and the packages that stand in for an IPFS node's pins. */
 export interface Samples {
@@ -141,6 +142,7 @@ export function host(samples: Samples): Plugin {
                 writeModule(openFolder(q.folder), text(q.file, 'a file'), q.text);
                 return send(200, {});
             }
+            if (url === '/@revival/ping') return send(200, await ping());
             if (url === '/@revival/node') return send(200, await status());
             const deps = (): string[] => {
                 if (!Array.isArray(q.deps) || q.deps.some((d) => typeof d !== 'string'))
