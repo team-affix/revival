@@ -228,6 +228,12 @@ export function declText(name: string, prop: string, proof: string, desc: string
 const said = (t: Token) => t.s.replace(/\s+/g, ' ').replace(/^\\ | (?=\.$)/g, (m) => m.trim());
 const codeOf = (ts: Token[] | null) => (ts ?? []).filter((t) => !t.comment);
 
+const sameCode = (a: Token[] | null, b: Token[] | null) => {
+    const x = codeOf(a).map(said),
+        y = codeOf(b).map(said);
+    return x.length === y.length && x.every((s, i) => s === y[i]);
+};
+
 /** Where one list starts and stops differing from another: how much they share at the start, and at the end. */
 function differ<T>(a: T[], b: T[]): { head: number; tail: number } {
     const most = Math.min(a.length, b.length);
@@ -345,6 +351,74 @@ function without(file: string, s: Statement): string {
     const space = (from: number) => from + /^[^\S\r\n]*/.exec(file.slice(from))![0].length;
     if (s.before) return file.slice(0, file.slice(0, s.at).replace(/[^\S\r\n]+$/, '').length) + file.slice(s.end);
     return file.slice(0, l.starts[top]) + file.slice(space(s.end));
+}
+
+// ---------- A file that changed on disk ----------
+
+/** A theorem in a file that changed, or why it can't be told which it is now. */
+export type Found = { at: Place } | { lost: string };
+
+/**
+ * Finds a theorem of `before` again in `after`, the same file as it is now: by its name, or, if that is gone, by what
+ * it says. Never by its line: the theorem there now can be another one.
+ */
+export function findAgain(before: string, d: Place, after: string): Found {
+    const was = find(layout(before), d);
+    if (!was) return { lost: `${d.name} isn't in the file Revival read.` };
+    const theorems = (l: Layout) => l.statements.filter((s) => !s.imports);
+    const same = (s: Statement) => sameCode(s.prop, was.prop) && sameCode(s.proof, was.proof);
+    const at = (s: Statement): Found => ({ at: { name: s.name, line: s.first + 1 } });
+    const now = theorems(layout(after));
+    const named = now.filter((s) => s.name === d.name);
+    if (named.length === 1) return at(named[0]!);
+    if (named.length) {
+        const alike = named.filter(same);
+        return alike.length === 1
+            ? at(alike[0]!)
+            : { lost: `The file now has ${named.length} theorems named ${d.name}.` };
+    }
+    // Renamed: a name the file didn't have, saying just what it said.
+    const old = new Set(theorems(layout(before)).map((s) => s.name));
+    const renamed = now.filter((s) => !old.has(s.name) && same(s));
+    if (renamed.length === 1) return at(renamed[0]!);
+    return { lost: `${d.name} is no longer in the file, or can't be made out in it.` };
+}
+
+/**
+ * Makes an edit of a theorem in `before` to the same file as it is now, `after`: what the person changed is changed
+ * there, and what they left as it was stays as the file has it. `now` is null to take the theorem out. When it can't
+ * be done without undoing what someone else did, says why instead.
+ */
+export function editAgain(
+    before: string,
+    d: Place,
+    now: Written | null,
+    after: string,
+): { text: string } | { lost: string } {
+    const found = findAgain(before, d, after);
+    if ('lost' in found) return found;
+    const was = spanOf(before, d),
+        is = spanOf(after, found.at);
+    const code = (a: string, b: string) => sameCode(tokens(a), tokens(b));
+    const words = (a: string, b: string) => describe(a).join('\n') === describe(b).join('\n');
+    const fields: { key: keyof Written; what: string; was: string; is: string; same: typeof code }[] = [
+        { key: 'name', what: 'name', was: d.name, is: found.at.name, same: (a, b) => a === b },
+        { key: 'prop', what: 'proposition', was: was.written!.prop, is: is.written!.prop, same: code },
+        { key: 'proof', what: 'proof', was: was.written!.proof, is: is.written!.proof, same: code },
+        { key: 'desc', what: 'description', was: was.desc, is: is.desc, same: words },
+    ];
+    const put: Written = { name: found.at.name, ...is.written!, desc: is.desc };
+    for (const f of fields) {
+        const theirs = !f.same(f.was, f.is);
+        if (!now) {
+            if (theirs) return { lost: `Its ${f.what} changed on disk since you chose to delete it.` };
+        } else if (!f.same(f.was, now[f.key])) {
+            if (theirs && !f.same(f.is, now[f.key]))
+                return { lost: `Its ${f.what} changed on disk too: it is now “${f.is}”.` };
+            put[f.key] = now[f.key];
+        }
+    }
+    return { text: editDecl(after, found.at, now && put) };
 }
 
 /** The modules a file imports. */

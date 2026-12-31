@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
     appendDecl,
     declText,
+    editAgain,
     editDecl,
     editDistance,
+    findAgain,
     importsOf,
     moduleOfPath,
     replaceSpan,
@@ -207,6 +209,71 @@ describe('adding a theorem', () => {
     it('keeps the indents of its description, and ends a comment in its proof', () => {
         expect(declText('x', 'p', '', 'One:\n  - in  ')).toBe('# One:\n#   - in\nx : p;');
         expect(declText('x', 'p', 'y # why', '')).toBe('x : p = y # why\n;');
+    });
+});
+
+describe('a theorem in a file that changed on disk', () => {
+    const before = '# About a.\na : p;\n\nb : p => q;\n';
+    const a = { name: 'a', line: 2 };
+    const b = { name: 'b', line: 4 };
+    const written = (d: typeof a) => {
+        const s = spanOf(before, d);
+        return { name: d.name, ...s.written!, desc: s.desc };
+    };
+
+    it('is found by its name, wherever it is now', () => {
+        expect(findAgain(before, b, `# New.\nn : r;\n${before}`)).toEqual({ at: { name: 'b', line: 6 } });
+        expect(findAgain(before, a, 'b : p => q;\na : other;\n')).toEqual({ at: { name: 'a', line: 2 } });
+    });
+
+    it('is found by what it says when it has a new name', () => {
+        expect(findAgain(before, b, 'a : p;\nc :  p\n  => q; # c\n')).toEqual({ at: { name: 'c', line: 2 } });
+    });
+
+    it('is said to be lost, not mistaken for another', () => {
+        const twin = 'a : p;\nb : p;\n';
+        // b said the same as a all along: it isn't a renamed.
+        expect(findAgain(twin, { name: 'a', line: 1 }, 'b : p;\n')).toMatchObject({
+            lost: expect.any(String) as string,
+        });
+        expect(findAgain(before, b, 'a : p;\n')).toMatchObject({ lost: expect.stringMatching(/no longer/) as string });
+        expect(findAgain(before, b, 'c : p => q;\nd : p => q;\n')).toHaveProperty('lost');
+        expect(findAgain(before, b, 'b : r;\nb : s;\n')).toMatchObject({
+            lost: expect.stringMatching(/2 theorems/) as string,
+        });
+        expect(findAgain(before, b, 'b : r;\nb : p => q;\n')).toEqual({ at: { name: 'b', line: 2 } });
+        // A half-written declaration above runs into it.
+        expect(findAgain(before, a, 'half : (r =>\na : p;\n')).toHaveProperty('lost');
+    });
+
+    it('takes the edit where it is now, and keeps what else changed', () => {
+        const after = '# New.\nn : r;\n\n# About a.\na : p; # beside\n\nb : p => q;\nmore : s;\n';
+        expect(editAgain(before, a, { ...written(a), prop: 't' }, after)).toEqual({
+            text: after.replace('a : p', 'a : t'),
+        });
+        expect(editAgain(before, a, null, after)).toEqual({ text: '# New.\nn : r;\n\nb : p => q;\nmore : s;\n' });
+        const broken = `halfway : (r => ;\n${before}`;
+        expect(editAgain(before, a, { ...written(a), name: 'z' }, broken)).toEqual({
+            text: broken.replace('a : p', 'z : p'),
+        });
+    });
+
+    it('keeps both edits when they are of different parts', () => {
+        const after = before.replace('About a.', 'About a, at length.').replace('p;', 'p = x;');
+        expect(editAgain(before, a, { ...written(a), prop: 't' }, after)).toEqual({
+            text: after.replace('a : p', 'a : t'),
+        });
+        // Both made the same change.
+        expect(editAgain(before, a, { ...written(a), proof: 'x' }, after)).toEqual({ text: after });
+    });
+
+    it('says so when both changed the same part, or it changed under a deletion', () => {
+        const after = before.replace('p;', 'r;');
+        expect(editAgain(before, a, { ...written(a), prop: 't' }, after)).toMatchObject({
+            lost: expect.stringMatching(/proposition changed on disk too: it is now “r”/) as string,
+        });
+        expect(editAgain(before, a, null, after)).toHaveProperty('lost');
+        expect(editAgain(before, a, null, before)).toEqual({ text: 'b : p => q;\n' });
     });
 });
 
