@@ -4,9 +4,11 @@
 //
 //   POST /@revival/open     { path }                       one package folder, with every package installed in it
 //   POST /@revival/folders  { path? }                      the folders in a folder (home when none): the folder picker
+//   POST /@revival/drafts   { area }                       the drafts in the drafts folder, without opening them
 //   POST /@revival/mkdir    { parent, name }               a new, empty folder: the folder picker's New folder
 //   POST /@revival/samples  {}                             a fresh copy of the sample folders, and the sample pins
 //   POST /@revival/write    { folder, file, text | null }  writes (or deletes) one module file of an open folder
+//                           { was: text | null }         if it holds this (null: isn't there); else 409 { conflict }
 //   POST /@revival/ping     {}                             the IPFS node: only whether it answers
 //   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
 //   POST /@revival/get      { cid }                        a package and all it depends on, fetched if need be
@@ -24,9 +26,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { copySamples, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
-import type { Package, RebaseEvent } from '../src/model/packages';
+import { copySamples, listDrafts, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
+import { type Package, type RebaseEvent, WriteConflict } from '../src/model/packages';
 import { createDraft, getTree, packDraft, ping, rebase, setDeps, status, unpackDraft } from './node';
+import { watchTree } from './watch';
 
 /** Where the samples are: the folders to open, in order, and the packages that stand in for an IPFS node's pins. */
 export interface Samples {
@@ -62,7 +65,7 @@ export function host(samples: Samples): Plugin {
                 p,
             ]),
         ));
-    const watching = new Map<string, fs.FSWatcher>();
+    const watching = new Set<string>();
     const opened = new Set<string>(); // every folder the page opened: the only ones Revival writes to
     const listeners = new Set<ServerResponse>();
     const waits = new Map<string, ReturnType<typeof setTimeout>>();
@@ -79,28 +82,17 @@ export function host(samples: Samples): Plugin {
     const watch = (dir: string) => {
         if (watching.has(dir)) return;
         try {
-            const w = fs.watch(dir, { recursive: true }, (_event, file) => {
-                if (
-                    file &&
-                    String(file)
-                        .split(path.sep)
-                        .some((part) => part.startsWith('.'))
-                )
-                    return;
-                changed(dir);
-            });
-            // A folder in it went while it was being looked at (deleted, or deps/ replaced by dpm install). Left
-            // alone, this error would stop the server: instead, watch again once things settle, if it is still there.
-            w.on('error', () => {
-                w.close();
+            // It went, or was replaced, while it was being watched: watch again once things settle, if it is there.
+            const again = () => {
                 watching.delete(dir);
                 setTimeout(() => {
                     if (!fs.existsSync(dir)) return;
                     watch(dir);
                     changed(dir);
                 }, 500);
-            });
-            watching.set(dir, w);
+            };
+            watchTree(dir, () => changed(dir), again);
+            watching.add(dir);
         } catch {
             // It can't be watched: a change shows when the folder is opened again.
         }
@@ -108,6 +100,11 @@ export function host(samples: Samples): Plugin {
     const home = (p: string) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
 
     function answer(req: IncomingMessage, res: ServerResponse, next: () => void) {
+        // On every answer, the page included. No other site may show Revival in a frame, where it could trick someone
+        // into clicking in it; the rest of the policy is in index.html, which can't say this. And nothing is taken
+        // for another type than it is sent as.
+        res.setHeader('content-security-policy', "frame-ancestors 'none'");
+        res.setHeader('x-content-type-options', 'nosniff');
         const url = (req.url ?? '').split('?')[0]!;
         if (!url.startsWith('/@revival/')) return next();
         if (foreign(req)) {
@@ -165,6 +162,11 @@ export function host(samples: Samples): Plugin {
             }
             if (url === '/@revival/folders')
                 return send(200, listFolders(q.path === undefined ? undefined : text(q.path, 'a folder')));
+            if (url === '/@revival/drafts') {
+                const area = text(q.area, 'a drafts folder');
+                if (!area) throw new Error('Choose a drafts folder first.');
+                return send(200, listDrafts(home(area)));
+            }
             if (url === '/@revival/mkdir')
                 return send(200, { path: makeFolder(text(q.parent, 'a folder'), text(q.name, 'a name')) });
             if (url === '/@revival/samples')
@@ -174,7 +176,9 @@ export function host(samples: Samples): Plugin {
                 });
             if (url === '/@revival/write') {
                 if (q.text !== null && typeof q.text !== 'string') throw new Error('Give the text to write.');
-                writeModule(openFolder(q.folder), text(q.file, 'a file'), q.text);
+                if (q.was !== undefined && q.was !== null && typeof q.was !== 'string')
+                    throw new Error('Give the text it replaces.');
+                writeModule(openFolder(q.folder), text(q.file, 'a file'), q.text, q.was);
                 return send(200, {});
             }
             if (url === '/@revival/ping') return send(200, await ping());
@@ -216,6 +220,8 @@ export function host(samples: Samples): Plugin {
             }
             send(404, { error: `Revival can't answer ${url}` });
         } catch (e) {
+            if (e instanceof WriteConflict)
+                return send(409, { error: e.message, conflict: { file: e.file, now: e.now } });
             send(400, { error: (e as Error).message });
         }
     }

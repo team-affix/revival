@@ -5,7 +5,9 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer, preview } from 'vite';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { serverHost } from '../src/host';
+import { WriteConflict } from '../src/model/packages';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-http-'));
 const draft = path.join(home, 'draft');
@@ -39,6 +41,17 @@ const ask = (port: number, method: string, url: string, headers: http.OutgoingHt
     });
 const json = { 'content-type': 'application/json' };
 
+describe("the page's side", () => {
+    it('gives a conflict back as a WriteConflict', async () => {
+        const answer = { error: 'changed', conflict: { file: 'A.ul', now: 'a : p;\n' } };
+        vi.stubGlobal('fetch', () => Promise.resolve(Response.json(answer, { status: 409 })));
+        const e = await serverHost.write('/draft', 'A.ul', '', null).catch((e: unknown) => e);
+        vi.unstubAllGlobals();
+        expect(e).toBeInstanceOf(WriteConflict);
+        expect((e as WriteConflict).now).toBe('a : p;\n');
+    });
+});
+
 describe.each(['dev', 'preview'])('the %s server', (kind) => {
     let port = 0;
     let close: () => Promise<void>;
@@ -53,6 +66,7 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
         } else {
             const outDir = path.join(home, 'dist');
             fs.mkdirSync(outDir);
+            for (const f of ['index.html', 'logo.svg']) fs.writeFileSync(path.join(outDir, f), '');
             const s = await preview({ ...quiet, build: { outDir }, preview: { port: 0, open: false } });
             port = (s.httpServer.address() as AddressInfo).port;
             close = () => s.close();
@@ -67,6 +81,8 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
     it("answers Revival's own page, and programs that aren't browsers", async () => {
         expect((await post('folders', { path: home })).status).toBe(200);
         expect((await post('folders', { path: home }, {})).status).toBe(200);
+        const drafts = await post('drafts', { area: home });
+        expect(JSON.parse(drafts.body)).toEqual([{ name: 'draft', path: draft, deps: [], modules: ['A'] }]);
         expect((await ask(port, 'GET', '/@revival/events', own())).body).toContain('listening');
     });
 
@@ -78,6 +94,70 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
         expect(fs.readFileSync(file, 'utf8') === text).toBe(true); // not toEqual: the difference would be printed whole
         fs.rmSync(file);
     });
+
+    it("says a write conflicts, and what the file holds, when it isn't what the page expected", async () => {
+        await post('open', { path: draft });
+        const write = { folder: draft, file: 'A.ul', text: 'a : q;\n', was: 'a : old;\n' };
+        const got = await post('write', write);
+        expect(got.status).toBe(409);
+        expect(JSON.parse(got.body)).toMatchObject({ conflict: { file: 'A.ul', now: 'a : p;\n' } });
+        expect((await post('write', { ...write, was: 1 })).status).toBe(400);
+        expect(fs.readFileSync(module, 'utf8')).toBe('a : p;\n');
+        expect((await post('write', { ...write, text: 'a : p;\n', was: 'a : p;\n' })).status).toBe(200);
+    });
+
+    it('tells of every change to an open folder, after a save too, and however the file is changed', async () => {
+        const dir = path.join(home, 'watched', kind);
+        const at = (name: string) => path.join(dir, name);
+        fs.mkdirSync(at('Ethics'), { recursive: true });
+        fs.writeFileSync(at('dpm.json'), '{ "deps": [] }\n');
+        for (const f of ['Edited.ul', 'Deleted.ul', 'Ethics/Kant.ul']) fs.writeFileSync(at(f), 'a : p;\n');
+        await post('open', { path: dir });
+
+        let told = 0;
+        const stream = http.get({ host: 'localhost', port, path: '/@revival/events', headers: own() }, (res) =>
+            res
+                .setEncoding('utf8')
+                .on('data', (s: string) => (told += s.split(JSON.stringify({ path: dir })).length - 1)),
+        );
+        stream.on('error', () => undefined); // it is dropped at the end
+        const quiet = () => new Promise((r) => setTimeout(r, 400)); // longer than changes are gathered for
+        const tells = async (what: string, change: () => unknown) => {
+            await quiet();
+            const before = told;
+            await change();
+            await vi.waitFor(() => expect(told, what).toBeGreaterThan(before), { timeout: 2000 });
+        };
+        const save = (file: string) => () => post('write', { folder: dir, file, text: 'a : q;\n' });
+        const rename = (file: string) => () => {
+            fs.writeFileSync(at('.swap'), 'a : r;\n');
+            fs.renameSync(at('.swap'), at(file));
+        };
+        for (const f of ['Edited.ul', 'Deleted.ul', 'Ethics/Kant.ul']) await tells(`saving ${f}`, save(f));
+        await tells('editing it after that', () => fs.appendFileSync(at('Edited.ul'), 'b : p;\n'));
+        await tells('deleting one after that', () => fs.rmSync(at('Deleted.ul')));
+        for (const f of ['Edited.ul', 'Edited.ul', 'Ethics/Kant.ul'])
+            await tells(`an editor that saves ${f} by renaming`, rename(f));
+        await tells('editing it after that', () => fs.appendFileSync(at('Ethics/Kant.ul'), 'b : p;\n'));
+        // A folder in it that goes and comes back, as deps/ does when it is installed again.
+        await tells('a folder replaced', () => {
+            fs.rmSync(at('Ethics'), { recursive: true });
+            fs.mkdirSync(at('Ethics/New'), { recursive: true });
+        });
+        await tells('a file in a new folder', () => fs.writeFileSync(at('Ethics/New/Mill.ul'), 'a : p;\n'));
+        await quiet();
+        const before = told;
+        fs.writeFileSync(at('.hidden'), 'x');
+        await quiet();
+        expect(told, 'a hidden file').toBe(before);
+        // The whole folder, replaced: it is found again.
+        await tells('the folder replaced', () => {
+            fs.renameSync(dir, `${dir}-old`);
+            fs.cpSync(`${dir}-old`, dir, { recursive: true });
+        });
+        await tells('a change in the new one', () => fs.rmSync(at('Edited.ul')));
+        stream.destroy();
+    }, 30_000);
 
     const others = (): [string, http.OutgoingHttpHeaders][] => [
         ['a page the IPFS gateway serves', { origin: 'http://bafyabc.ipfs.localhost:8080' }],
@@ -110,6 +190,18 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
                 const got = await ask(port, 'GET', url, headers);
                 expect(got.headers['access-control-allow-origin'], who).toBeUndefined();
             }
+        }
+    });
+
+    it('lets no site show it in a frame, whatever it answers', async () => {
+        const answers = [
+            await ask(port, 'GET', '/', own()),
+            await post('folders', { path: home }),
+            await post('no', {}),
+        ];
+        for (const { headers } of [...answers, await ask(port, 'GET', '/logo.svg', own())]) {
+            expect(headers['content-security-policy']).toBe("frame-ancestors 'none'");
+            expect(headers['x-content-type-options']).toBe('nosniff');
         }
     });
 
