@@ -58,6 +58,9 @@ export function createPopups(
         },
         true,
     );
+    /** How tall a pop-up is with nothing in it out of sight, or as tall as its view allows. */
+    const tall = (pop: HTMLElement) =>
+        Math.min(pop.scrollHeight + pop.offsetHeight - pop.clientHeight, pop.parentElement!.clientHeight - 16);
     /**
      * Puts a pop-up beside `by`: to its right or its left, wherever there is room, always inside its view. With room on
      * both sides, it goes where it covers less of what the theorem rests on and what uses it; to the right if equal.
@@ -68,7 +71,7 @@ export function createPopups(
         if (!r.width && !r.height) return;
         const v = pop.parentElement!.getBoundingClientRect();
         const w = pop.offsetWidth,
-            h = pop.offsetHeight,
+            h = tall(pop),
             gap = 14,
             m = 8;
         const right = r.right - v.left + gap;
@@ -92,7 +95,13 @@ export function createPopups(
     function follow() {
         for (const pop of pops) {
             if (!shown(pop)) continue;
-            if (pop.id === 'side' && state.form) continue; // a form stays where it is
+            if (pop.id === 'side' && state.form) {
+                // A form stays where it is, but for its buttons: as it gets longer, it moves up to keep them in view.
+                pop.style.maxHeight = '';
+                const y = Math.max(8, pop.parentElement!.clientHeight - tall(pop) - 8);
+                if (!phone.matches && pop.offsetTop > y) pop.style.top = `${Math.floor(y)}px`;
+                continue;
+            }
             const t = followed(pop.id);
             if (t) place(pop, t);
         }
@@ -107,12 +116,15 @@ export function createPopups(
             several.push([pop, at!]);
         }
         if (several.length && shown($('side')) && state.sel) several.push([$('side'), drawnAt(state.sel)!]);
-        unstack(several.filter(([, at]) => at));
+        const beside = several.filter(([, at]) => at);
+        if (!beside.length) for (const pop of pops) pop.style.maxHeight = '';
+        unstack(beside);
     }
     /**
      * Pop-ups beside theorems near one another would cover one another. From the top, each takes the free place
-     * nearest the one beside its theorem: beside, above or below a pop-up already placed, and inside the view. Only if
-     * there is none does it go below the others.
+     * nearest the one beside its theorem: beside, above or below a pop-up already placed, and inside the view. If there
+     * is none, it goes above or below another, still beside its theorem if it can, and is made shorter to fit: the rest
+     * of it scrolls. It is never outside the view, where it couldn't be reached; if there is no room at all, it covers others.
      */
     interface Box {
         x: number;
@@ -131,7 +143,9 @@ export function createPopups(
         const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
         for (const p of sorted) {
             const view = p.parentElement!.getBoundingClientRect();
-            const at: Box = { x: p.offsetLeft, y: p.offsetTop, w: p.offsetWidth, h: p.offsetHeight };
+            // At most half the view each, so that two fit one above the other.
+            const most = list.length > 1 ? Math.floor((view.height - gap) / 2) - m : Infinity;
+            const at: Box = { x: p.offsetLeft, y: p.offsetTop, w: p.offsetWidth, h: Math.min(tall(p), most) };
             const inside = (b: Box) =>
                 b.x >= m - 0.5 &&
                 b.y >= m - 0.5 &&
@@ -152,16 +166,21 @@ export function createPopups(
                 .sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0];
             let b = free;
             if (!b) {
-                b = { ...at };
-                for (let moved = true; moved;) {
-                    moved = false;
-                    for (const o of done)
-                        if (meets(b, o)) {
-                            b.y = o.y + o.h + gap;
-                            moved = true;
-                        }
-                }
+                const least = 160;
+                const shorter = done
+                    .flatMap((o) => {
+                        const under = o.y + o.h + gap;
+                        const xs = [at.x, o.x];
+                        return xs.flatMap((x) => [
+                            { ...at, x, y: under, h: Math.min(at.h, view.height - m - under) },
+                            { ...at, x, y: m, h: Math.min(at.h, o.y - gap - m) },
+                        ]);
+                    })
+                    .filter((b) => b.h >= least && inside(b) && !done.some((o) => meets(b, o)))
+                    .sort((a, b) => Math.abs(a.x - at.x) - Math.abs(b.x - at.x) || b.h - a.h)[0];
+                b = shorter ?? { ...at, y: Math.max(m, Math.min(at.y, view.height - m - at.h)) };
             }
+            p.style.maxHeight = b.h < tall(p) ? `${Math.floor(b.h)}px` : '';
             p.style.left = `${Math.round(b.x)}px`;
             p.style.top = `${Math.round(b.y)}px`;
             done.push(b);
