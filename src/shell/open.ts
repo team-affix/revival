@@ -8,11 +8,16 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
     const { addPackages, refresh, takeIn, titleOf } = session;
     const { dot, nodeLine } = parts;
 
-    /** Says how opening goes: in the Open or create panel, or on the first screen. */
+    /** Says how opening goes: in the Open or create panel, on the first screen, or under the search. */
     const openStatus = (text: string, bad = false) => {
         const panel = document.getElementById('o-status');
         const el = panel ?? document.getElementById('start-status');
-        if (!el) return;
+        if (!el) {
+            // Opened from a search, with something else open: said where the search was.
+            $('results').innerHTML = `<p${bad ? ' class="bad"' : ''}>${esc(text)}</p>`;
+            $('results').hidden = false;
+            return;
+        }
         el.className = `${panel ? 'status' : 'start-note'}${bad ? ' bad' : ''}`;
         el.textContent = text;
     };
@@ -20,6 +25,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
     function show(names: string[]) {
         for (const n of names) if (!session.open.includes(n)) session.open.push(n);
         refresh();
+        $('results').hidden = true;
         state.form = null;
         document.body.classList.remove('composing');
         nav.activate(names[0]!);

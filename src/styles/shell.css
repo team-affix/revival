@@ -152,6 +152,7 @@
     min-height: 44px;
 }
 #results button:hover,
+#results button.at,
 #results button:focus-visible {
     background: var(--panel);
 }
@@ -168,6 +169,9 @@
 #results p {
     margin: 8px;
     color: var(--soft);
+}
+#results p.bad {
+    color: var(--bad);
 }
 #banner {
     background: var(--accent-soft);
