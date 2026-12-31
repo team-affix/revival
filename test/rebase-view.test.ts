@@ -48,7 +48,7 @@ describe('a rebase as it goes', () => {
         );
         const html = rebaseView(at, title);
         expect(text(html)).toContain(
-            "The rebase stopped at <root> …root, which doesn't check. The 1 package made before it checked, and is kept in your node.",
+            "The rebase stopped at <root> …root, which doesn't check. 1 package was made before that, and is kept.",
         );
         expect(text(html)).toContain("doesn't check: x is <not> declared");
         expect(html).toContain('data-act="rebase" data-pkg="root"');

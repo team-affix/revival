@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { shortCid as short } from '../src/model/packages';
+import type { Page } from '@playwright/test';
 import { expect, fresh, more, test } from './fixtures';
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) <= 720, 'Checked on wide windows; layout.spec checks phones.');
@@ -96,11 +97,11 @@ fresh(
         await page.reload();
         await page.locator('#v-packages').click();
         const empty = page.locator('#pempty');
-        await expect(empty).toContainText(`No node answers at ${api}`);
+        await expect(empty).toContainText(`No IPFS node answers at ${api}`);
         // Going to the view asks again.
         node = { api, version: '1.2.3', packages: [] };
         await page.locator('#v-packages').click();
-        await expect(empty).toContainText('keeps no DPM packages yet');
+        await expect(empty).toContainText('keeps no packages yet');
         node = { api, version: '1.2.3', packages: [kept] };
         await page.locator('#v-packages').click();
         await expect(page.locator('#pstage .node')).toHaveCount(1);
@@ -111,3 +112,87 @@ fresh(
         await expect(page.locator('#stage .node text.label')).toHaveText(['x']);
     },
 );
+
+const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+        cid: `bafybei${'a'.repeat(44)}${String(i).padStart(8, 'z')}`,
+        deps: [],
+        kept: i !== 1,
+        files: { [`Topic/T${i > 1 ? i : 0}.ul`]: `about_${i} : \\X. p${i} X;\nshared : a;\n` },
+    }));
+async function nodeHas(page: Page, packages: object[]) {
+    const api = 'http://127.0.0.1:5001';
+    await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
+    await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages } }));
+    await page.reload();
+    await page.locator('#v-packages').click();
+}
+
+fresh('a nickname shows wherever the package does, and is there after a reload', async ({ page }) => {
+    const [a] = many(3);
+    await nodeHas(page, many(3));
+    const node = page.locator(`#pstage .node[data-id="${a!.cid}"]`);
+    await node.locator('.body').click({ force: true });
+    await more(page, '#pside');
+    await page.locator('#pside [data-act="nickname"]').click();
+    await page.fill('#n-name', 'my <core>');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#pside .pkg-nick')).toHaveText('my <core>');
+    await page.reload();
+    await page.locator('#v-packages').click();
+    await expect(node.locator('text.label')).toHaveText('my <core>');
+    await expect(node.locator('text.sub')).toContainText(short(a!.cid));
+});
+
+fresh('says whether a package is kept, and how it differs from one holding the same modules', async ({ page }) => {
+    const [, b] = many(3);
+    await nodeHas(page, many(3));
+    await page.locator(`#pstage .node[data-id="${b!.cid}"] .body`).click({ force: true });
+    await expect(page.locator('#pside .badge')).toHaveText('Not kept');
+    await expect(page.locator('#pside .pkg-alike')).toHaveText(
+        `Another package holds the same modules. This one adds about_1 to ${short(many(1)[0]!.cid)}; lacks about_0.`,
+    );
+});
+
+fresh('many packages are a list, to filter and open', async ({ page }) => {
+    await nodeHas(page, many(30));
+    const list = page.locator('#plist');
+    await expect(list.locator('.pkg-row')).toHaveCount(30);
+    await list.locator('.pkg-filter').fill('about_17');
+    await list.locator('.pkg-row:visible button').click();
+    await expect(page.locator('#pside h2')).toHaveText(short(many(18)[17]!.cid));
+    // What was typed stays, and the pop-up stands clear of the list.
+    await expect(list.locator('.pkg-filter')).toHaveValue('about_17');
+    const [l, p] = [await list.boundingBox(), await page.locator('#pside').boundingBox()];
+    expect(l!.x + l!.width).toBeLessThanOrEqual(p!.x);
+});
+
+fresh('while it gets what a package needs, it says so, and can be stopped', async ({ page }) => {
+    const gone = `bafybei${'c'.repeat(52)}`;
+    const cid = many(1)[0]!.cid;
+    let asked = 0;
+    await page.route('**/@revival/get', async (r) => {
+        // The first is never answered.
+        if (asked++) await r.fulfill({ json: { packages: [], missing: [gone] } });
+    });
+    await nodeHas(page, [{ cid, deps: [gone], kept: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
+    await page.locator('#pstage .node .body').click({ force: true });
+    const why = page.locator('#pside .note.bad').first();
+    await expect(why).toContainText('Getting what it needs: …cccccccc');
+    await page.locator('#pside [data-act="pkg-cancel"]').click();
+    await expect(why).toContainText("Can't be read yet: it needs …cccccccc.");
+    await why.locator('button', { hasText: 'Get it' }).click();
+    await expect(why).toContainText("which couldn't be found");
+});
+
+fresh("says how many of the node's packages couldn't be read", async ({ page }) => {
+    const api = 'http://127.0.0.1:5001';
+    const unread = [{ cid: `bafybei${'d'.repeat(52)}`, error: 'timed out' }];
+    await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
+    await page.route('**/@revival/node', (r) =>
+        r.fulfill({ json: { api, version: '1.2.3', packages: many(2), unread } }),
+    );
+    await page.reload();
+    await page.locator('#v-packages').click();
+    await expect(page.locator('#punread')).toHaveText("1 package in your node couldn't be read. Try again");
+});

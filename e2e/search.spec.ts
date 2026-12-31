@@ -60,9 +60,9 @@ fresh('gets what a package depends on when it is looked at, and says so if it is
     });
     await page.locator('#v-packages').click();
     await page.locator('#pstage .node .body').click({ force: true });
-    await expect(page.locator('#pside .note.bad').first()).toContainText("couldn't be fetched");
+    await expect(page.locator('#pside .note.bad').first()).toContainText("couldn't be found");
     await page.locator('#pside [data-act="show-pkg"]').click();
-    await expect(page.locator('#unread')).toContainText("can't read Mine: what it depends on (…aaaaaaaa)");
+    await expect(page.locator('#unread')).toContainText("Can't be read yet: it needs …aaaaaaaa");
     expect(asked).toBe(1); // not again and again
     got = { packages: [mine, packages[0]], missing: [] };
     await page.locator('#unread [data-act="get"]').click();
