@@ -1,4 +1,6 @@
+import { app, atom, lam, whnf } from '@team-affix/unilog/dist/term.js';
 import { describe, expect, it } from 'vitest';
+import { load, propositionError } from '../src/unilog';
 import { holding, tree } from './load';
 
 describe('loading a package with Unilog', () => {
@@ -52,5 +54,79 @@ describe('loading a package with Unilog', () => {
         const L = tree('my-beliefs');
         expect(L.provesQuery('wrong answering_the_murderer')).toContain('Beliefs.lie_is_wrong');
         expect(L.matchQuery('wrong X')).toContain('Beliefs.lie_is_wrong');
+    });
+});
+
+describe("a module Unilog can't get through", () => {
+    const fine = { '/p/b/Fine.ul': 'fine : wrong lying;\n' };
+    const nested = (n: number) => `${'('.repeat(n)}p${')'.repeat(n)}`;
+    /** A proposition that doubles in size with each step. */
+    const doubling = (n: number) => Array.from({ length: n }).reduce<string>((t) => `((\\X. X => X) (${t}))`, 'p');
+    const withFine = (files: Record<string, string>) => load({ ...fine, ...files }, ['/p/a', '/p/b']);
+
+    it('is its own problem when it is nested too deeply, and the rest is loaded', () => {
+        const L = withFine({
+            '/p/a/Deep.ul': `deep : ${nested(5000)};\n`,
+            '/p/a/Uses.ul': 'import Deep;\nuses = deep;\n',
+            '/p/b/Uses2.ul': 'import Uses;\nother : q;\n',
+        });
+        expect(L.decls.map((d) => d.key)).toEqual(['Fine.fine']);
+        expect(L.problems).toHaveLength(1);
+        expect(L.problems[0]).toMatchObject({ file: '/p/a/Deep.ul' });
+        expect(L.problems[0]!.message).toMatch(/nested too deeply/);
+        expect([...L.failed.keys()].sort()).toEqual(['/p/a/Deep.ul', '/p/a/Uses.ul', '/p/b/Uses2.ul']);
+        expect(L.matchQuery('wrong X')).toEqual(['Fine.fine']);
+        expect(L.concludesQuery('wrong X')).toEqual(['Fine.fine']);
+    });
+
+    it('is named even when the module that imports it is loaded first', () => {
+        const L = withFine({
+            '/p/a/A.ul': 'import Deep;\na : q;\n',
+            '/p/a/Deep.ul': `deep : ${nested(5000)};\n`,
+        });
+        expect(L.problems.map((p) => p.file)).toEqual(['/p/a/Deep.ul']);
+    });
+
+    it('is its own problem when what it says is too large to work out', () => {
+        const L = withFine({ '/p/a/Big.ul': `big : ${doubling(20)};\n`, '/p/a/Uses.ul': 'import Big;\nu : q;\n' });
+        expect(L.decls.map((d) => d.key)).toEqual(['Fine.fine']);
+        expect(L.problems).toEqual([
+            { file: '/p/a/Big.ul', message: 'This proposition is too large to check\n  (in Big)' },
+        ]);
+        expect([...L.failed.keys()]).toEqual(['/p/a/Big.ul', '/p/a/Uses.ul']);
+    });
+
+    it('is not found by a query it is too large for, and other theorems are', () => {
+        const L = withFine({ '/p/a/Some.ul': `some : wrong ${doubling(2)};\n` });
+        // Unilog's limit on work is one count for the whole program. What was used up before a search is not held
+        // against it.
+        const step = app(lam('X', 't', atom('p')), atom('q'));
+        expect(() => {
+            for (;;) whnf(step);
+        }).toThrow(/too large/);
+        expect(L.concludesQuery(`wrong ${doubling(2)}`)).toEqual(['Some.some']);
+        expect(L.matchQuery(`wrong ${doubling(20)}`)).toEqual([]);
+        expect(L.matchQuery('wrong X')).toEqual(['Some.some', 'Fine.fine']);
+    });
+
+    it('is said of a query too', () => {
+        expect(propositionError(nested(5000))).toMatch(/nested too deeply/);
+    });
+
+    it('is named by its file when its name is not a module name, or is in two packages', () => {
+        const L = withFine({
+            '/p/a/draft-notes.ul': 'n : p;\n',
+            '/p/a/Twice.ul': 't : p;\n',
+            '/p/b/Twice.ul': 't : p;\n',
+            '/p/b/Uses.ul': 'import Twice;\nu : q;\n',
+        });
+        expect(L.problems.map((p) => p.file)).toEqual(['/p/a/Twice.ul', '/p/a/draft-notes.ul']);
+        expect([...L.failed.keys()].sort()).toEqual([
+            '/p/a/Twice.ul',
+            '/p/a/draft-notes.ul',
+            '/p/b/Twice.ul',
+            '/p/b/Uses.ul',
+        ]);
+        expect(L.decls.map((d) => d.key)).toEqual(['Fine.fine']);
     });
 });
