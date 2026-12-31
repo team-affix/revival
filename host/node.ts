@@ -4,10 +4,22 @@
 //
 // It follows DPM's rule (DPM's docs/engineering.md): decide, then commit. Everything a step needs is fetched before
 // anything is written, and a rebased package is checked with Unilog before it is packed, which is what pins it.
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { depsOf, fetchTree, install, isCid, Kubo, ManifestError, readManifest, writeManifest } from '@team-affix/dpm';
+import {
+    DEPS,
+    depsOf,
+    fetchTree,
+    install,
+    isCid,
+    Kubo,
+    MANIFEST,
+    ManifestError,
+    readManifest,
+    writeManifest,
+} from '@team-affix/dpm';
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
 import type { Files, Got, NodeLink, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
 import { shortCid } from '../src/model/packages';
@@ -150,14 +162,62 @@ export async function getTree(cid: string, bundled: Map<string, Package>): Promi
     return { packages, missing };
 }
 
+/** The changes going on in each folder: one at a time, in the order they were asked for. */
+const turns = new Map<string, Promise<unknown>>();
+async function inTurn<T>(dir: string, change: () => Promise<T>): Promise<T> {
+    const at = path.resolve(dir);
+    const mine = (turns.get(at) ?? Promise.resolve()).then(change, change);
+    turns.set(at, mine);
+    try {
+        return await mine;
+    } finally {
+        if (turns.get(at) === mine) turns.delete(at);
+    }
+}
+
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
-/** Where a new draft goes: a folder named `name` in `area`, which must not exist yet. */
-function newFolder(area: string, name: string): string {
+/**
+ * A new draft's folder, named `name` in `area`: it appears whole, or not at all. What it needs is fetched (`fetch`),
+ * then it is made (`fill`) in a hidden folder beside its place, which then takes its name. A folder that is already
+ * there, even one made in the meantime, is never written to or deleted.
+ */
+async function newDraft(
+    area: string,
+    name: string,
+    fetch: () => Promise<unknown>,
+    fill: (dir: string) => Promise<unknown>,
+): Promise<string> {
     if (!NAME.test(name)) throw new Error("A draft's name is lowercase letters, digits and -.");
     if (!area.trim()) throw new Error('Choose a drafts folder first.');
     const dir = path.resolve(area, name);
-    if (fs.existsSync(dir)) throw new Error(`There is already a folder ${dir}`);
-    return dir;
+    const taken = () => new Error(`There is already a folder ${dir}`);
+    return inTurn(dir, async () => {
+        if (fs.existsSync(dir)) throw taken();
+        await fetch();
+        const tmp = path.join(path.dirname(dir), `.${name}-${randomUUID()}`);
+        fs.mkdirSync(tmp, { recursive: true });
+        try {
+            await fill(tmp);
+            // A rename may replace an empty folder. Making the folder first can't: it fails if anything is there.
+            // (Windows never renames onto a folder, so there the rename itself says so.)
+            const reserve = process.platform !== 'win32';
+            try {
+                if (reserve) fs.mkdirSync(dir);
+            } catch (e) {
+                throw (e as NodeJS.ErrnoException).code === 'EEXIST' ? taken() : e;
+            }
+            try {
+                fs.renameSync(tmp, dir);
+            } catch (e) {
+                if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw taken();
+                if (reserve) fs.rmdirSync(dir); // the empty one just made: rmdir takes no other
+                throw e;
+            }
+        } finally {
+            fs.rmSync(tmp, { recursive: true, force: true }); // gone already, when it took its place
+        }
+        return dir;
+    });
 }
 
 /**
@@ -166,28 +226,50 @@ function newFolder(area: string, name: string): string {
  * without dependencies needs no node.
  */
 export async function createDraft(area: string, name: string, deps: string[]): Promise<string> {
-    const dir = newFolder(area, name);
     const kubo = node();
-    if (deps.length) await fetchTree(kubo, deps);
-    fs.mkdirSync(dir, { recursive: true });
-    writeManifest(dir, { deps });
-    // For the unilog command, as in the samples: where modules are (the draft, and what is installed), and what to
-    // check. Each module added to the draft is added to "check" as it is written.
-    fs.writeFileSync(
-        path.join(dir, 'unilog.json'),
-        JSON.stringify({ roots: ['.', 'deps/*'], check: [] }, null, 4) + '\n',
+    return newDraft(
+        area,
+        name,
+        () => fetchTree(kubo, deps),
+        async (dir) => {
+            writeManifest(dir, { deps });
+            // For the unilog command, as in the samples: where modules are (the draft, and what is installed), and
+            // what to check. Each module added to the draft is added to "check" as it is written.
+            fs.writeFileSync(
+                path.join(dir, 'unilog.json'),
+                JSON.stringify({ roots: ['.', 'deps/*'], check: [] }, null, 4) + '\n',
+            );
+            await install(dir, kubo);
+        },
     );
-    await install(dir, kubo);
-    return dir;
 }
 
-/** Sets what a draft depends on: fetched first, then written to its dpm.json and installed (dpm dep add/rm, install). */
+/**
+ * Sets what a draft depends on: fetched first, then written to its dpm.json and installed (dpm dep add/rm, install).
+ * If it can't be installed, the draft is put back as it was.
+ */
 export async function setDeps(dir: string, deps: string[]): Promise<void> {
-    readManifest(dir); // only in a DPM project
-    const kubo = node();
-    await fetchTree(kubo, deps);
-    writeManifest(dir, { deps });
-    await install(dir, kubo);
+    return inTurn(dir, async () => {
+        readManifest(dir); // only in a DPM project
+        const kubo = node();
+        await fetchTree(kubo, deps);
+        const manifest = path.join(dir, MANIFEST);
+        const installed = path.join(dir, DEPS);
+        const was = fs.readFileSync(manifest);
+        const had = fs.existsSync(installed) ? new Set(fs.readdirSync(installed)) : undefined;
+        try {
+            writeManifest(dir, { deps });
+            await install(dir, kubo);
+        } catch (e) {
+            fs.writeFileSync(manifest, was);
+            // `dpm install` takes old packages out last, so they are still there: only what it added goes.
+            for (const name of fs.existsSync(installed) ? fs.readdirSync(installed) : [])
+                if (!had?.has(name) && isCid(name.split('.')[0]!))
+                    fs.rmSync(path.join(installed, name), { recursive: true, force: true });
+            if (!had && fs.existsSync(installed) && !fs.readdirSync(installed).length) fs.rmdirSync(installed);
+            throw e;
+        }
+    });
 }
 
 /** Packs a draft (dpm pack): its package goes into the node, pinned. The draft stays as it is. */
@@ -203,18 +285,16 @@ export async function packDraft(dir: string): Promise<Package> {
  * before the folder is made.
  */
 export async function unpackDraft(cid: string, area: string, name: string): Promise<string> {
-    const dir = newFolder(area, name);
     const kubo = node();
-    await fetchTree(kubo, [cid]);
-    fs.mkdirSync(dir, { recursive: true });
-    try {
-        await unpack(dir, cid, kubo);
-        await install(dir, kubo);
-    } catch (e) {
-        fs.rmSync(dir, { recursive: true, force: true }); // the folder was made here, for this
-        throw e;
-    }
-    return dir;
+    return newDraft(
+        area,
+        name,
+        () => fetchTree(kubo, [cid]),
+        async (dir) => {
+            await unpack(dir, cid, kubo);
+            await install(dir, kubo);
+        },
+    );
 }
 
 /**
