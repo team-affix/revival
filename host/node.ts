@@ -43,6 +43,9 @@ class Node extends Kubo {
     /** Stops whatever is being asked, when whoever asked gives up. */
     signal?: AbortSignal;
 
+    /** What `add` is told besides what DPM tells it. */
+    private adding?: Record<string, string>;
+
     /** As DPM's own, with a time limit and `signal`: DPM's has neither, and waits for a node that never answers. */
     protected override async call(
         command: string,
@@ -51,7 +54,8 @@ class Node extends Kubo {
         type = 'application/octet-stream',
     ): Promise<Response> {
         const url = new URL(`/api/v0/${command}`, this.api);
-        for (const [k, v] of Object.entries(params)) for (const one of [v].flat()) url.searchParams.append(k, one);
+        const all = command === 'add' ? { ...params, ...this.adding } : params;
+        for (const [k, v] of Object.entries(all)) for (const one of [v].flat()) url.searchParams.append(k, one);
         const limit = LIMITS[command] ?? (params.timeout ? parseInt(String(params.timeout)) : SEARCH) + 5;
         const late = new AbortController();
         const timer = setTimeout(
@@ -103,6 +107,22 @@ class Node extends Kubo {
         return Object.keys(
             (await this.json<{ Keys?: Record<string, unknown> }>('pin/ls', { type: 'recursive' })).Keys ?? {},
         );
+    }
+    /** Pins packages the node has, whole: all of them in one request. */
+    async pin(cids: string[]): Promise<void> {
+        await (await this.call('pin/add', { arg: cids, recursive: 'true' })).text();
+    }
+    async unpin(cid: string): Promise<void> {
+        await (await this.call('pin/rm', { arg: cid, recursive: 'true' })).text();
+    }
+    /** Adds a package's files without pinning them: its CID. With `only-hash`, only says what that would be. */
+    async addLoose(entries: readonly Entry[], how: { 'only-hash'?: 'true' } = {}): Promise<string> {
+        this.adding = { pin: 'false', ...how };
+        try {
+            return await this.addFolder(entries);
+        } finally {
+            this.adding = undefined;
+        }
     }
     /** Which node it is, and as whom Revival asks it. */
     key(): string {
@@ -255,7 +275,8 @@ async function holds(kubo: Node): Promise<NodeStatus> {
             else unread.push({ cid, error });
         }
     });
-    return { ...link, packages: list.flatMap((cid) => found.get(cid) ?? []), unread };
+    // In the same order each time: Kubo gives its pins in any.
+    return { ...link, packages: list.sort().flatMap((cid) => found.get(cid) ?? []), unread };
 }
 
 /**
@@ -285,6 +306,54 @@ export async function getTree(cid: string, bundled: Map<string, Package>, signal
     };
     await get(cid);
     return { packages, missing };
+}
+
+/**
+ * Keeps a package, with everything it depends on: the node pins them, so its garbage collection leaves them. Gives
+ * their CIDs. What the node lacks is fetched first, or, when it ships with Revival, added from there: `shipped` says
+ * in which folder each such package is. If any of them can't be had, nothing is pinned.
+ */
+export async function keep(
+    cid: string,
+    shipped: ReadonlyMap<string, string> = new Map(),
+    signal?: AbortSignal,
+): Promise<string[]> {
+    if (!isCid(cid)) throw new Error(`Not a CID: '${cid}'`);
+    const kubo = node(signal);
+    const tree = new Set([cid]);
+    const toAdd: Entry[][] = [];
+    // It grows as it goes: dependencies have dependencies.
+    for (const c of tree) {
+        const from = shipped.get(c);
+        const entries = from && !(await kubo.has(c)) ? readPackageFolder(from) : undefined;
+        // Only the very same package will do: the same files have the same CID.
+        if (from && entries && (await kubo.addLoose(entries, { 'only-hash': 'true' })) === c) {
+            toAdd.push(entries);
+            readManifest(from).deps.forEach((d) => tree.add(d));
+        } else {
+            const deps = await depsOf(kubo, c);
+            await kubo.fetch(c);
+            deps.forEach((d) => tree.add(d));
+        }
+    }
+    for (const entries of toAdd) await kubo.addLoose(entries);
+    await kubo.pin([...tree]);
+    nodeChanged();
+    return [...tree];
+}
+
+/**
+ * Stops keeping a package: only this one, not what it depends on, which others may need. The node still has it until
+ * its garbage collection. One that isn't kept is left as it is.
+ */
+export async function stopKeeping(cid: string, signal?: AbortSignal): Promise<void> {
+    if (!isCid(cid)) throw new Error(`Not a CID: '${cid}'`);
+    try {
+        await node(signal).unpin(cid);
+    } catch (e) {
+        if (!/not pinned/i.test((e as Error).message)) throw e;
+    }
+    nodeChanged();
 }
 
 /** The changes going on in each folder: one at a time, in the order they were asked for. */

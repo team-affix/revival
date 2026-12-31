@@ -3,11 +3,23 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { Kubo } from '@team-affix/dpm';
+import { Kubo, readManifest } from '@team-affix/dpm';
 import { pack } from '@team-affix/dpm/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFolder } from '../host/disk';
-import { createDraft, getTree, LIMITS, packDraft, ping, rebase, setDeps, status, unpackDraft } from '../host/node';
+import {
+    createDraft,
+    getTree,
+    keep,
+    LIMITS,
+    packDraft,
+    ping,
+    rebase,
+    setDeps,
+    status,
+    stopKeeping,
+    unpackDraft,
+} from '../host/node';
 // @ts-expect-error a script, without types
 import * as script from '../scripts/kubo.mjs';
 
@@ -374,6 +386,49 @@ describe.runIf(hasKubo())('with a real node', () => {
             await giveUp('add', (signal) => rebase(top, base, more, () => undefined, signal));
             const unread = await make({ 'Unread.ul': 'u : good ex;\n' });
             await giveUp('cat', (signal) => getTree(unread, new Map(), signal));
+        });
+    });
+
+    describe('keeping', () => {
+        const pins = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n').sort();
+
+        it('keeps a package with everything it depends on, and stops keeping only the one named', async () => {
+            for (const cid of [base, mid, top]) real.ipfs('pin', 'rm', cid);
+            expect((await keep(top)).sort()).toEqual([base, mid, top].sort());
+            real.ipfs('repo', 'gc', '-q');
+            expect(pins()).toEqual(expect.arrayContaining([base, mid, top]));
+            await stopKeeping(top);
+            expect(pins()).not.toContain(top);
+            expect(pins()).toEqual(expect.arrayContaining([base, mid]));
+            await stopKeeping(top); // not kept already: fine
+            await keep(top);
+        });
+
+        it("keeps nothing when a package it depends on can't be had", async () => {
+            const nowhere = `bafybei${'a'.repeat(52)}`;
+            const cid = await make({ 'Lacking.ul': 'l : good ex;\n' }, [base, nowhere]);
+            real.ipfs('pin', 'rm', cid);
+            const before = pins();
+            await expect(keep(cid)).rejects.toThrow("the node doesn't have it");
+            expect(pins()).toEqual(before);
+        });
+
+        it('adds what ships with Revival when the node lacks it, and only if it is the very same package', async () => {
+            const deps = path.resolve('samples/sets/my-beliefs/deps');
+            const shipped = new Map(fs.readdirSync(deps).map((cid) => [cid, path.join(deps, cid)]));
+            const root = [...shipped].find(([, dir]) => readManifest(dir).deps.length)![0];
+            await expect(keep(root)).rejects.toThrow("the node doesn't have it");
+            const changed = path.join(home, 'changed');
+            fs.cpSync(shipped.get(root)!, changed, { recursive: true });
+            fs.appendFileSync(path.join(changed, 'unilog.json'), '\n');
+            const before = pins();
+            await expect(keep(root, new Map([...shipped, [root, changed]]))).rejects.toThrow(
+                "the node doesn't have it",
+            );
+            expect(pins()).toEqual(before);
+            const kept = await keep(root, shipped);
+            expect(kept).toEqual(expect.arrayContaining([root, ...readManifest(shipped.get(root)!).deps]));
+            expect(pins()).toEqual(expect.arrayContaining(kept));
         });
     });
 });
