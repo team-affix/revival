@@ -32,7 +32,8 @@ export function createTheoremsData(session: Session, state: UiState) {
     function inScope(d: Theorem) {
         const s = state.scope;
         if (s.kind === 'module') return underModule(d, s.name);
-        if (s.kind === 'package' || s.kind === 'browse') return pkgOf(d) === s.name;
+        if (s.kind === 'browse') return pkgOf(d) === s.name && (s.module === undefined || underModule(d, s.module));
+        if (s.kind === 'package') return pkgOf(d) === s.name;
         return true;
     }
     /** What the selected theorem rests on, and what uses it, transitively. */
@@ -58,6 +59,23 @@ export function createTheoremsData(session: Session, state: UiState) {
         up(d.key);
         return rel;
     }
+    /**
+     * Every theorem whose proof uses this one, in any package Revival has loaded, open or not: each once. `whole` is
+     * whether that is every package it has. One that isn't loaded yet may use it too (the search's `warm` loads them).
+     */
+    function usedByAll(pkg: string, key: string): { theorems: Theorem[]; whole: boolean } {
+        const loads = new Set([session.loaded, ...session.loads.values(), ...session.browse.values()]);
+        const theorems = new Map<string, Theorem>();
+        const names = new Set<string>();
+        for (const L of loads) {
+            L.names.forEach((n) => names.add(n));
+            const d = L.byKey.get(key);
+            if (!d || pkgOf(d) !== pkg) continue; // another package's, of the same name
+            for (const k of L.usedBy.get(key) ?? []) theorems.set(gid(k, L), L.byKey.get(k)!);
+        }
+        const whole = [...session.open, ...session.packages.map((p) => p.cid)].every((n) => names.has(n));
+        return { theorems: [...theorems.values()], whole };
+    }
     /** A module's region in the graph, or a name part's (like Ethics): in the package that holds what is under it. */
     function regionOf(m: string): string {
         const d = currentLoad().decls.find((x) => underModule(x, m));
@@ -76,9 +94,13 @@ export function createTheoremsData(session: Session, state: UiState) {
         return text === null ? cur : appendDecl(cur, text);
     }
 
-    function knownAtoms() {
-        const n = new Map<string, number>();
-        for (const d of session.loaded.decls) {
+    /** Every symbol the set being worked in uses, and in how many theorems. Asked again at each key typed. */
+    function knownAtoms(): Map<string, number> {
+        const L = session.loaded;
+        let n = atomsIn.get(L);
+        if (n) return n;
+        atomsIn.set(L, (n = new Map<string, number>()));
+        for (const d of L.decls) {
             try {
                 for (const a of atomsOf(Unilog.syntax(d.prop))) n.set(a, (n.get(a) || 0) + 1);
             } catch {
@@ -87,6 +109,7 @@ export function createTheoremsData(session: Session, state: UiState) {
         }
         return n;
     }
+    const atomsIn = new WeakMap<Load, Map<string, number>>();
 
     /** Modules the proof names but the module being written in doesn't import, each with the names that need it. */
     function wantedImports(proof: string, file: string, mod: string): Map<string, Set<string>> {
@@ -117,6 +140,7 @@ export function createTheoremsData(session: Session, state: UiState) {
         underModule,
         inScope,
         related,
+        usedByAll,
         regionOf,
         withDecl,
         knownAtoms,
