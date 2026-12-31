@@ -1,0 +1,124 @@
+// The routes over real HTTP, on Vite's dev and preview servers as Revival configures them: who they answer.
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer, preview } from 'vite';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-http-'));
+const draft = path.join(home, 'draft');
+fs.mkdirSync(draft);
+fs.writeFileSync(path.join(draft, 'dpm.json'), '{ "deps": [] }\n');
+const module = path.join(draft, 'A.ul');
+fs.writeFileSync(module, 'a : p;\n');
+afterAll(() => fs.rmSync(home, { recursive: true, force: true }));
+
+interface Answer {
+    status: number;
+    headers: http.IncomingHttpHeaders;
+    body: string;
+}
+/** One request, with exactly these headers. The event stream never ends: its first bytes are its answer. */
+const ask = (port: number, method: string, url: string, headers: http.OutgoingHttpHeaders, body?: string | Buffer) =>
+    new Promise<Answer>((done, fail) => {
+        const req = http.request({ host: 'localhost', port, path: url, method, headers }, (res) => {
+            let text = '';
+            const end = () => done({ status: res.statusCode ?? 0, headers: res.headers, body: text });
+            res.setEncoding('utf8').on('data', (s: string) => {
+                text += s;
+                if (!res.headers['content-type']?.startsWith('text/event-stream')) return;
+                end();
+                req.destroy();
+            });
+            res.on('end', end);
+        });
+        req.on('error', fail);
+        req.end(body);
+    });
+const json = { 'content-type': 'application/json' };
+
+describe.each(['dev', 'preview'])('the %s server', (kind) => {
+    let port = 0;
+    let close: () => Promise<void>;
+    beforeAll(async () => {
+        const quiet = { logLevel: 'silent' } as const;
+        if (kind === 'dev') {
+            const cacheDir = path.join(home, 'cache');
+            const s = await createServer({ ...quiet, cacheDir, server: { port: 0, ws: false, watch: null } });
+            await s.listen();
+            port = (s.httpServer!.address() as AddressInfo).port;
+            close = () => s.close();
+        } else {
+            const outDir = path.join(home, 'dist');
+            fs.mkdirSync(outDir);
+            const s = await preview({ ...quiet, build: { outDir }, preview: { port: 0, open: false } });
+            port = (s.httpServer.address() as AddressInfo).port;
+            close = () => s.close();
+        }
+    }, 30_000);
+    afterAll(() => close());
+
+    const own = () => ({ origin: `http://localhost:${port}`, 'sec-fetch-site': 'same-origin' });
+    const post = (route: string, q: unknown, headers: http.OutgoingHttpHeaders = own()) =>
+        ask(port, 'POST', `/@revival/${route}`, { ...json, ...headers }, JSON.stringify(q));
+
+    it("answers Revival's own page, and programs that aren't browsers", async () => {
+        expect((await post('folders', { path: home })).status).toBe(200);
+        expect((await post('folders', { path: home }, {})).status).toBe(200);
+        expect((await ask(port, 'GET', '/@revival/events', own())).body).toContain('listening');
+    });
+
+    it('writes a large file as it was sent, whatever its characters', async () => {
+        await post('open', { path: draft });
+        const text = `# ${'—⊥∨∴é'.repeat(40_000)}\na : p;\n`;
+        const file = path.join(draft, 'Large.ul');
+        expect((await post('write', { folder: draft, file: 'Large.ul', text })).status).toBe(200);
+        expect(fs.readFileSync(file, 'utf8') === text).toBe(true); // not toEqual: the difference would be printed whole
+        fs.rmSync(file);
+    });
+
+    const others = (): [string, http.OutgoingHttpHeaders][] => [
+        ['a page the IPFS gateway serves', { origin: 'http://bafyabc.ipfs.localhost:8080' }],
+        ['another port', { origin: 'http://localhost:3000' }],
+        ['another site', { origin: 'https://example.com' }],
+        ['a sandboxed page', { origin: 'null' }],
+        ['a request that says only that it is cross-site', { 'sec-fetch-site': 'cross-site' }],
+        ['a request that says only that it is same-site', { 'sec-fetch-site': 'same-site' }],
+    ];
+    it('refuses every other page: to read, to write, to listen, and without a preflight', async () => {
+        await post('open', { path: draft });
+        for (const [who, headers] of others()) {
+            expect((await post('folders', { path: home }, headers)).status, who).toBe(403);
+            const write = { folder: draft, file: 'A.ul', text: 'owned : false;\n' };
+            expect((await post('write', write, headers)).status, who).toBe(403);
+            const plain = { ...headers, 'content-type': 'text/plain' };
+            expect((await ask(port, 'POST', '/@revival/write', plain, JSON.stringify(write))).status, who).toBe(403);
+            const events = await ask(port, 'GET', '/@revival/events', headers);
+            expect([events.status, events.body.includes('listening')], who).toEqual([403, false]);
+        }
+        expect(fs.readFileSync(module, 'utf8')).toBe('a : p;\n');
+    });
+
+    it('never tells a browser that another page may read its answers', async () => {
+        for (const [who, headers] of others()) {
+            const asks = { 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' };
+            for (const url of ['/@revival/folders', '/']) {
+                const pre = await ask(port, 'OPTIONS', url, { ...headers, ...asks });
+                expect(pre.headers['access-control-allow-origin'], who).toBeUndefined();
+                const got = await ask(port, 'GET', url, headers);
+                expect(got.headers['access-control-allow-origin'], who).toBeUndefined();
+            }
+        }
+    });
+
+    it('refuses plain-text and form posts whoever sends them, and hosts that only point here', async () => {
+        const q = JSON.stringify({ path: home });
+        for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data'])
+            expect((await ask(port, 'POST', '/@revival/folders', { 'content-type': type }, q)).status).toBe(405);
+        // DNS rebinding: a name of another site's that leads to this computer. The page's origin is then that name.
+        const rebound = { host: `evil.example:${port}`, origin: `http://evil.example:${port}` };
+        expect((await post('folders', { path: home }, rebound)).status).toBe(403);
+    });
+});
