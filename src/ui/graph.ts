@@ -3,6 +3,8 @@
 // another. Drag a node to move it and the rest follow; drag the background to pan; scroll to zoom. Used for the
 // theorems, modules and packages graphs.
 
+import '../styles/graph-labels.css';
+
 const NS = 'http://www.w3.org/2000/svg';
 export type Make = <K extends keyof SVGElementTagNameMap>(
     tag: K,
@@ -15,7 +17,8 @@ export const make: Make = (tag, attrs = {}, parent) => {
     if (parent) parent.appendChild(e);
     return e;
 };
-const still = matchMedia('(prefers-reduced-motion: reduce)');
+// Outside a browser (in the unit tests) there is nothing to move.
+const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: true };
 
 /**
  * Where a node drifts to, and how firmly (`s`, or `sx` and `sy` for each axis). With `in`, the place is from the
@@ -103,6 +106,25 @@ interface Group<N> extends GraphGroup {
     el: SVGGElement;
     circle: SVGCircleElement | SVGRectElement;
     text: SVGTextElement;
+    /** Whether it is the only region in the one round it. */
+    alone: boolean;
+    /** Which of its places its name takes (`namePlaces`). */
+    place: number;
+}
+
+/**
+ * A node's name, and the line under it if it has one: how far down it starts and ends, and how wide each is. A name
+ * with no line under it can go over its node instead (`over`).
+ */
+interface NodeText {
+    label: SVGTextElement;
+    sub: SVGTextElement | null;
+    over: boolean;
+    top: number;
+    mid: number;
+    end: number;
+    w: number;
+    subW: number;
 }
 
 interface Box {
@@ -117,6 +139,49 @@ interface Hull<N> {
     cy: number;
     R: number;
     box?: Box;
+}
+
+/** A name that could be shown, on screen: where it goes (the first of `at` that is free), in order of importance. */
+export interface Name {
+    id: string;
+    at: Box[];
+    /** Shown whatever it covers: the name of what is selected. */
+    always?: boolean;
+}
+
+/**
+ * Which names there is room for. Each in turn takes the first of its places where it covers no name placed before it
+ * and, when `dots` are given, no dot but its own. Gives the place each one takes, by id; the others are left out.
+ */
+export function namesThatFit(names: Name[], dots: (Box & { id: string })[] = [], taken: Box[] = []) {
+    // What is already there, by the squares of a grid it touches, so that each name is compared only with its neighbours.
+    const side = 80;
+    const grid = new Map<string, (Box & { id?: string })[]>();
+    const squares = (b: Box) => {
+        const out: string[] = [];
+        for (let i = Math.floor(b.x0 / side); i <= Math.floor(b.x1 / side); i++)
+            for (let j = Math.floor(b.y0 / side); j <= Math.floor(b.y1 / side); j++) out.push(`${i},${j}`);
+        return out;
+    };
+    const put = (b: Box & { id?: string }) => {
+        for (const q of squares(b)) (grid.get(q) ?? grid.set(q, []).get(q)!).push(b);
+    };
+    const free = (b: Box, id: string) =>
+        !squares(b).some((q) =>
+            grid.get(q)?.some((o) => o.id !== id && b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1),
+        );
+    dots.forEach(put);
+    taken.forEach(put);
+    const out = new Map<string, number>();
+    for (const n of names) {
+        let i = n.at.findIndex((b) => free(b, n.id));
+        if (i < 0 && n.always) i = 0;
+        if (i < 0) continue;
+        out.set(n.id, i);
+        const { x0, y0, x1, y1 } = n.at[i]!;
+        put({ x0, y0, x1, y1 });
+    }
+    return out;
 }
 
 export interface GraphOptions<N> {
@@ -153,6 +218,15 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     private alpha = 0;
     private alphaTarget = 0;
     private frame = 0;
+    private texts = new Map<string, NodeText>();
+    /** The regions as they were last drawn. */
+    private drawn: Hull<T & Placed>[] = [];
+    /** The nodes selected, and the ones lit with them: their names come first. */
+    private chosen = new Set<string>();
+    private lit = new Set<string>();
+    private markedGroup: string | null = null;
+    /** How much names are enlarged now, against the zoom. */
+    private enlarged = 1;
     private W = 0;
     private H = 0;
     private readonly view: SVGGElement;
@@ -310,6 +384,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.labelLayer.textContent = '';
         this.linkLayer.textContent = '';
         this.nodeLayer.textContent = '';
+        this.texts.clear();
         // Outer groups first, so the circles inside them are drawn on top.
         const parentOf = (g: GraphGroup) => (g.parent != null ? this.groupById.get(g.parent) : undefined);
         const depth = (g: GraphGroup): number => {
@@ -324,6 +399,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                 const ng = n.group != null ? this.groupById.get(n.group) : undefined;
                 return !!ng && within(ng, g);
             });
+            g.alone = this.groups.filter((c) => c.parent === g.parent).length === 1;
             g.lineage = this.groups.filter((a) => within(g, a) || within(a, g));
         }
         for (const g of [...this.groups].sort((a, b) => a.depth - b.depth)) {
@@ -350,6 +426,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                 this.labelLayer,
             );
             g.text.textContent = g.label;
+            g.place = 0;
         }
         for (const l of this.groupLinks)
             l.el = make(
@@ -377,7 +454,22 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                 this.nodeLayer,
             );
             this.o.renderNode(n.el, n, make);
+            const label = n.el.querySelector<SVGTextElement>('text.label');
+            if (!label) continue;
+            const sub = n.el.querySelector<SVGTextElement>('text.sub');
+            const mid = Number(label.getAttribute('y')) + 4;
+            this.texts.set(n.id, {
+                label,
+                sub,
+                over: false,
+                top: n.r + 3,
+                mid,
+                end: sub ? Number(sub.getAttribute('y')) + 4 : mid,
+                w: n.labelWidth ?? (label.textContent?.length ?? 0) * 7.5,
+                subW: (sub?.textContent?.length ?? 0) * 6.4,
+            });
         }
+        this.enlarged = 1;
     }
 
     private reheat(a: number): void {
@@ -692,23 +784,136 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         return [...out.values()];
     }
 
-    private draw(): void {
+    /** Pans and zooms to where the view is. Names keep their size on screen, however far out it is zoomed. */
+    private drawView(): void {
         this.view.setAttribute('transform', `translate(${this.tx},${this.ty}) scale(${this.k})`);
-        this.svg.classList.toggle('far', this.k < 0.6);
+        const f = Math.max(1, 1 / this.k);
+        if (f !== this.enlarged) {
+            this.enlarged = f;
+            for (const t of this.texts.values()) this.putText(t);
+        }
+        for (const h of this.drawn) {
+            const at = this.namePlaces(h, f);
+            const { x, y } = at[h.g.place] ?? at[0]!;
+            h.g.text.setAttribute('transform', `translate(${x},${y}) scale(${f})`);
+        }
+    }
+
+    /** Puts a node's name under it, or over it, at the size names are now. */
+    private putText(t: NodeText): void {
+        const f = this.enlarged;
+        const y = t.over ? -t.top - 2 * f - (t.mid - 4) * f : t.top * (1 - f);
+        for (const e of [t.label, t.sub]) e?.setAttribute('transform', `translate(0,${y}) scale(${f})`);
+    }
+
+    /**
+     * Where a region's name can go, the first choice first, when names are enlarged `f` times: where its text starts
+     * (or its middle, for a circle's) and the room it takes. A box's name is inside it, and moves out over its edge as
+     * the box gets too small to hold it.
+     */
+    private namePlaces({ g, cx, cy, R, box }: Hull<T & Placed>, f: number): (Box & { x: number; y: number })[] {
+        const w = g.label.length * (g.box ? 8.8 : 7.4) * f;
+        const place = (x: number, y: number, left: number) => ({
+            x,
+            y,
+            x0: x - left,
+            x1: x - left + w,
+            y0: y - (g.box ? 14 : 12) * f,
+            y1: y + 4 * f,
+        });
+        if (box) {
+            const out = Math.min(1, (f - 1) / 0.6);
+            return g.rect
+                ? [place(box.x0 + 12 * (1 - out), box.y1 - 9 + (9 + 13 * f) * out, 0)]
+                : [place(box.x0 + 20 * (1 - out), box.y0 + 26 - (26 + 6 * f) * out, 0)];
+        }
+        const over = place(cx, cy - R - 8, w / 2),
+            inside = place(cx, cy - R + 4 + 12 * f, w / 2);
+        const under = place(cx, cy + R + 4 + 13 * f, w / 2);
+        if (g.under) return [under];
+        // Under it only when it is alone: else it would read as the name of a circle below. Inside it only where no
+        // node is.
+        const clear = g.members.every(
+            (n) => n.x + n.r < inside.x0 || n.x - n.r > inside.x1 || n.y + n.r < inside.y0 || n.y - n.r > inside.y1,
+        );
+        return [over, ...(clear ? [inside] : []), ...(g.alone ? [under] : [])];
+    }
+
+    /**
+     * Chooses the names to show: every one there is room for on screen. First what is selected, then drafts, modules
+     * from the outside in, packages, and then nodes: the ones lit, then the biggest, which most depend on.
+     */
+    private chooseNames(): void {
+        const k = this.k,
+            f = Math.max(1, 1 / k);
+        const px = (b: Box): Box => ({ x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k });
+        const rank = (g: Group<T & Placed>) =>
+            g.id === this.markedGroup ? -1 : g.box ? 0 : g.rect ? 100 : 1 + g.depth;
+        const hulls = [...this.drawn].sort((a, b) => rank(a.g) - rank(b.g));
+        const regions = hulls.map((h) => ({
+            id: h.g.id,
+            at: this.namePlaces(h, f).map(px),
+            always: h.g.id === this.markedGroup,
+        }));
+        const groupAt = namesThatFit(regions);
+        for (const { g } of hulls) {
+            g.place = groupAt.get(g.id) ?? 0;
+            g.text.classList.toggle('crowded', !groupAt.has(g.id));
+        }
+        const taken = regions.filter((r) => groupAt.has(r.id)).map((r) => r.at[groupAt.get(r.id)!]!);
+
+        const weight = (n: T) => (this.chosen.has(n.id) ? 2 : this.lit.has(n.id) ? 1 : 0);
+        const nodes = [...this.nodes].sort(
+            (a, b) => weight(b) - weight(a) || b.r - a.r || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+        );
+        const names: Name[] = [],
+            subs: Name[] = [];
+        for (const n of nodes) {
+            const t = this.texts.get(n.id);
+            if (!t) continue;
+            const line = (w: number, from: number, to: number) =>
+                px({
+                    x0: n.x - (w * f) / 2,
+                    x1: n.x + (w * f) / 2,
+                    y0: n.y + t.top + (from - t.top) * f,
+                    y1: n.y + t.top + (to - t.top) * f,
+                });
+            const at = [line(t.w, t.top, t.mid)];
+            if (!t.sub) {
+                const w = (t.w * f) / 2;
+                const y1 = n.y - t.top + 2 * f;
+                at.push(px({ x0: n.x - w, x1: n.x + w, y0: y1 - (t.mid - t.top) * f, y1 }));
+            }
+            names.push({ id: n.id, at, always: this.chosen.has(n.id) });
+            if (t.sub) subs.push({ id: `${n.id} sub`, at: [line(t.subW, t.mid, t.end)] });
+        }
+        const dots = this.nodes.map((n) => ({
+            id: n.id,
+            ...px({ x0: n.x - n.r, y0: n.y - n.r, x1: n.x + n.r, y1: n.y + n.r }),
+        }));
+        // The line under a name comes after every name.
+        const nodeAt = namesThatFit([...names, ...subs], dots, taken);
+        for (const [id, t] of this.texts) {
+            t.label.classList.toggle('crowded', !nodeAt.has(id));
+            if (t.over !== (nodeAt.get(id) === 1)) {
+                t.over = !t.over;
+                this.putText(t);
+            }
+            t.sub?.classList.toggle('crowded', !nodeAt.has(id) || !nodeAt.has(`${id} sub`));
+        }
+        this.drawView();
+    }
+
+    private draw(): void {
         for (const g of this.groups) g.el.style.display = g.text.style.display = 'none';
         const set = (e: Element, attrs: Record<string, number>) => {
             for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
         };
-        const hulls = this.hulls();
+        const hulls = (this.drawn = this.hulls());
         for (const { g, cx, cy, R, box } of hulls) {
             g.el.style.display = g.text.style.display = '';
-            if (box) {
-                set(g.circle, { x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 });
-                set(g.text, g.rect ? { x: box.x0 + 12, y: box.y1 - 9 } : { x: box.x0 + 20, y: box.y0 + 26 });
-                continue;
-            }
-            set(g.circle, { cx, cy, r: R });
-            set(g.text, { x: cx, y: g.under ? cy + R + 17 : cy - R - 8 });
+            if (box) set(g.circle, { x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 });
+            else set(g.circle, { cx, cy, r: R });
         }
         // An arrow from box to box: from where the line between their middles leaves one to where it meets the other.
         const boxOf = new Map(hulls.filter((h) => h.box).map((h) => [h.g.id, h]));
@@ -756,6 +961,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             } else l.el.setAttribute('d', `M${x1},${y1} L${x2},${y2}`);
         }
         for (const n of this.nodes) n.el.setAttribute('transform', `translate(${n.x},${n.y})`);
+        this.chooseNames();
     }
 
     /** Marks one group's region as selected (or none). */
@@ -764,6 +970,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             g.el.classList.toggle('on', g.id === id);
             g.text.classList.toggle('on', g.id === id);
         }
+        this.markedGroup = id;
+        this.chooseNames();
     }
 
     /** Marks the selected node and the ones related to it; the rest fade. `off` fades nodes a filter hides. */
@@ -787,6 +995,9 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             l.el.classList.toggle('dim', (sel != null && !on) || off.has(l.source) || off.has(l.target));
             l.el.setAttribute('marker-end', `url(#${this.svg.id}-arrow${on ? 'hl' : ''})`);
         }
+        this.chosen = new Set([...(sel ? [sel] : []), ...also]);
+        this.lit = related;
+        this.chooseNames();
     }
 
     flash(id: string): void {
@@ -814,7 +1025,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.k = k;
         this.autoFit = false;
         this.focusId = null;
-        this.draw();
+        this.chooseNames();
     }
 
     private world(e: PointerEvent): [number, number] {
@@ -893,7 +1104,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             } else {
                 this.tx = drag.tx + e.clientX - drag.x;
                 this.ty = drag.ty + e.clientY - drag.y;
-                this.draw();
+                this.drawView();
             }
         });
         const end = (e: PointerEvent) => {
