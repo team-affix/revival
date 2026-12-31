@@ -128,9 +128,10 @@ export function host(samples: Samples): Plugin {
             res.statusCode = 405;
             return res.end();
         }
-        let body = '';
-        req.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
-        req.on('end', () => void reply(url, body, res));
+        // Decoded whole: a character of several bytes can be split between two chunks.
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => void reply(url, Buffer.concat(chunks).toString('utf8'), res));
     }
 
     /** A folder the page opened: the only ones Revival writes to. */

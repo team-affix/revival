@@ -70,6 +70,15 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
         expect((await ask(port, 'GET', '/@revival/events', own())).body).toContain('listening');
     });
 
+    it('writes a large file as it was sent, whatever its characters', async () => {
+        await post('open', { path: draft });
+        const text = `# ${'—⊥∨∴é'.repeat(40_000)}\na : p;\n`;
+        const file = path.join(draft, 'Large.ul');
+        expect((await post('write', { folder: draft, file: 'Large.ul', text })).status).toBe(200);
+        expect(fs.readFileSync(file, 'utf8') === text).toBe(true); // not toEqual: the difference would be printed whole
+        fs.rmSync(file);
+    });
+
     const others = (): [string, http.OutgoingHttpHeaders][] => [
         ['a page the IPFS gateway serves', { origin: 'http://bafyabc.ipfs.localhost:8080' }],
         ['another port', { origin: 'http://localhost:3000' }],
