@@ -154,7 +154,8 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
 
     const rebase = async (to: string) => {
         await page.locator('#pack-status [data-act="pkg-of"]').click();
-        await page.locator(`#pstage .node[data-id="${root}"] .body`).click({ force: true });
+        // Not forced: the graph may still be gliding to where it goes, and a forced click lands where the node was.
+        await page.locator(`#pstage .node[data-id="${root}"] .body`).click();
         await page.locator('#pside [data-act="rebase"]').click();
         await page.locator('#r-from').selectOption(ETHICS_CORE);
         await page.locator('#r-to').selectOption(to);
