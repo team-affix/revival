@@ -167,26 +167,30 @@ fresh('many packages are a list, to filter and open', async ({ page }) => {
     expect(l!.x + l!.width).toBeLessThanOrEqual(p!.x);
 });
 
-fresh('while it gets what a package needs, it says so, and offers nothing that would do nothing', async ({ page }) => {
+fresh('while it gets what a package needs, it says so, and can be stopped', async ({ page }) => {
     const gone = `bafybei${'c'.repeat(52)}`;
     const cid = many(1)[0]!.cid;
-    let answer: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => (answer = resolve));
+    let asked = 0;
     await page.route('**/@revival/get', async (r) => {
-        await held;
-        await r.fulfill({ json: { packages: [], missing: [gone] } });
+        // The first is never answered.
+        if (asked++) await r.fulfill({ json: { packages: [], missing: [gone] } });
     });
     await nodeHas(page, [{ cid, deps: [gone], kept: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
     await page.locator('#pstage .node .body').click({ force: true });
     const why = page.locator('#pside .note.bad').first();
     await expect(why).toContainText('Getting what it needs: …cccccccc');
-    // Cancel, once it is there, gives up at once.
-    const cancel = page.locator('#pside [data-act="pkg-cancel"]');
-    if (await cancel.count()) {
-        await cancel.click();
-        await expect(why).toContainText("Can't be read yet: it needs …cccccccc.");
-    } else {
-        answer();
-        await expect(why).toContainText("which couldn't be found");
-    }
+    await page.locator('#pside [data-act="pkg-cancel"]').click();
+    await expect(why).toContainText("Can't be read yet: it needs …cccccccc.");
+    await why.locator('button', { hasText: 'Get it' }).click();
+    await expect(why).toContainText("which couldn't be found");
+});
+
+fresh("says how many of the node's packages couldn't be read", async ({ page }) => {
+    const api = 'http://127.0.0.1:5001';
+    const unread = [{ cid: `bafybei${'d'.repeat(52)}`, error: 'timed out' }];
+    await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
+    await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages: many(2), unread } }));
+    await page.reload();
+    await page.locator('#v-packages').click();
+    await expect(page.locator('#punread')).toHaveText("1 package in your node couldn't be read. Try again");
 });

@@ -10,16 +10,14 @@ import type { Tip } from '../shell/tip';
 import { ForceGraph, type GraphLink } from '../ui/graph';
 import { $, esc, field } from '../ui/html';
 import { groupPackages, titleOfModules, type PackageGroup } from './groups';
-import { withKeeping } from './keeping';
 import { differsHtml, packageList, showsAsList, wirePackageList } from './picker';
 import { rebaseLine, rebaseView, type RebaseRun } from './rebase-view';
 import { badgesOf } from './words';
 
-export function createPackagesView({ session, state, nav, parts, packages }: App, tip: Tip) {
+export function createPackagesView({ session, state, nav, parts, packages: data }: App, tip: Tip) {
     const { browseLoad, cidOf, colorOf, depsOf, holderOf, holds, isLocal, known, loadOf, local, modulesOf } = session;
     const { titleOf, wants } = session;
-    const data = withKeeping(packages, session);
-    const { getMissing, notFound, pkgCount, pkgLayout, pkgRelated } = packages;
+    const { getMissing, notFound, pkgCount, pkgLayout, pkgRelated } = data;
     const nicks = nicknames();
     const { nodeLine, pkgChip, unread } = parts;
 
@@ -45,7 +43,10 @@ export function createPackagesView({ session, state, nav, parts, packages }: App
     const list = document.createElement('div');
     list.id = 'plist';
     list.hidden = true;
-    $('pcanvas').append(list);
+    // The packages the node has that can't be shown are said, not left out in silence.
+    const unreadLine = document.createElement('p');
+    unreadLine.id = 'punread';
+    $('pcanvas').append(unreadLine, list);
     const line = document.createElement('div');
     line.id = 'rebase-line';
     line.setAttribute('role', 'status');
@@ -117,6 +118,10 @@ export function createPackagesView({ session, state, nav, parts, packages }: App
     }
     /** Draws the graph, or the list in its place. */
     function renderPkgs(fit: boolean) {
+        const bad = data.unread;
+        unreadLine.innerHTML = bad.length
+            ? `<span title="${esc(bad.map((u) => `${u.cid}: ${u.error}`).join('\n'))}">${bad.length} package${bad.length === 1 ? '' : 's'} in your node couldn't be read.</span> <button type="button" class="linkish" data-act="node">Try again</button>`
+            : '';
         const shown = new Set([...session.open, ...session.packages.map((p) => p.cid)]).size;
         const asList = shown > 0 && showsAsList(shown, phone.matches);
         list.hidden = !asList;
@@ -267,7 +272,7 @@ export function createPackagesView({ session, state, nav, parts, packages }: App
     ): string {
         if (data.keeping.has(n))
             return `<span class="note" role="status">Keeping it and what it depends on… ${button('pkg-cancel', 'Cancel', 'linkish')}</span>`;
-        if (kept === undefined || !('keep' in packages)) return '';
+        if (kept === undefined) return '';
         if (!kept) return button('keep', 'Keep', 'ghost', 'Your IPFS node keeps it, and everything it depends on');
         return button('stop-keeping', stopping === n ? 'Click again to stop keeping it' : 'Stop keeping');
     }

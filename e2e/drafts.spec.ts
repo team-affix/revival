@@ -209,3 +209,22 @@ fresh('a rebase goes on while something else is looked at, and its result waits'
     await page.locator('#pside [data-act="rebase"]').click();
     await expect(page.locator('#pside')).toContainText('It depends on nothing');
 });
+
+fresh('stops keeping a package on the second click, and keeps it again, on a real node', async ({ page }) => {
+    await needsNode(page);
+    await page.locator('#v-packages').click();
+    await page.locator(`#pstage .node[data-id="${LOGIC}"] .body`).click({ force: true });
+    const side = page.locator('#pside');
+    const badge = side.locator('.badge').first();
+    const stop = side.locator('[data-act="stop-keeping"]');
+    await expect(badge).toHaveText('Kept');
+    await stop.click();
+    await expect(stop).toHaveText('Click again to stop keeping it');
+    await expect(side).toContainText('Your node may delete its copy.');
+    await expect(badge).toHaveText('Kept'); // one click does nothing yet
+    await stop.click();
+    await expect(badge).toHaveText('Not kept');
+    await side.locator('[data-act="keep"]').click();
+    await expect(badge).toHaveText('Kept');
+    await expect(stop).toHaveText('Stop keeping');
+});

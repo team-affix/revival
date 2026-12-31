@@ -3,7 +3,6 @@
 import { CID_END, shortCid } from '../model/packages';
 import type { PackagesData } from '../packages/data';
 import { readLine } from '../packages/words';
-import { withKeeping } from '../packages/keeping';
 import { clean, type Session } from '../session/session';
 import { $, esc } from '../ui/html';
 import type * as Unilog from '../unilog';
@@ -31,8 +30,7 @@ export const more = (kind: string, html: string) =>
         ? `<details class="more" data-more="${kind}"${moreOpen.has(kind) ? ' open' : ''}><summary>More</summary>${html}</details>`
         : '';
 
-export function createParts(session: Session, packages: PackagesData) {
-    const data = withKeeping(packages, session);
+export function createParts(session: Session, data: PackagesData) {
     const { cidOf, colorOf, holds, isLocal, known, relFile, titleOf } = session;
 
     const dot = (n: string) => `<i class="dot" style="--c:${colorOf(n)}"></i>`;
@@ -45,7 +43,7 @@ export function createParts(session: Session, packages: PackagesData) {
             ? `<span class="chip missing" title="${esc(n)}: not on this computer, so modules that import from it can't be read">${esc(shortCid(n))} (missing)</span>`
             : `<button type="button" class="chip" data-act="pkg-of" data-pkg="${esc(n)}" title="${esc(isLocal(n) ? n : cidOf(n))}: ${esc(holds(n, 99))}">${dot(n)}${esc(titleOf(n))}</button>`;
     /** Why some of a published package isn't shown, if so: what it depends on is missing, or it doesn't check. */
-    const unread = (n: string): string => readLine(data.readState(n), n, 'cancel' in packages);
+    const unread = (n: string): string => readLine(data.readState(n), n);
     /** The IPFS node, in a line: shown only when it doesn't answer, since then packing and rebasing can't work. */
     function nodeLine(): string {
         const n = session.node;
