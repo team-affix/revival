@@ -27,10 +27,10 @@ export function createPopups(
     alsoPops: Map<string, HTMLElement>,
     { tgraph, pgraph, mgraph }: Graphs,
 ) {
-    /** Where a theorem is drawn: its node in the graph, or its card. */
+    /** Where a theorem is drawn: its node in the graph (without its name, which can be far wider), or its card. */
     const drawnAt = (key: string): Element | null =>
         state.mode === 'graph'
-            ? document.querySelector(`#stage .node[data-id="${CSS.escape(gid(key))}"]`)
+            ? document.querySelector(`#stage .node[data-id="${CSS.escape(gid(key))}"] .body`)
             : document.querySelector(`#cards .card[data-key="${CSS.escape(key)}"]`);
     /** What a pop-up stands beside while it shows what was clicked: the thing itself, wherever it is now. */
     function followed(id: string): Element | null {
@@ -41,8 +41,8 @@ export function createPopups(
             if (state.setSel) return q('#scopes .ws.cur');
             return null;
         }
-        if (id === 'pside') return state.pkgSel ? q(`#pstage .node[data-id="${CSS.escape(state.pkgSel)}"]`) : null;
-        return state.modGraphSel ? q(`#mstage .node[data-id="${CSS.escape(state.modGraphSel)}"]`) : null;
+        if (id === 'pside') return state.pkgSel ? q(`#pstage .node[data-id="${CSS.escape(state.pkgSel)}"] .body`) : null;
+        return state.modGraphSel ? q(`#mstage .node[data-id="${CSS.escape(state.modGraphSel)}"] .body`) : null;
     }
     // The button that opened the last form: any button outside the pop-ups and the graphs.
     let opener: Element | null = null;

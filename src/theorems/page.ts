@@ -3,6 +3,7 @@ import type { TheoremsData } from './data';
 import { createTheoremsForms } from './forms';
 import { createTheoremsPopup } from './popup';
 import { createTheoremsView, type TheoremsView } from './view';
+import { pkgOf } from '../session/session';
 import type { Acts, App, Page, Target } from '../shell/page';
 import type { Kind, Mode, Scope } from '../shell/state';
 import type { Tip } from '../shell/tip';
@@ -33,7 +34,11 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
     function found(pkg: string, key: string) {
         if (writing()) return forms.pick(key);
         if (state.form) forms.closeForm();
-        const set = session.mine ? setHolding(pkg) : undefined;
+        // An open set can hold the package and still not have the theorem: something it rests on may be missing there.
+        const set = [session.mine, ...session.open].find((r) => {
+            const d = r && session.loadOf(r).byKey.get(key);
+            return d && pkgOf(d) === pkg;
+        });
         const was = state.scope;
         if (set) {
             if (set !== session.mine) nav.activate(set);
@@ -44,7 +49,8 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         state.modSel = null;
         state.setSel = false;
         nav.setView('beliefs', state.scope !== was);
-        view.select(key);
+        view.select(key, false);
+        view.frame(pkg, key);
     }
 
     /** The theorems of one module, in the belief set that holds it: the one being worked in if it can. */
@@ -55,7 +61,7 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         if (set) {
             if (set !== session.mine) nav.activate(set);
             state.scope = { kind: 'module', name: module };
-        } else state.scope = { kind: 'browse', name: pkg };
+        } else state.scope = { kind: 'browse', name: pkg, module };
         nav.setView('beliefs', true);
     }
 
@@ -76,6 +82,12 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         cancel: forms.closeForm,
         delete: (el) => void forms.deleteTheorem(el),
         close,
+        'stop-looking': () => {
+            state.scope = { kind: 'all' };
+            state.sel = null;
+            state.modSel = null;
+            nav.render(true);
+        },
         'scope-module': (el) => {
             state.scope = { kind: 'module', name: el.dataset.name ?? '' };
             nav.render(true);
@@ -105,7 +117,8 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
             state.setSel = true;
             const whole = state.scope.kind !== 'all';
             state.scope = { kind: 'all' };
-            return void nav.render(whole);
+            nav.render(whole);
+            return view.frame(data.ws);
         }
         if (data.key && t.classList.contains('card') && view.adding(e) && !state.form)
             return view.toggleChosen(data.key);

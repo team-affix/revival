@@ -1341,6 +1341,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             e.target instanceof Element ? e.target.closest<SVGElement>(sel) : null;
         let drag: {
             n: (T & Placed) | undefined;
+            /** The region whose name it began on. */
+            label: string | undefined;
             x: number;
             y: number;
             tx: number;
@@ -1351,15 +1353,12 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         } | null = null;
         svg.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
-            const label = closest(e, '.hull-label');
-            if (label) {
-                e.preventDefault();
-                this.o.onGroupClick?.(label.dataset.group!);
-                return;
-            }
+            // A region's name is a button, but dragging it pans, as beside it: names can fill much of the view.
+            const label = closest(e, '.hull-label')?.dataset.group;
+            if (label !== undefined) e.preventDefault();
             const g = closest(e, '.node');
             const n = g ? this.byId.get(g.dataset.id!) : undefined;
-            drag = { n, x: e.clientX, y: e.clientY, tx: this.tx, ty: this.ty, moved: false };
+            drag = { n, label, x: e.clientX, y: e.clientY, tx: this.tx, ty: this.ty, moved: false };
             if (!n && e.shiftKey && this.o.onBoxSelect) drag.box = make('rect', { class: 'select-box' }, svg);
             svg.setPointerCapture(e.pointerId);
             svg.classList.add(n ? 'dragging-node' : drag.box ? 'boxing' : 'panning');
@@ -1435,7 +1434,9 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                 this.layout.alphaTarget = 0;
                 this.start();
             }
-            if (!d.moved && e.type === 'pointerup') this.o.onClick(d.n ? d.n.id : null, e);
+            if (d.moved || e.type !== 'pointerup') return;
+            if (d.label !== undefined) this.o.onGroupClick?.(d.label);
+            else this.o.onClick(d.n ? d.n.id : null, e);
         };
         svg.addEventListener('pointerup', end);
         svg.addEventListener('pointercancel', end);

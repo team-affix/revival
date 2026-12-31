@@ -398,3 +398,26 @@
         animation: none;
     }
 }
+
+/* A theorem's pop-up: what it says, in words, over how Unilog has it. */
+.in-words {
+    margin: 10px 0 4px;
+    font-size: 17px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.note.where {
+    margin: 12px 0 0;
+}
+/* A package looked at on its own, in the left column, and the button that stops it. */
+#scopes .looking {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+#scopes .looking .x {
+    flex: none;
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+}

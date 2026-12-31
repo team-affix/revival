@@ -125,8 +125,8 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
     }
 
     /**
-     * A theorem's pop-up. First, the theorem as Unilog has it: its proposition and its proof, as written, and its
-     * name; the laid-out readings, and the rest, are under More. One of `several` selected closes on its own.
+     * A theorem's pop-up. First what it says, in words, then the theorem as Unilog has it: its proposition and its proof,
+     * as written, and its name; then where it is and what it rests on. The laid-out readings, and the rest, are under More. One of `several` selected closes on its own.
      */
     function theoremPop(d: Theorem, L: Load, several: boolean): string {
         const browse = state.scope.kind === 'browse';
@@ -161,11 +161,12 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
                   )
                   .join('');
         return (
-            `<div class="side-head"><span class="badge ${contra ? 'contra' : browse ? 'browse' : d.kind === 'axiom' ? 'ax' : 'inf'}" style="--c:${colorOf(pkg)}">${browse ? 'Outside the set · ' : ''}${contra ? '⊥ Contradiction' : d.kind === 'axiom' ? 'Axiom' : '∴ Inference'}</span>` +
+            `<div class="side-head"><span class="badge ${contra ? 'contra' : d.kind === 'axiom' ? 'ax' : 'inf'}" style="--c:${colorOf(pkg)}">${contra ? '⊥ Contradiction' : d.kind === 'axiom' ? 'Axiom' : '∴ Inference'}</span>` +
             `<span class="grow"></span>${mine ? `<button type="button" class="ghost small" data-act="edit">Edit</button>` : ''}` +
             (several
                 ? `<button type="button" class="x" data-act="unchoose" data-key="${esc(d.key)}" aria-label="Close this one">×</button></div>`
                 : `<button type="button" class="x" data-act="close" aria-label="Close">×</button></div>`) +
+            `<p class="in-words">${reading(d.view || d.prop)}</p>` +
             `<div class="fields">` +
             box(
                 'Proposition',
@@ -175,6 +176,18 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
             (d.kind === 'inference' ? box('Proof', proof) : '') +
             box('Name', d.name) +
             `</div>` +
+            `<p class="note where">${esc(d.module)}, in ${parts.pkgChip(pkg)}</p>` +
+            (rests.length
+                ? `<h3>Rests on ${rests.length} axiom${rests.length === 1 ? '' : 's'}</h3><div class="chips">${rests
+                      .slice(0, 6)
+                      .map(
+                          (k) =>
+                              `<button type="button" class="chip" data-key="${esc(k)}" title="${esc(k)}">${esc(L.byKey.get(k)?.name ?? k)}</button>`,
+                      )
+                      .join(
+                          '',
+                      )}${rests.length > 6 ? `<span class="note">and ${rests.length - 6} more</span>` : ''}</div>`
+                : '') +
             (contra && !browse ? refuteSection(d, L, rests, targets) : '') +
             more(
                 // Alone, More stays open for every theorem once opened; with several, each pop-up has its own.
@@ -192,7 +205,7 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
                     `<h3>Used by ${usedBy.length}</h3>` +
                     (usedBy.length
                         ? `<ul class="links">${usedBy.map(link).join('')}</ul>`
-                        : `<p class="note">Nothing uses it yet.</p>`) +
+                        : `<p class="note">Nothing here uses it.</p>`) +
                     `<div class="btn-row"><button type="button" class="ghost" data-copy="${esc(source)}">Copy source</button>${copies}</div>`,
             )
         );
