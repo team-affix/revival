@@ -75,6 +75,7 @@ export function startApp(host: Host): void {
     });
     const acts: Acts = {
         ...opening.acts,
+        ...results.acts,
         ...theorems.acts,
         ...modules.acts,
         ...packagesPage.acts,
