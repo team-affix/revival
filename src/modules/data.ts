@@ -1,20 +1,9 @@
 // Modules, for the Modules page: every module on this computer, and what each imports. No drawing.
 import { type Held, importers, type Module, modulesIn } from '../model/modules';
-import { type Files, type Host, shortCid, WriteConflict } from '../model/packages';
-import { importsOf, moduleOfPath } from '../model/source';
+import { type Host, shortCid, WriteConflict } from '../model/packages';
 import type { PackagesData } from '../packages/data';
-import { base, clean, type Load, pkgOf, type Session, writeFailed } from '../session/session';
+import { base, clean, type Load, type Session, writeFailed } from '../session/session';
 import type { ModuleImport, ModuleReading, ModuleRef, ModuleView, PackageRef } from './popup';
-
-export const modId = (pkg: string, m: string) => `${pkg}::${m}`;
-export interface ModuleInfo {
-    id: string;
-    pkg: string;
-    module: string;
-    file: string;
-    /** The modules it imports, as Unilog finds them from its package: ids, or the name when none is found. */
-    imports: string[];
-}
 
 /** A module, as the page draws it: what it imports, and how many theorems it holds or why it couldn't be read. */
 export interface ModuleFacts extends Module {
@@ -35,35 +24,7 @@ function aboutOf(text: string, firstDesc: string): string {
 
 export function createModulesData(session: Session, packages: PackagesData) {
     const { pkgLayout } = packages;
-    const { browseLoad, filesOf, holderOf, treeOf } = session;
-
-    const filesNow = (pkg: string): Files => (pkg === session.mine ? session.files : filesOf(pkg));
-    /** Every module on this computer: those in the open sets' trees, then those of pinned packages outside them. */
-    function allModules(): Map<string, ModuleInfo> {
-        const { tree, pins } = pkgLayout();
-        const out = new Map<string, ModuleInfo>();
-        const named = new Map<string, string[]>(); // package -> its modules
-        for (const pkg of [...tree, ...pins]) named.set(pkg, Object.keys(filesNow(pkg)).map(moduleOfPath));
-        // Unilog looks for an imported module in the package's own tree: the package, then what it depends on.
-        const find = (pkg: string, name: string) => {
-            const p = treeOf(pkg).find((q) => named.get(q)?.includes(name));
-            return p == null ? name : modId(p, name);
-        };
-        for (const pkg of [...tree, ...pins])
-            for (const [file, text] of Object.entries(filesNow(pkg))) {
-                const module = moduleOfPath(file);
-                const id = modId(pkg, module);
-                out.set(id, { id, pkg, module, file, imports: importsOf(text).map((m) => find(pkg, m)) });
-            }
-        return out;
-    }
-    const theoremsOf = (pkg: string, module: string) =>
-        (holderOf(pkg) || browseLoad(pkg)).decls.filter((d) => pkgOf(d) === pkg && d.module === module);
-    const modRelated = (mods: Map<string, ModuleInfo>, id: string) =>
-        new Set([
-            ...(mods.get(id)?.imports ?? []),
-            ...[...mods.values()].filter((m) => m.imports.includes(id)).map((m) => m.id),
-        ]);
+    const { filesOf, treeOf } = session;
 
     // ---------- Each module as Unilog reads it, in the tree it is shown in ----------
 
@@ -191,5 +152,5 @@ export function createModulesData(session: Session, packages: PackagesData) {
         return why;
     }
 
-    return { modules, near, view, look, remove, allModules, theoremsOf, modRelated };
+    return { modules, near, view, look, remove };
 }
