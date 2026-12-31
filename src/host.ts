@@ -13,19 +13,23 @@ import {
     WriteConflict,
 } from './model/packages';
 
-async function ask<T>(what: string, body: unknown): Promise<T> {
+/** Asks the host. Given up (`signal`), it fails with the signal's reason, and the host stops what it was doing. */
+async function ask<T>(what: string, body: unknown, signal?: AbortSignal): Promise<T> {
     let res: Response;
     try {
         res = await fetch(`./@revival/${what}`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(body),
+            signal,
         });
     } catch {
+        signal?.throwIfAborted();
         throw new Error("Revival can't reach the disk: start it with npm run dev.");
     }
     const data = (await res.json().catch(() => null)) as
         (T & { error?: string; conflict?: { file: string; now: string | null } }) | null;
+    signal?.throwIfAborted();
     if (!data) throw new Error("This Revival can't read folders from disk: start it with npm run dev.");
     if (data.conflict) throw new WriteConflict(data.conflict.file, data.conflict.now);
     if (!res.ok) throw new Error(data.error ?? `The disk didn't answer (${res.status}).`);
@@ -42,20 +46,23 @@ export const serverHost: Host = {
     },
     write: async (folder, file, text, was) => void (await ask<object>('write', { folder, file, text, was })),
     ping: () => ask<NodeLink>('ping', {}),
-    node: () => ask<NodeStatus>('node', {}),
-    get: (cid) => ask<Got>('get', { cid }),
-    create: (area, name, deps) => ask<Opened>('create', { area, name, deps }),
-    setDeps: (folder, deps) => ask<Opened>('deps', { folder, deps }),
-    pack: (folder) => ask<Package>('pack', { folder }),
-    unpack: (cid, area, name) => ask<Opened>('unpack', { cid, area, name }),
+    node: (signal) => ask<NodeStatus>('node', {}, signal),
+    get: (cid, signal) => ask<Got>('get', { cid }, signal),
+    keep: (cid, signal) => ask<string[]>('keep', { cid }, signal),
+    stopKeeping: async (cid, signal) => void (await ask<object>('unkeep', { cid }, signal)),
+    create: (area, name, deps, signal) => ask<Opened>('create', { area, name, deps }, signal),
+    setDeps: (folder, deps, signal) => ask<Opened>('deps', { folder, deps }, signal),
+    pack: (folder, signal) => ask<Package>('pack', { folder }, signal),
+    unpack: (cid, area, name, signal) => ask<Opened>('unpack', { cid, area, name }, signal),
     folders: (path) => ask<FolderList>('folders', path === undefined ? {} : { path }),
     drafts: (area) => ask<Draft[]>('drafts', { area }),
     makeFolder: async (parent, name) => (await ask<{ path: string }>('mkdir', { parent, name })).path,
-    async rebase(root, from, to, say) {
+    async rebase(root, from, to, say, signal) {
         const res = await fetch('./@revival/rebase', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ root, from, to }),
+            signal,
         });
         if (!res.ok || !res.body) {
             const data = (await res.json().catch(() => null)) as { error?: string } | null;
