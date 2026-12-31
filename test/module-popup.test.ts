@@ -119,7 +119,7 @@ describe('a Modules page with nothing in it', () => {
         expect(noModules({ node: null, packages: 0 })).toContain('Looking in your IPFS node…');
         expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain(node.api);
         expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain('data-act="node"');
-        expect(noModules({ node: { ...node, error: 'x', unlisted: true }, packages: 0 })).toContain(
+        expect(noModules({ node: { ...node, error: 'x', unlisted: 'no pin/ls' }, packages: 0 })).toContain(
             "answers, but doesn't let Revival list",
         );
         expect(noModules({ node, packages: 0 })).toContain('keeps no packages yet');
