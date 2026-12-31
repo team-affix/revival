@@ -176,7 +176,7 @@ export function modulePopup(m: ModuleView): string {
             ? `<button type="button" class="primary" data-act="mod-theorems" data-id="${esc(m.id)}">Show its theorems</button>`
             : '') +
         (m.draft && m.reading.k !== 'misnamed'
-            ? `<button type="button" class="${empty ? 'primary' : 'ghost'}" data-act="new-in" data-name="${esc(m.name)}">+ New theorem here</button>`
+            ? `<button type="button" class="${empty ? 'primary' : 'ghost'}" data-act="new-in" data-pkg="${esc(m.pkg.id)}" data-name="${esc(m.name)}">+ New theorem here</button>`
             : '');
     return (
         `<div class="side-head"><span class="badge mod">Module</span><span class="grow"></span>` +

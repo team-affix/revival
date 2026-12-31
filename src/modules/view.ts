@@ -1,17 +1,20 @@
 // The Modules page: every module, in its package, linked to what it imports, and the pop-up of the one clicked.
 import { createModulesData } from './data';
+import { noModules } from './empty';
+import { modulePopup, type ModuleView } from './popup';
 import type { ModNode } from '../shell/nodes';
 import type { Acts, App, Page } from '../shell/page';
-import { more, pkgRegion } from '../shell/parts';
+import { moreOpen, pkgRegion } from '../shell/parts';
 import type { Tip } from '../shell/tip';
 import { ForceGraph, type GraphGroup, type GraphLink } from '../ui/graph';
-import { $, esc } from '../ui/html';
+import { $ } from '../ui/html';
 
-export function createModulesView({ session, state, nav, parts, packages }: App, tip: Tip) {
+export function createModulesView({ host, session, state, nav, packages }: App, tip: Tip) {
     const { colorIndex, colorOf, isLocal, titleOf } = session;
-    const { dot } = parts;
     const { pkgLayout } = packages;
-    const { allModules, modRelated, theoremsOf } = createModulesData(session, packages);
+    const { modules, near, view, look, remove } = createModulesData(session, packages);
+    // How far deleting the module in the pop-up has gone: asked for once, or why it failed.
+    let deleting: NonNullable<ModuleView['draft']>['deleting'];
 
     const mgraph = new ForceGraph<ModNode>($<SVGSVGElement>('mstage'), {
         linkDistance: 70,
@@ -22,15 +25,10 @@ export function createModulesView({ session, state, nav, parts, packages }: App,
         labelRoom: 30,
         renderNode(g, n, make) {
             make('circle', { class: 'body', r: n.r }, g);
-            make('text', { class: 'count', y: 5 }, g).textContent = String(n.count);
+            make('text', { class: 'count', y: 5 }, g).textContent = n.count === null ? '?' : String(n.count);
             make('text', { class: 'label', y: n.r + 16 }, g).textContent = n.module;
         },
-        onClick: (id) => {
-            state.modGraphSel = id;
-            renderModSide();
-            const mods = allModules();
-            mgraph.highlight(id, id ? modRelated(mods, id) : new Set());
-        },
+        onClick: (id) => choose(id),
         onGroupClick: (id) => {
             state.pkgSel = id.slice('#pkg:'.length);
             nav.setView('packages');
@@ -40,7 +38,7 @@ export function createModulesView({ session, state, nav, parts, packages }: App,
 
     function renderModGraph(fit: boolean) {
         const { place, statusOf, clsOf, tree } = pkgLayout();
-        const mods = allModules();
+        const mods = modules();
         if (state.modGraphSel && !mods.has(state.modGraphSel)) state.modGraphSel = null;
         // Each package gets a place of its own, so that its modules stay together in its circle: the packages at one
         // depth are spread down their column, and pinned packages along a band above them all.
@@ -57,21 +55,24 @@ export function createModulesView({ session, state, nav, parts, packages }: App,
         const pinned = pkgs.filter((p) => !tree.includes(p));
         pinned.forEach((p, i) => spot.set(p, { x: (i - (pinned.length - 1) / 2) * 320, y: top, sx: 1, sy: 1 }));
         const nodes: ModNode[] = [...mods.values()].map((m) => {
-            const count = theoremsOf(m.pkg, m.module).length;
+            const { reading } = m;
+            const count = reading.k === 'read' ? reading.axioms + reading.inferences : null;
+            const says =
+                count === null ? "can't be read yet" : `${count === 0 ? 'no' : count} theorem${count === 1 ? '' : 's'}`;
             return {
                 t: 'mod',
                 id: m.id,
                 pkg: m.pkg,
-                module: m.module,
+                module: m.name,
                 count,
                 status: statusOf(m.pkg),
-                r: 13 + 2.6 * Math.sqrt(count),
+                r: 13 + 2.6 * Math.sqrt(count ?? 0),
                 group: pkgRegion(m.pkg),
                 anchor: spot.get(m.pkg),
-                labelWidth: m.module.length * 7.5,
+                labelWidth: m.name.length * 7.5,
                 cls: `p m ${clsOf(m.pkg)}`,
                 style: `--c:${colorOf(m.pkg)}`,
-                aria: `${m.module}, a module in ${titleOf(m.pkg)}: ${count} theorems, ${m.imports.length} imports`,
+                aria: `${m.name}, a module in ${titleOf(m.pkg)}: ${says}, ${m.imports.length} import${m.imports.length === 1 ? '' : 's'}`,
             };
         });
         const groups: GraphGroup[] = [...new Set(nodes.map((n) => n.pkg))].map((pkg) => ({
@@ -85,45 +86,30 @@ export function createModulesView({ session, state, nav, parts, packages }: App,
         const links: GraphLink[] = [];
         for (const m of mods.values())
             for (const i of m.imports)
-                if (mods.has(i)) links.push({ source: m.id, target: i, cls: tree.includes(m.pkg) ? '' : 'pin' });
+                if (i.k === 'found' && mods.has(i.id))
+                    links.push({ source: m.id, target: i.id, cls: tree.includes(m.pkg) ? '' : 'pin' });
         mgraph.setData(nodes, links, groups, { fit });
-        mgraph.highlight(state.modGraphSel, state.modGraphSel ? modRelated(mods, state.modGraphSel) : new Set());
+        mgraph.highlight(state.modGraphSel, state.modGraphSel ? near(state.modGraphSel, mods) : new Set());
+        const draft = session.mine && isLocal(session.mine) ? session.mine : undefined;
+        $('mempty').hidden = nodes.length > 0;
+        $('mempty').innerHTML = nodes.length
+            ? ''
+            : noModules({ node: session.node, packages: session.packages.length, draft });
     }
     function renderModSide() {
-        const mods = allModules();
         const id = state.modGraphSel;
-        const m = id ? mods.get(id) : undefined;
-        const chip = (x: string) => {
-            const t = mods.get(x);
-            return t
-                ? `<button type="button" class="chip" data-act="mod" data-id="${esc(x)}" title="In ${esc(titleOf(t.pkg))}">${dot(t.pkg)}${esc(t.module)}</button>`
-                : `<span class="chip missing" title="No package on this computer holds it">${esc(x)}</span>`;
-        };
-        if (!m) return void ($('mside').innerHTML = '');
-        const ds = theoremsOf(m.pkg, m.module);
-        const ax = ds.filter((d) => d.kind === 'axiom').length;
-        const users = [...mods.values()].filter((x) => x.imports.includes(m.id)).map((x) => x.id);
-        const where = isLocal(m.pkg) ? `${m.pkg}/${m.file}` : `deps/${m.pkg}/${m.file}`;
-        $('mside').innerHTML =
-            `<div class="side-head"><span class="badge mod">Module</span><span class="grow"></span>` +
-            `<button type="button" class="x" data-act="mod-close" aria-label="Close">×</button></div>` +
-            `<h2>${esc(m.module)}</h2>` +
-            `<div class="btn-row"><button type="button" class="primary" data-act="mod-theorems" data-id="${esc(m.id)}">Show its theorems</button></div>` +
-            more(
-                'modgraph',
-                `<dl class="facts"><dt>Package</dt><dd><button type="button" class="linkish" data-act="pkg-of" data-pkg="${esc(m.pkg)}">${dot(m.pkg)}${esc(titleOf(m.pkg))}</button></dd>` +
-                    `<dt>File</dt><dd><code>${esc(where)}</code></dd>` +
-                    `<dt>Axioms</dt><dd>${ax}</dd><dt>Inferences</dt><dd>${ds.length - ax}</dd>` +
-                    `<dt>Imports</dt><dd>${m.imports.length ? `<div class="chips">${m.imports.map(chip).join('')}</div>` : 'nothing'}</dd>` +
-                    `<dt>Imported by</dt><dd>${users.length ? `<div class="chips">${users.map(chip).join('')}</div>` : 'nothing'}</dd></dl>`,
-            );
+        if (id) look(id); // before view(), which then says that what it needs is being fetched
+        const m = id ? view(id) : undefined;
+        if (m?.draft) m.draft.deleting = deleting;
+        $('mside').innerHTML = m ? modulePopup({ ...m, more: moreOpen.has('module') }) : '';
     }
 
     /** Shows a module's pop-up, or puts it away, without drawing the graph again. */
     function choose(id: string | null) {
         state.modGraphSel = id;
+        deleting = undefined;
         renderModSide();
-        mgraph.highlight(id, id ? modRelated(allModules(), id) : new Set());
+        mgraph.highlight(id, id ? near(id, modules()) : new Set());
     }
     /** The same, and brings the module into view if it is out of view. */
     function reveal(id: string | null) {
@@ -131,13 +117,28 @@ export function createModulesView({ session, state, nav, parts, packages }: App,
         if (id) mgraph.reveal(id);
     }
 
+    /** Deletes a draft's module, once asked for twice. */
+    async function deleteModule(id: string, sure: boolean) {
+        if (!sure) {
+            deleting = { k: 'sure' };
+            return renderModSide();
+        }
+        const why = await remove(id, host);
+        if (state.modGraphSel === id) {
+            deleting = why ? { k: 'failed', why } : undefined;
+            if (!why) state.modGraphSel = null;
+        }
+        nav.render();
+    }
+
     const acts: Acts = {
         mod: (el) => nav.go({ view: 'modules', id: el.dataset.id ?? null }),
         'mod-close': () => choose(null),
         'mod-theorems': (el) => {
-            const m = allModules().get(el.dataset.id ?? '');
-            if (m) nav.go({ view: 'theorems', pkg: m.pkg, module: m.module });
+            const m = modules().get(el.dataset.id ?? '');
+            if (m) nav.go({ view: 'theorems', pkg: m.pkg, module: m.name });
         },
+        'mod-delete': (el) => void deleteModule(el.dataset.id ?? '', el.dataset.sure === 'yes'),
     };
     const page: Page = {
         render(fit = false) {
