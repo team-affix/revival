@@ -61,6 +61,40 @@ export function moduleName(file: string): { name: string } | { error: string } {
     }
 }
 
+/**
+ * A warning, when a draft's unilog.json has the unilog command look for its modules anywhere but in its top folder.
+ * Revival reads modules from there only, because that is where a package that is depended on is read from; the command
+ * then calls some modules something else, or doesn't find them. Undefined when the two agree. `roots` is as in Folder.
+ */
+export function rootsWarning(files: Files, roots: readonly string[] | undefined): string | undefined {
+    if (!roots) return undefined;
+    // `lib/*` is every folder right in lib, as the command has it.
+    const at = roots.flatMap((r) => {
+        const all = r === '*' ? '' : r.endsWith('/*') ? r.slice(0, -1).replace(/^\.\//, '') : undefined;
+        if (all === undefined) return [`/m/${r}`];
+        const inside = Object.keys(files).filter((f) => f.startsWith(all) && f.slice(all.length).includes('/'));
+        return [...new Set(inside.map((f) => `/m/${all}${f.slice(all.length).split('/')[0]}`))];
+    });
+    const command = new Workspace(at);
+    for (const file of Object.keys(files).sort()) {
+        const here = moduleName(file);
+        if (!('name' in here)) continue;
+        let there: string | undefined;
+        try {
+            there = command.moduleNameOf(`/m/${file}`);
+        } catch (e) {
+            if (!(e instanceof UnilogError)) throw e;
+        }
+        if (there === here.name) continue;
+        return (
+            `This draft's unilog.json has its modules looked for in ${roots.join(', ')}, not in its top folder alone, ` +
+            `so the unilog command ${there === undefined ? `doesn't find ${here.name}` : `calls ${here.name} ${there}`}. ` +
+            `Revival, like any package that depends on this one, looks in the top folder only.`
+        );
+    }
+    return undefined;
+}
+
 // Reading a module's imports means parsing it, and the same texts are asked about again and again as things are drawn.
 const parsed = new Map<string, string[]>();
 const MOST = 2000;
