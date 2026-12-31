@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Everything comes from Revival itself: no outside script, picture or connection, whatever a package's text holds.
+     Inline styles are how each package gets its colour. blob: workers are how Vite's dev server reconnects. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Revival</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
