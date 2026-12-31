@@ -58,7 +58,10 @@ export function createPopups(
         },
         true,
     );
-    /** Puts a pop-up beside `by`: to its right if there is room, else to its left, and always inside its view. */
+    /**
+     * Puts a pop-up beside `by`: to its right or its left, wherever there is room, always inside its view. With room on
+     * both sides, it goes where it covers less of what the theorem rests on and what uses it; to the right if equal.
+     */
     function place(pop: HTMLElement, by: Element) {
         if (phone.matches) return; // on a phone it is a sheet along the bottom
         const r = by.getBoundingClientRect();
@@ -68,10 +71,19 @@ export function createPopups(
             h = pop.offsetHeight,
             gap = 14,
             m = 8;
-        let x = r.right - v.left + gap;
-        if (x + w > v.width - m) x = r.left - v.left - gap - w;
-        x = Math.max(m, Math.min(x, v.width - w - m));
+        const right = r.right - v.left + gap;
+        const left = r.left - v.left - gap - w;
         const y = Math.max(m, Math.min(r.top - v.top - 10, v.height - h - m));
+        const covered = (x: number) =>
+            [...document.querySelectorAll('#stage .node.hl .body')].filter((e) => {
+                const b = e.getBoundingClientRect();
+                const [cx, cy] = [b.x + b.width / 2 - v.left, b.y + b.height / 2 - v.top];
+                return cx > x && cx < x + w && cy > y && cy < y + h;
+            }).length;
+        let x = right;
+        if (right + w > v.width - m) x = left;
+        else if (left >= m && by.closest('#stage') && covered(left) < covered(right)) x = left;
+        x = Math.max(m, Math.min(x, v.width - w - m));
         pop.style.left = `${Math.round(x)}px`;
         pop.style.top = `${Math.round(y)}px`;
     }

@@ -50,6 +50,7 @@ export function createTheoremsForms(
         start: string; // what it said before anyone typed in it
         editing: Editing | null;
         seen: Files; // the draft's files when it was last checked
+        imports: string[]; // what a module that isn't written yet will import
     }
     let open: Writing | null = null;
     // Forms put away with something typed in them. Only Cancel throws away what was typed: the rest wait here, as they
@@ -65,7 +66,15 @@ export function createTheoremsForms(
     /** The form just drawn is the one that is open. */
     function begin(editing: Editing | null = null) {
         const el = $('form');
-        open = { el, form: state.form!, root: session.mine, start: typed(el), editing, seen: session.files };
+        open = {
+            el,
+            form: state.form!,
+            root: session.mine,
+            start: typed(el),
+            editing,
+            seen: session.files,
+            imports: [],
+        };
         document.body.classList.add('composing');
     }
     /** No form is open any more. */
@@ -178,6 +187,15 @@ export function createTheoremsForms(
         i.selectionStart = i.selectionEnd = i.value.length;
     }
 
+    /** Why a module can't be called that, if so. */
+    function badModule(name: string): string | undefined {
+        if (!name) return 'Its module needs a name.';
+        const bad = name.split('.').find((p) => !/^[A-Za-z0-9_']+$/.test(p));
+        if (bad === undefined) return;
+        return bad
+            ? `'${bad}' can't be part of a module name: use letters, digits, _ and ', with dots between parts.`
+            : 'A module name has no empty parts: no dot at the start or end, and no two dots together.';
+    }
     let moduleDraft: { name: string; file: string; change: Change } | null = null;
     function checkModuleForm() {
         const name = field('m-name').value.trim();
@@ -192,14 +210,8 @@ export function createTheoremsForms(
         const file = `${parts.join('/')}.ul`;
         $('m-file').textContent = parts.every((p) => p) ? `File: ${file}` : '';
         if (!name) return set('', 'Give it a name.');
-        const bad = parts.find((p) => !/^[A-Za-z0-9_']+$/.test(p));
-        if (bad !== undefined)
-            return set(
-                'bad',
-                bad
-                    ? `'${bad}' can't be part of a module name: use letters, digits, _ and ', with dots between parts.`
-                    : 'A module name has no empty parts: no dot at the start or end, and no two dots together.',
-            );
+        const wrong = badModule(name);
+        if (wrong) return set('bad', wrong);
         const taken = Object.keys(session.files).includes(file) || session.loaded.decls.some((d) => d.module === name);
         if (taken) return set('bad', `There is already a module ${name}.`);
         const desc = field('m-desc').value.trim();
@@ -298,7 +310,6 @@ export function createTheoremsForms(
             if (back) return bringBack(back);
         }
         const mods = Object.keys(session.files).map(moduleOfPath);
-        if (!d && !mods.length) return openModuleForm(); // a theorem needs a module to go in
         putAway();
         state.form = { mode, key: d?.key };
         if (state.view !== 'beliefs') nav.setView('beliefs');
@@ -327,7 +338,7 @@ export function createTheoremsForms(
       <label for="f-desc">Description <span>optional, kept as a comment above it</span></label>
       <textarea id="f-desc" rows="2" placeholder="What it means, in your words"></textarea>
       <label for="f-module">Module</label>
-      ${d ? `<p class="fixed" id="f-module" data-value="${esc(d.module)}">${esc(d.module)} <span>${esc(localPath(d.file))}</span></p>` : `<select id="f-module">${mods.map((m) => `<option${m === curMod ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`}
+      ${!d && !mods.length ? `<input id="f-module" value="${esc(firstModule())}">` : d ? `<p class="fixed" id="f-module" data-value="${esc(d.module)}">${esc(d.module)} <span>${esc(localPath(d.file))}</span></p>` : `<select id="f-module">${mods.map((m) => `<option${m === curMod ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`}
       <div id="f-symbols"></div>
       <details class="gen"><summary>Source Revival will write</summary><pre class="src" id="f-src"></pre></details>
       <div class="form-foot"><p class="status" id="f-status" aria-live="polite"></p>
@@ -381,14 +392,30 @@ export function createTheoremsForms(
 
     const formModule = (): string => {
         const el = $('f-module');
+        if (el instanceof HTMLInputElement) return el.value.trim();
         return el instanceof HTMLSelectElement ? el.value : (el.dataset.value ?? '');
     };
+    /** A draft with no modules: a theorem needs one to go in, so adding the first theorem makes one, named here. */
+    const makesModule = () => $('f-module') instanceof HTMLInputElement;
+    /** A name to start from for a draft's first module: the draft's own, as in first-thoughts and FirstThoughts. */
+    const firstModule = () =>
+        titleOf(session.mine)
+            .split(/[^A-Za-z0-9]+/)
+            .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+            .join('') || 'Main';
 
     let draft: { file: string; change: Change; key: string } | null = null; // the form's result, once it checks
     /** The change to its file that the form asks for: a theorem added, or changed wherever it is by then. */
     const changeTo =
-        (file: string, mod: string, now: Written, editing = open?.editing): Change =>
-        (text) => {
+        (
+            file: string,
+            mod: string,
+            now: Written,
+            editing = open?.editing,
+            imports = makesModule() ? (open?.imports ?? []) : null,
+        ): Change =>
+        (was) => {
+            const text = was ?? (imports && imports.reduce(withImport, ''));
             if (text === null) return { lost: `${file} isn't there any more.` };
             if (editing) return editAgain(editing.before, editing.place, now, text);
             if (onDisk(session.mine).byKey.has(`${mod}.${now.name}`))
@@ -401,7 +428,7 @@ export function createTheoremsForms(
             proof = field('f-proof').value.trim(),
             desc = field('f-desc').value;
         const mod = formModule();
-        const file = fileOfModule(mod) ?? '';
+        const file = fileOfModule(mod) ?? (makesModule() ? `${mod.split('.').join('/')}.ul` : '');
         const st = $('f-status');
         draft = null;
         field('f-add').disabled = true;
@@ -418,6 +445,8 @@ export function createTheoremsForms(
             return set('', 'Give it a name, then a proposition, a proof, or both. Unilog checks it as you type.');
         if (!/^[a-z0-9][A-Za-z0-9_']*$/.test(name))
             return set('bad', "A name starts with a lowercase letter or a digit, then letters, digits, _ or '.");
+        const wrong = makesModule() && badModule(mod);
+        if (wrong) return set('bad', wrong);
         // Left as it was, the name is what the file has now: it may have been renamed there.
         const editing = open?.editing;
         const called = editing && nameNow(editing);
@@ -536,7 +565,10 @@ export function createTheoremsForms(
 
     async function addImport(m: string) {
         const file = fileOfModule(formModule());
-        if (!file) return;
+        if (!file) {
+            if (makesModule()) open?.imports.push(m); // written with the theorem
+            return checkForm();
+        }
         const bad = (msg: string) => {
             $('f-status').className = 'status bad';
             $('f-status').textContent = msg;

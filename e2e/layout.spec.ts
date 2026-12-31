@@ -158,3 +158,25 @@ test('the arrow keys go through what a search finds; Enter goes into its pop-up,
     await page.keyboard.press('Escape');
     await expect(node).toBeFocused();
 });
+
+test('the pop-up covers less of what a theorem rests on, given room on both sides', async ({ page }) => {
+    test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.locator('#stage').dblclick({ position: { x: 5, y: 5 } });
+    await settled(page, 'lie_is_wrong');
+    await clickTheorem(page, 'lie_is_wrong');
+    await expect(page.locator('#side')).toBeVisible();
+    const [covered, other] = await page.evaluate(() => {
+        const p = document.querySelector('#side')!.getBoundingClientRect();
+        const n = document.querySelector('#stage .node.sel .body')!.getBoundingClientRect();
+        const mirrored = p.left > n.left ? n.left - 14 - p.width : n.right + 14;
+        const at = (left: number) =>
+            Array.from(document.querySelectorAll('#stage .node.hl .body')).filter((e) => {
+                const b = e.getBoundingClientRect();
+                const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+                return x > left && x < left + p.width && y > p.top && y < p.bottom;
+            }).length;
+        return [at(p.left), at(mirrored)];
+    });
+    expect(covered).toBeLessThan(other!);
+});
