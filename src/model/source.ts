@@ -144,13 +144,13 @@ function lineOf(starts: number[], at: number): number {
     }
     return lo;
 }
-// A file is asked about once for each theorem in it: the last few are kept as they were read.
+// A file is asked about once for each theorem in it, and again in every tree it is in: they are kept as they were read.
 const recent = new Map<string, Layout>();
 function layout(text: string): Layout {
     let l = recent.get(text);
     if (!l) {
         l = read(text);
-        if (recent.size >= 8) recent.delete(recent.keys().next().value!);
+        if (recent.size >= 500) recent.delete(recent.keys().next().value!);
         recent.set(text, l);
     }
     return l;

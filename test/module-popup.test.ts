@@ -32,6 +32,12 @@ describe('the module pop-up', () => {
         expect(html).toContain('data-id="d::Beliefs"');
     });
 
+    it('offers a first theorem before anything else in an empty module', () => {
+        const none = { k: 'read', axioms: 0, inferences: 0 } as const;
+        expect(modulePopup(view({ draft: {}, reading: none }))).toContain('class="primary" data-act="new-in"');
+        expect(modulePopup(view({ draft: {} }))).toContain('class="ghost" data-act="new-in"');
+    });
+
     it('says where a file is in its package, not in a deps folder it may not be in', () => {
         expect(modulePopup(view())).toContain('<code>Ethics/Kant.ul</code>');
         expect(modulePopup(view())).not.toContain('deps/');
@@ -42,14 +48,23 @@ describe('the module pop-up', () => {
             { k: 'needs', needs: ['…b'] },
             { k: 'getting', needs: ['…b'] },
             { k: 'broken', message: 'No' },
+            { k: 'lacks' },
+            { k: 'ambiguous', name: 'M', in: [pkg('x'), pkg('y')] },
+            { k: 'blocked', by: beliefs },
+            { k: 'misnamed', message: 'No' },
         ];
         for (const reading of unread) {
             const html = modulePopup(view({ reading }));
             expect(plain(html)).not.toMatch(/axiom|inference|theorems/);
         }
-        const needs = modulePopup(view({ reading: { k: 'needs', needs: ['…b', '…c'], why: 'no node answers' } }));
-        expect(plain(needs)).toContain("Can't be read yet: it needs …b and …c, and no node answers. Try again");
+        const needs = modulePopup(view({ reading: { k: 'needs', needs: ['…b', '…c'], why: 'no-node' } }));
+        expect(plain(needs)).toContain("Can't be read yet: it needs …b and …c, and no IPFS node answers. Try again");
         expect(needs).toContain('data-act="get" data-pkg="a"');
+        const say = (reading: ModuleReading) => text(view({ reading }));
+        expect(say({ k: 'needs', needs: ['…b'], why: 'not-found' })).toContain("which couldn't be found. Try again");
+        expect(say({ k: 'needs', needs: ['…b', '…c', '…d', '…e'] })).toContain('needs …b, …c and 2 more. Get it');
+        expect(say({ k: 'getting', needs: ['…b'] })).not.toContain('Cancel');
+        expect(say({ k: 'getting', needs: ['…b'], cancel: true })).toContain('Getting what it needs: …b… Cancel');
     });
 
     it('says where a module does not check, with what it says made safe', () => {
@@ -60,6 +75,19 @@ describe('the module pop-up', () => {
         expect(html).toContain('expected &lt;name&gt;');
     });
 
+    it('puts what is wrong where it is: in another module, or in a name', () => {
+        const blocked = modulePopup(view({ reading: { k: 'blocked', by: beliefs } }));
+        expect(plain(blocked)).toContain("it depends on Beliefs, which can't be read. Nothing is wrong here.");
+        expect(blocked).toContain('data-act="mod" data-id="d::Beliefs"');
+        expect(plain(blocked)).not.toContain("Doesn't check");
+        expect(text(view({ name: 'M', reading: { k: 'ambiguous', name: 'M', in: [pkg('x'), pkg('y')] } }))).toContain(
+            '2 packages hold a module named M: …x and …y.',
+        );
+        expect(text(view({ reading: { k: 'ambiguous', name: 'M', in: [] } }))).toContain('is in more than one package');
+        expect(text(view({ reading: { k: 'lacks' } }))).toContain('an import is missing');
+        expect(text(view({ reading: { k: 'misnamed', message: 'my-notes' } }))).toContain("Can't be a module");
+    });
+
     it('tells apart the ways an import can go wrong', () => {
         const say = (i: ModuleImport, more: Partial<ModuleView> = {}) => text(view({ imports: [i], ...more }));
         expect(say({ k: 'ambiguous', name: 'M', in: [pkg('x'), pkg('y')] })).toContain('is in 2 packages');
@@ -67,7 +95,7 @@ describe('the module pop-up', () => {
         expect(say(elsewhere)).toContain("M is in …x, which …a doesn't depend on.");
         expect(say(elsewhere)).not.toContain('Change what it depends on');
         expect(say(elsewhere, { draft: {} })).toContain('Change what it depends on');
-        expect(say({ k: 'missing', name: 'M' })).toContain('is in no package on this computer');
+        expect(say({ k: 'missing', name: 'M' })).toContain('is in no package here');
         expect(say({ k: 'missing', name: 'M' }, { reading: { k: 'needs', needs: ['…b'] } })).toContain(
             "M isn't here yet",
         );
@@ -88,9 +116,12 @@ describe('the module pop-up', () => {
 describe('a Modules page with nothing in it', () => {
     const node = { api: 'http://127.0.0.1:5001' };
     it('says why, and gives something to do', () => {
-        expect(noModules({ node: null, packages: 0 })).toContain('Looking for packages');
+        expect(noModules({ node: null, packages: 0 })).toContain('Looking in your IPFS node…');
         expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain(node.api);
         expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain('data-act="node"');
+        expect(noModules({ node: { ...node, error: 'x', unlisted: true }, packages: 0 })).toContain(
+            "answers, but doesn't let Revival list",
+        );
         expect(noModules({ node, packages: 0 })).toContain('keeps no packages yet');
         expect(noModules({ node, packages: 1 })).toContain('The only package here holds no modules');
         expect(noModules({ node, packages: 3 })).toContain('None of the 3 packages here holds any modules');

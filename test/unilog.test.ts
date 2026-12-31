@@ -1,6 +1,6 @@
 import { app, atom, lam, whnf } from '@team-affix/unilog/dist/term.js';
 import { describe, expect, it } from 'vitest';
-import { load, propositionError } from '../src/unilog';
+import { load, propositionError, type Decl, type Loaded } from '../src/unilog';
 import { holding, tree } from './load';
 
 describe('loading a package with Unilog', () => {
@@ -128,5 +128,65 @@ describe("a module Unilog can't get through", () => {
             '/p/b/Uses.ul',
         ]);
         expect(L.decls.map((d) => d.key)).toEqual(['Fine.fine']);
+    });
+});
+
+describe('loading again', () => {
+    const base = Object.fromEntries(
+        [0, 1, 2].map((i) => [`/p/base/B${i}.ul`, `${i ? `import B${i - 1};\n` : ''}b${i} : p${i} => q${i};\n`]),
+    );
+    const roots = ['/p/me', '/p/base'];
+    const mine = {
+        '/p/me/Mine.ul': 'import B2;\nm : p2;\nn = b2 m;\n',
+        '/p/me/Uses.ul': 'import Mine;\nu : q2 = n;\n',
+    };
+    const says = (L: Loaded) => JSON.stringify([L.decls, L.problems, [...L.failed]]);
+    /** What a load gives that has nothing to go by: the same files, in a place no load has seen. */
+    let place = 0;
+    const afresh = (files: Record<string, string>) => {
+        const at = `/new${place++}`;
+        const L = load(
+            Object.fromEntries(Object.entries(files).map(([f, t]) => [at + f, t])),
+            roots.map((r) => at + r),
+        );
+        return says(L).replaceAll(at, '');
+    };
+
+    it('gives what loading for the first time does, whatever changed in between', () => {
+        const changes: Record<string, string | null>[] = [
+            {},
+            { '/p/me/Mine.ul': 'import B2;\n\nm : p2;\nn = b2 m;\n' },
+            { '/p/base/B2.ul': 'import B1;\nb2 : p2 => r;\n' }, // Mine says something else now, and Uses is wrong
+            { '/p/base/B0.ul': 'b0 : (;\n' },
+            { '/p/base/B0.ul': 'import Mine;\nb0 : p;\n' }, // a cycle
+            { '/p/base/B1.ul': null },
+            { '/p/me/B1.ul': 'b1 : z;\n' }, // two of that name
+            {},
+        ];
+        for (const c of changes) {
+            const files = Object.fromEntries(
+                Object.entries({ ...base, ...mine, ...c }).filter((e): e is [string, string] => e[1] !== null),
+            );
+            expect(says(load(files, roots)), JSON.stringify(c)).toBe(afresh(files));
+        }
+    });
+
+    it('keeps what did not change', () => {
+        const first = load({ ...base, ...mine }, roots);
+        const next = load({ ...base, ...mine, '/p/me/Uses.ul': 'import Mine;\nu = n;\n' }, roots);
+        const of = (L: Loaded, key: string) => L.decls.find((d) => d.key === key);
+        expect(of(next, 'B0.b0')).toBe(of(first, 'B0.b0'));
+        expect(of(next, 'Mine.n')).toBe(of(first, 'Mine.n'));
+        expect(of(next, 'Uses.u')).not.toBe(of(first, 'Uses.u'));
+    });
+
+    it('asks a query only of the theorems it is about', () => {
+        const L = load({ ...base, ...mine }, roots);
+        const asked: string[] = [];
+        const among = (d: Decl) => (asked.push(d.key), d.file.startsWith('/p/me/'));
+        expect(L.provesQuery('q2')).toEqual(['Mine.n', 'Uses.u']);
+        expect(L.concludesQuery('q2')).toEqual(['B2.b2', 'Mine.n', 'Uses.u']);
+        expect(L.concludesQuery('q2', among)).toEqual(['Mine.n', 'Uses.u']);
+        expect(asked).toHaveLength(L.decls.length);
     });
 });
