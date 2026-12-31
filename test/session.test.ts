@@ -104,3 +104,13 @@ describe('a module that stops checking', () => {
         expect(d.banner()).toBeUndefined();
     });
 });
+
+it("isn't what was packed any more once it changes", async () => {
+    const d = draft({ 'A.ul': 'one : a;\n' });
+    d.session.packed.set(d.session.mine, 'bafy');
+    await d.reread();
+    expect(d.session.packed.size).toBe(1);
+    d.files['A.ul'] = 'one : b;\n';
+    await d.reread();
+    expect(d.session.packed.size).toBe(0);
+});

@@ -54,7 +54,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         browse: new Map<string, Load>(), // package name -> its load, for packages outside the tree
         node: null as NodeStatus | null, // the IPFS node, once asked
         link: null as NodeLink | null, // whether it answered when last checked: the footer
-        packed: new Map<string, string>(), // folder -> the CID it was last packed as, while Revival runs
+        packed: new Map<string, string>(), // folder -> the CID it was packed as, until it changes
     };
     const byName = new Map<string, Package>();
     const addPackages = (ps: Package[]) => {
@@ -257,6 +257,8 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
             name = base;
             for (let i = 2; known(name); i++) name = `${base}-${i}`;
         }
+        const was = session.locals.get(name);
+        if (was && !same(was, o.folder)) session.packed.delete(name); // it isn't what was packed any more
         session.locals.set(name, { ...o.folder, name });
         session.first ||= name;
         return name;

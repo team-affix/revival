@@ -12,7 +12,7 @@ export function createPackagesForms(
     picker: Picker,
     renderPkgGraph: (fit: boolean) => void,
 ) {
-    const { checksWith, depsOf, holds, isLocal, onDisk, known, local, modulesOf, titleOf, treeOf } = session;
+    const { checksWith, depsOf, holds, isLocal, known, local, modulesOf, titleOf, treeOf } = session;
     const { dot } = parts;
 
     const depChecks = (deps: string[], on: string[] = []) =>
@@ -123,7 +123,6 @@ export function createPackagesForms(
                 out.innerHTML = html;
             }
         };
-        if (onDisk(r).problems.length) return say('bad', "It doesn't check, so it can't be packed: fix it first.");
         (btn as HTMLButtonElement).disabled = true;
         say('', 'Packing…');
         try {
@@ -131,8 +130,8 @@ export function createPackagesForms(
             void nav.askNode();
             nav.render();
         } catch (e) {
-            say('bad', esc((e as Error).message));
-            (btn as HTMLButtonElement).disabled = false;
+            nav.render(); // what is on disk may be newer than what was shown
+            formStatus('pack-status', 'bad', (e as Error).message);
         }
     }
 
