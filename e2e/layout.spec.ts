@@ -72,16 +72,16 @@ test('the pop-up follows what it is about when the graph moves', async ({ page }
     await settled(page, 'lie_is_wrong');
     const before = (await pop.boundingBox())!;
     const node = (await page.locator('#stage .node.sel').first().boundingBox())!;
-    // Pan the graph by dragging its background, from just above the theorem.
+    // Pan the graph by dragging it, from just above the theorem. Upwards: a tall pop-up has no room to go down.
     await page.mouse.move(node.x + node.width / 2, node.y - 40);
     await page.mouse.down();
-    await page.mouse.move(node.x + node.width / 2 - 60, node.y + 20, { steps: 8 });
+    await page.mouse.move(node.x + node.width / 2 - 60, node.y - 80, { steps: 8 });
     await page.mouse.up();
     await expect
         .poll(async () => {
             const after = (await pop.boundingBox())!;
             // Within a pixel: the pop-up is placed on whole pixels.
-            return Math.abs(after.x - before.x + 60) <= 1 && Math.abs(after.y - before.y - 60) <= 1;
+            return Math.abs(after.x - before.x + 60) <= 1 && Math.abs(after.y - before.y + 40) <= 1;
         })
         .toBe(true);
 });
