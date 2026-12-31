@@ -196,8 +196,8 @@ export function namesThatFit(names: Name[], dots: (Box & { id: string })[] = [],
         if (i < 0 && n.always) i = 0;
         if (i < 0) continue;
         out.set(n.id, i);
-        const { x0, y0, x1, y1 } = n.at[i]!;
-        put({ x0, y0, x1, y1 });
+        const b = n.at[i];
+        if (b) put({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 });
     }
     return out;
 }
@@ -208,6 +208,7 @@ export interface GraphOptions<N> {
     charge?: number;
     anchor?: number;
     collide?: number;
+    /** No longer used: the graph finds the room names take by itself. */
     labelRoom?: number;
     renderNode?: (el: SVGGElement, n: N, make: Make) => void;
     onClick?: (id: string | null, e: Event) => void;
@@ -628,7 +629,7 @@ type View = [k: number, tx: number, ty: number];
 const MOVE = 450;
 
 export class ForceGraph<T extends GraphNode = GraphNode> {
-    private readonly o: Required<Omit<GraphOptions<T & Placed>, 'onGroupClick' | 'onBoxSelect'>> &
+    private readonly o: Required<Omit<GraphOptions<T & Placed>, 'onGroupClick' | 'onBoxSelect' | 'labelRoom'>> &
         Pick<GraphOptions<T & Placed>, 'onGroupClick' | 'onBoxSelect'>;
     /** Where everything goes. What it holds, this draws: each node, link and region has its elements added to it. */
     private readonly layout: Layout<T>;
@@ -637,6 +638,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     private tx = 0;
     private ty = 0;
     private autoFit = true;
+    /** How far out the wheel zooms: past the whole graph, at least. */
+    private least = 0.2;
     /** Nodes on their way to where they settled: where each comes from, and goes. */
     private moving: {
         since: number | null;
@@ -675,7 +678,6 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             charge: 500,
             anchor: 0.035,
             collide: 10,
-            labelRoom: 26,
             renderNode: () => undefined,
             onClick: () => undefined,
             onHover: () => undefined,
@@ -716,8 +718,9 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.view = make('g', { class: 'viewport' }, svg);
         this.hullLayer = make('g', { class: 'hulls' }, this.view);
         this.groupLinkLayer = make('g', { class: 'box-links' }, this.view);
-        this.labelLayer = make('g', { class: 'hull-labels' }, this.view);
         this.linkLayer = make('g', { class: 'links' }, this.view);
+        // Names go over the lines, which would run through them.
+        this.labelLayer = make('g', { class: 'hull-labels' }, this.view);
         this.nodeLayer = make('g', { class: 'nodes' }, this.view);
         this.bindPointer();
         new ResizeObserver(() => this.resize()).observe(svg);
@@ -919,41 +922,59 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         if ((live && !cold) || this.moving || this.panning) this.start();
     }
 
-    private bounds(): Box {
-        let x0 = Infinity,
-            y0 = Infinity,
-            x1 = -Infinity,
-            y1 = -Infinity;
-        for (const n of this.nodes) {
-            const w = Math.max(n.r + 30, (n.labelWidth || 0) / 2 + 6);
-            x0 = Math.min(x0, n.x - w);
-            x1 = Math.max(x1, n.x + w);
-            y0 = Math.min(y0, n.y - n.r - 30);
-            y1 = Math.max(y1, n.y + n.r + this.o.labelRoom);
-        }
+    /** All there is to see, zoomed to `k`: every region and node, and their names, which take more room the smaller it is. */
+    private bounds(k: number): Box {
+        const f = Math.max(1, 1 / k);
+        const all: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+        const add = (b: Box) => {
+            all.x0 = Math.min(all.x0, b.x0);
+            all.y0 = Math.min(all.y0, b.y0);
+            all.x1 = Math.max(all.x1, b.x1);
+            all.y1 = Math.max(all.y1, b.y1);
+        };
         for (const h of this.hulls()) {
-            if (h.box) {
-                x0 = Math.min(x0, h.box.x0 - 12);
-                x1 = Math.max(x1, h.box.x1 + 12, h.box.x0 + h.g.label.length * 8 + 30);
-                y0 = Math.min(y0, h.box.y0 - 12);
-                y1 = Math.max(y1, h.box.y1 + 12);
-                continue;
-            }
-            const w = (h.g.label.length * 7.6) / 2;
-            x0 = Math.min(x0, h.cx - h.R - 4, h.cx - w);
-            x1 = Math.max(x1, h.cx + h.R + 4, h.cx + w);
-            y0 = Math.min(y0, h.cy - h.R - 26);
-            y1 = Math.max(y1, h.cy + h.R + 4);
+            add(h.box ?? { x0: h.cx - h.R, y0: h.cy - h.R, x1: h.cx + h.R, y1: h.cy + h.R });
+            add(this.namePlaces(h, f)[0]!);
         }
-        return { x0, y0, x1, y1 };
+        for (const n of this.nodes) {
+            const t = this.texts.get(n.id);
+            // In a box, a name keeps to the box.
+            const w = t && !this.inBox(n) ? Math.max(n.r, (t.w * f) / 2) : n.r;
+            const low = t ? t.top + (t.end - t.top) * f : n.r;
+            add({ x0: n.x - w, y0: n.y - n.r, x1: n.x + w, y1: n.y + low });
+        }
+        return all;
+    }
+    /** The box a node is in, a draft's or a package's, if it is in one. */
+    private inBox(n: T): Group<T & Placed> | undefined {
+        const g = n.group != null ? this.layout.groupById.get(n.group) : undefined;
+        return g?.lineage.find((x) => x.box || x.rect) as Group<T & Placed> | undefined;
     }
 
-    /** Turns the view to one that shows everything. */
+    /** Turns the view to one that shows everything, however much there is and however small the window. */
     private fit(now = false): void {
         if (!this.nodes.length || this.W < 20) return;
-        const b = this.atRest(() => this.bounds());
-        const k = Math.min(1.4, Math.max(0.25, Math.min(this.W / (b.x1 - b.x0), this.H / (b.y1 - b.y0))));
-        this.turn([k, this.W / 2 - ((b.x0 + b.x1) / 2) * k, this.H / 2 - ((b.y0 + b.y1) / 2) * k], now);
+        this.turn(
+            this.atRest(() => this.viewOf((k) => this.bounds(k))),
+            now,
+        );
+        this.least = Math.min(0.2, (this.panning?.to[0] ?? this.k) * 0.8);
+    }
+    /** The view that shows what `bounds` says there is to see, as large as it fits. */
+    private viewOf(bounds: (k: number) => Box): View {
+        const margin = 12;
+        const w = Math.max(20, this.W - 2 * margin),
+            h = Math.max(20, this.H - 2 * margin);
+        // Names take more room the further out it is zoomed: zoom out until they fit too.
+        let k = 1.4,
+            b = bounds(k);
+        for (let i = 0; i < 30; i++) {
+            const next = Math.max(0.01, Math.min(1.4, w / (b.x1 - b.x0), h / (b.y1 - b.y0)));
+            if (Math.abs(next - k) < 0.0005) break;
+            k = next;
+            b = bounds(k);
+        }
+        return [k, this.W / 2 - ((b.x0 + b.x1) / 2) * k, this.H / 2 - ((b.y0 + b.y1) / 2) * k];
     }
 
     /** Moves the view to another, or puts it there at once. */
@@ -1059,7 +1080,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     }
 
     /**
-     * Chooses the names to show: every one there is room for on screen. First what is selected, then drafts, modules
+     * Chooses the names to show: every one there is room for on screen. First what is selected, then drafts (the
+     * one being worked in before the others), modules
      * from the outside in, packages, and then nodes: the ones lit, then the biggest, which most depend on.
      */
     private chooseNames(): void {
@@ -1067,11 +1089,19 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.drawView();
     }
     private choose(): void {
-        const k = this.panning?.to[0] ?? this.k,
-            f = Math.max(1, 1 / k);
+        const [k, tx] = this.panning?.to ?? [this.k, this.tx];
+        const f = Math.max(1, 1 / k);
         const px = (b: Box): Box => ({ x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k });
         const rank = (g: Group<T & Placed>) =>
-            g.id === this.markedGroup ? -1 : g.box ? 0 : g.rect ? 100 : 1 + g.depth;
+            g.id === this.markedGroup
+                ? -2
+                : g.box
+                  ? /\bcur\b/.test(g.cls ?? '')
+                      ? -1
+                      : 0
+                  : g.rect
+                    ? 100
+                    : 1 + g.depth;
         const hulls = this.hulls().sort((a, b) => rank(a.g) - rank(b.g));
         const regions = hulls.map((h) => ({
             id: h.g.id,
@@ -1085,6 +1115,14 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         }
         const taken = regions.filter((r) => groupAt.has(r.id)).map((r) => r.at[groupAt.get(r.id)!]!);
 
+        const boxes = new Map(hulls.flatMap((h) => (h.box ? [[h.g, px(h.box)] as const] : [])));
+        /** Whether a name keeps to the box its node is in, and to the window when all of the graph is to be in it. */
+        const kept = (n: T, b: Box) => {
+            const g = k < 1 ? this.inBox(n) : undefined;
+            const box = g && boxes.get(g);
+            if (box && (b.x0 < box.x0 || b.x1 > box.x1)) return null;
+            return this.autoFit && this.W && (b.x0 + tx < 0 || b.x1 + tx > this.W) ? null : b;
+        };
         const weight = (n: T) => (this.chosen.has(n.id) ? 2 : this.lit.has(n.id) ? 1 : 0);
         const nodes = [...this.nodes].sort(
             (a, b) => weight(b) - weight(a) || b.r - a.r || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
@@ -1107,8 +1145,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                 const y1 = n.y - t.top + 2 * f;
                 at.push(px({ x0: n.x - w, x1: n.x + w, y0: y1 - (t.mid - t.top) * f, y1 }));
             }
-            names.push({ id: n.id, at, always: this.chosen.has(n.id) });
-            if (t.sub) subs.push({ id: `${n.id} sub`, at: [line(t.subW, t.mid, t.end)] });
+            names.push({ id: n.id, at: at.map((b) => kept(n, b)), always: this.chosen.has(n.id) });
+            if (t.sub) subs.push({ id: `${n.id} sub`, at: [kept(n, line(t.subW, t.mid, t.end))] });
         }
         const dots = this.nodes.map((n) => ({
             id: n.id,
@@ -1240,7 +1278,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         const r = this.svg.getBoundingClientRect();
         const mx = e.clientX - r.left,
             my = e.clientY - r.top;
-        const k = Math.min(4, Math.max(0.2, this.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
+        const k = Math.min(4, Math.max(this.least, this.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
         const f = k / this.k;
         this.tx = mx - (mx - this.tx) * f;
         this.ty = my - (my - this.ty) * f;

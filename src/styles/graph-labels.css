@@ -7,6 +7,11 @@
 .node .sub {
     transition: opacity 0.2s;
 }
+/* Wide enough an edge to part a name from the lines behind it. */
+.stage .hull-label,
+.node :is(.label, .sub) {
+    stroke-width: 6px;
+}
 /* What the pointer or the keyboard is on says its name all the same. (Important: src/style.css sets how faint some
    names are, by the graph they are in.) */
 .stage .node:not(:hover, :focus-visible) text.crowded,

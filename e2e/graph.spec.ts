@@ -48,3 +48,36 @@ test("theorems' names appear as there is room for them", async ({ page }) => {
     for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -200);
     await expect.poll(() => some.count()).toBeGreaterThan(far + 5);
 });
+
+test('everything is in the window, on a phone too, and a draft always has its name', async ({ page }) => {
+    for (const size of [
+        { width: 1000, height: 800 },
+        { width: 390, height: 844 },
+    ]) {
+        await page.setViewportSize(size);
+        for (const [view, stage] of VIEWS) {
+            await page.locator(`#v-${view}`).click();
+            await expect(page.locator(`#${stage} .node`).first()).toBeVisible();
+            const out = () =>
+                page.locator(`#${stage}`).evaluate((svg) => {
+                    const w = svg.getBoundingClientRect();
+                    return Array.from(svg.querySelectorAll('.hull > *, .node .body, text:not(.crowded)'))
+                        .filter((e) => {
+                            const r = e.getBoundingClientRect();
+                            return (
+                                r.width &&
+                                (r.left < w.left - 1 ||
+                                    r.right > w.right + 1 ||
+                                    r.top < w.top - 1 ||
+                                    r.bottom > w.bottom + 1)
+                            );
+                        })
+                        .map((e) => e.textContent || e.getAttribute('class'));
+                });
+            await expect.poll(out, `${view} at ${size.width}`).toEqual([]);
+        }
+        await page.locator('#v-beliefs').click();
+        for (const name of ['my-beliefs', 'kant-vs-mill'])
+            await expect(page.locator('#stage .box-label', { hasText: name })).not.toHaveClass(/crowded/);
+    }
+});
