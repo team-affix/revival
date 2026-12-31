@@ -29,6 +29,7 @@ import type { Plugin } from 'vite';
 import { copySamples, listDrafts, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
 import { type Package, type RebaseEvent, WriteConflict } from '../src/model/packages';
 import { createDraft, getTree, packDraft, ping, rebase, setDeps, status, unpackDraft } from './node';
+import { watchTree } from './watch';
 
 /** Where the samples are: the folders to open, in order, and the packages that stand in for an IPFS node's pins. */
 export interface Samples {
@@ -64,7 +65,7 @@ export function host(samples: Samples): Plugin {
                 p,
             ]),
         ));
-    const watching = new Map<string, fs.FSWatcher>();
+    const watching = new Set<string>();
     const opened = new Set<string>(); // every folder the page opened: the only ones Revival writes to
     const listeners = new Set<ServerResponse>();
     const waits = new Map<string, ReturnType<typeof setTimeout>>();
@@ -81,28 +82,17 @@ export function host(samples: Samples): Plugin {
     const watch = (dir: string) => {
         if (watching.has(dir)) return;
         try {
-            const w = fs.watch(dir, { recursive: true }, (_event, file) => {
-                if (
-                    file &&
-                    String(file)
-                        .split(path.sep)
-                        .some((part) => part.startsWith('.'))
-                )
-                    return;
-                changed(dir);
-            });
-            // A folder in it went while it was being looked at (deleted, or deps/ replaced by dpm install). Left
-            // alone, this error would stop the server: instead, watch again once things settle, if it is still there.
-            w.on('error', () => {
-                w.close();
+            // It went, or was replaced, while it was being watched: watch again once things settle, if it is there.
+            const again = () => {
                 watching.delete(dir);
                 setTimeout(() => {
                     if (!fs.existsSync(dir)) return;
                     watch(dir);
                     changed(dir);
                 }, 500);
-            });
-            watching.set(dir, w);
+            };
+            watchTree(dir, () => changed(dir), again);
+            watching.add(dir);
         } catch {
             // It can't be watched: a change shows when the folder is opened again.
         }

@@ -106,6 +106,59 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
         expect((await post('write', { ...write, text: 'a : p;\n', was: 'a : p;\n' })).status).toBe(200);
     });
 
+    it('tells of every change to an open folder, after a save too, and however the file is changed', async () => {
+        const dir = path.join(home, 'watched', kind);
+        const at = (name: string) => path.join(dir, name);
+        fs.mkdirSync(at('Ethics'), { recursive: true });
+        fs.writeFileSync(at('dpm.json'), '{ "deps": [] }\n');
+        for (const f of ['Edited.ul', 'Deleted.ul', 'Ethics/Kant.ul']) fs.writeFileSync(at(f), 'a : p;\n');
+        await post('open', { path: dir });
+
+        let told = 0;
+        const stream = http.get({ host: 'localhost', port, path: '/@revival/events', headers: own() }, (res) =>
+            res
+                .setEncoding('utf8')
+                .on('data', (s: string) => (told += s.split(JSON.stringify({ path: dir })).length - 1)),
+        );
+        stream.on('error', () => undefined); // it is dropped at the end
+        const quiet = () => new Promise((r) => setTimeout(r, 400)); // longer than changes are gathered for
+        const tells = async (what: string, change: () => unknown) => {
+            await quiet();
+            const before = told;
+            await change();
+            await vi.waitFor(() => expect(told, what).toBeGreaterThan(before), { timeout: 2000 });
+        };
+        const save = (file: string) => () => post('write', { folder: dir, file, text: 'a : q;\n' });
+        const rename = (file: string) => () => {
+            fs.writeFileSync(at('.swap'), 'a : r;\n');
+            fs.renameSync(at('.swap'), at(file));
+        };
+        for (const f of ['Edited.ul', 'Deleted.ul', 'Ethics/Kant.ul']) await tells(`saving ${f}`, save(f));
+        await tells('editing it after that', () => fs.appendFileSync(at('Edited.ul'), 'b : p;\n'));
+        await tells('deleting one after that', () => fs.rmSync(at('Deleted.ul')));
+        for (const f of ['Edited.ul', 'Edited.ul', 'Ethics/Kant.ul'])
+            await tells(`an editor that saves ${f} by renaming`, rename(f));
+        await tells('editing it after that', () => fs.appendFileSync(at('Ethics/Kant.ul'), 'b : p;\n'));
+        // A folder in it that goes and comes back, as deps/ does when it is installed again.
+        await tells('a folder replaced', () => {
+            fs.rmSync(at('Ethics'), { recursive: true });
+            fs.mkdirSync(at('Ethics/New'), { recursive: true });
+        });
+        await tells('a file in a new folder', () => fs.writeFileSync(at('Ethics/New/Mill.ul'), 'a : p;\n'));
+        await quiet();
+        const before = told;
+        fs.writeFileSync(at('.hidden'), 'x');
+        await quiet();
+        expect(told, 'a hidden file').toBe(before);
+        // The whole folder, replaced: it is found again.
+        await tells('the folder replaced', () => {
+            fs.renameSync(dir, `${dir}-old`);
+            fs.cpSync(`${dir}-old`, dir, { recursive: true });
+        });
+        await tells('a change in the new one', () => fs.rmSync(at('Edited.ul')));
+        stream.destroy();
+    }, 30_000);
+
     const others = (): [string, http.OutgoingHttpHeaders][] => [
         ['a page the IPFS gateway serves', { origin: 'http://bafyabc.ipfs.localhost:8080' }],
         ['another port', { origin: 'http://localhost:3000' }],
