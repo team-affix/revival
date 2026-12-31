@@ -1,6 +1,7 @@
 /* The two typefaces, served by Revival itself, so that opening it contacts no one. The browser loads only the
    files whose characters a page has: normally the two Latin ones. The rest are for beliefs written in other scripts.
-   Each file holds every weight from the first to the last here; bolder than that is thickened by the browser. */
+   Each file holds every weight from the first to the last here; bolder than that is thickened by the browser.
+   Their licenses (the SIL Open Font License) go with them: public/licenses/. */
 @font-face {
     font-family: 'Inter';
     font-weight: 400 700;
