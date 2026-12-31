@@ -40,6 +40,9 @@ async function nodeKeeping(page: Page, packages: Package[]) {
     await page.reload();
 }
 
+const moduleNode = (page: Page, name: string) =>
+    page.locator('#mstage .node').filter({ has: page.locator('text.label', { hasText: name }) });
+
 // ---------- An outside edit survives ----------
 
 const OUTSIDE = 'edited_outside : kept everything;';
@@ -203,3 +206,63 @@ async function setPanelOpen(page: Page) {
     if (!(await page.locator('#side [data-act="pack"]').isVisible())) await setPanel(page);
     await expect(page.locator('#side [data-act="pack"]')).toBeVisible();
 }
+
+// ---------- Modules ----------
+
+const base: Package = { cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } };
+const uses: Package = { cid: TWO, deps: [ONE], files: { 'Uses.ul': 'import Base;\nuses = base;\nmore : b;\n' } };
+const noCount = /\b0\b|no theorems/i;
+
+fresh('gets what a module needs when it is looked at, and never counts what it has not read', async ({ page }) => {
+    let arrive!: (v?: unknown) => void;
+    const held = new Promise((done) => (arrive = done));
+    await page.route('**/@revival/get', async (r) => {
+        await held;
+        await r.fulfill({ json: { packages: [uses, base], missing: [] } });
+    });
+    await nodeKeeping(page, [uses]);
+    await page.locator('#v-modules').click();
+    const node = moduleNode(page, 'Uses');
+    await expect(node).toBeVisible();
+    await expect(node).not.toHaveText(/^0/);
+    await expect(node).not.toHaveAttribute('aria-label', noCount);
+    const asked = page.waitForRequest('**/@revival/get', { timeout: 5000 });
+    await node.locator('.body').click({ force: true });
+    await asked;
+    await expect(page.locator('#mside')).not.toHaveText(noCount);
+    arrive();
+    await expect(node).toContainText('2');
+    await expect(page.locator('#mside')).toContainText('1 axiom and 1 inference');
+});
+
+fresh("says what a module needs when that can't be had, and tries again", async ({ page }) => {
+    let there = false;
+    await page.route('**/@revival/get', (r) =>
+        r.fulfill({ json: there ? { packages: [uses, base], missing: [] } : { packages: [uses], missing: [ONE] } }),
+    );
+    await nodeKeeping(page, [uses]);
+    await page.locator('#v-modules').click();
+    await moduleNode(page, 'Uses').locator('.body').click({ force: true });
+    const side = page.locator('#mside');
+    await expect(side).toContainText("Can't be read yet");
+    await expect(side).toContainText(ONE.slice(-8));
+    await expect(side).not.toHaveText(noCount);
+    there = true;
+    await side.getByRole('button', { name: 'Try again' }).click();
+    await expect(side).toContainText('1 axiom and 1 inference');
+});
+
+fresh('shows the theorems of the module asked for, not of its whole package', async ({ page }) => {
+    const files = Object.fromEntries(
+        ['Logic/Prelude.ul', 'Logic/Quantifiers.ul'].map((f) => [f, read('samples/sources/logic', f)]),
+    );
+    await nodeKeeping(page, [{ cid: TWO, deps: [], files }]);
+    await page.locator('#v-modules').click();
+    await moduleNode(page, 'Logic.Prelude').locator('.body').click({ force: true });
+    await page.locator('#mside [data-act="mod-theorems"]').click();
+    await expect(page.locator('#v-beliefs')).toHaveClass(/on/);
+    // Prelude's 11. A theorem elsewhere that uses one of them may stand faintly beside them.
+    const shown = page.locator('#stage .node:not(.ghost)');
+    await expect(shown.filter({ hasText: 'contradiction' })).toHaveCount(1);
+    await expect(shown).toHaveCount(11);
+});
