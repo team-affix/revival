@@ -115,7 +115,7 @@ fresh(
 
 const many = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
-        cid: `bafybei${'a'.repeat(44)}${String(i).padStart(8, '2')}`,
+        cid: `bafybei${'a'.repeat(44)}${String(i).padStart(8, 'z')}`,
         deps: [],
         kept: i !== 1,
         files: { [`Topic/T${i > 1 ? i : 0}.ul`]: `about_${i} : \\X. p${i} X;\nshared : a;\n` },

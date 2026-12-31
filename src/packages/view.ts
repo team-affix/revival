@@ -267,7 +267,7 @@ export function createPackagesView({ session, state, nav, parts, packages }: App
     ): string {
         if (data.keeping.has(n))
             return `<span class="note" role="status">Keeping it and what it depends on… ${button('pkg-cancel', 'Cancel', 'linkish')}</span>`;
-        if (kept === undefined) return '';
+        if (kept === undefined || !('keep' in packages)) return '';
         if (!kept) return button('keep', 'Keep', 'ghost', 'Your IPFS node keeps it, and everything it depends on');
         return button('stop-keeping', stopping === n ? 'Click again to stop keeping it' : 'Stop keeping');
     }
