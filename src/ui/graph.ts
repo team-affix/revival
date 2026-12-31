@@ -44,13 +44,17 @@ export interface GraphNode {
     aria?: string;
     labelWidth?: number;
 }
-export interface Placed {
+interface Spot {
     x: number;
     y: number;
     vx: number;
     vy: number;
     fx?: number | null;
     fy?: number | null;
+    /** While others settle round it: where it stays, from its anchor. */
+    hold?: { x: number; y: number } | null;
+}
+export interface Placed extends Spot {
     el: SVGGElement;
 }
 
@@ -61,9 +65,13 @@ export interface GraphLink {
     strength?: number;
     bend?: number;
 }
-interface Link<N> extends GraphLink {
+interface LaidLink<N> extends GraphLink {
     s: N;
     t: N;
+    /** For a link from one box in rows to another: how much it moves each end, less the more of them the end has. */
+    across?: [number, number];
+}
+interface Link<N> extends LaidLink<N> {
     el: SVGPathElement;
 }
 
@@ -97,17 +105,26 @@ export interface GroupLink {
     cls?: string;
 }
 
-interface Group<N> extends GraphGroup {
+/** A region, as the layout knows it. */
+interface Region<N> extends GraphGroup {
     /** Where a box in rows is: what the anchors `in` it are from. */
     pos: { x: number; y: number };
     depth: number;
+    /** The nodes in it, and in the regions inside it. */
     members: N[];
-    lineage: Group<N>[];
+    /** The nodes in it and in no region inside it, and the regions right inside it. */
+    own: N[];
+    inner: Region<N>[];
+    /** The regions it is in, and the ones in it: itself too. */
+    lineage: Region<N>[];
+    /** Whether it is the only region in the one round it. */
+    alone: boolean;
+}
+
+interface Group<N> extends Region<N> {
     el: SVGGElement;
     circle: SVGCircleElement | SVGRectElement;
     text: SVGTextElement;
-    /** Whether it is the only region in the one round it. */
-    alone: boolean;
     /** Which of its places its name takes (`namePlaces`). */
     place: number;
 }
@@ -133,18 +150,19 @@ interface Box {
     x1: number;
     y1: number;
 }
-interface Hull<N> {
-    g: Group<N>;
+interface Hull<G> {
+    g: G;
     cx: number;
     cy: number;
     R: number;
     box?: Box;
 }
 
-/** A name that could be shown, on screen: where it goes (the first of `at` that is free), in order of importance. */
+/** A name that could be shown, on screen: where it goes (the first of `at` that is free), in order of importance.
+ * A place it can't take is null. */
 export interface Name {
     id: string;
-    at: Box[];
+    at: (Box | null)[];
     /** Shown whatever it covers: the name of what is selected. */
     always?: boolean;
 }
@@ -174,7 +192,7 @@ export function namesThatFit(names: Name[], dots: (Box & { id: string })[] = [],
     taken.forEach(put);
     const out = new Map<string, number>();
     for (const n of names) {
-        let i = n.at.findIndex((b) => free(b, n.id));
+        let i = n.at.findIndex((b) => b && free(b, n.id));
         if (i < 0 && n.always) i = 0;
         if (i < 0) continue;
         out.set(n.id, i);
@@ -199,28 +217,439 @@ export interface GraphOptions<N> {
     onBoxSelect?: (ids: string[]) => void;
 }
 
+type Five<X> = [X, X, X, X, X];
+/** Two numbers from -0.5 to 0.5, always the same for the same text: where chance would do, but must not. */
+function scatter(text: string): [number, number] {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    const next = () => {
+        h = Math.imul(h ^ (h >>> 15), 2246822507);
+        h = Math.imul(h ^ (h >>> 13), 3266489909);
+        h ^= h >>> 16;
+        return (h >>> 0) / 4294967296 - 0.5;
+    };
+    return [next(), next()];
+}
+/** How weak the forces are when everything counts as settled. */
+const COLD = 0.002;
+const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/** An anchor that moved less than this only shifts its nodes: a module that grew a little, say. */
+const SHIFT = 30;
+
+/**
+ * Where everything goes, with nothing drawn. The same nodes, links and regions always end in the same places, whatever
+ * order they are given in: a node starts beside its anchor, at a spot its id decides, and nothing is left to chance.
+ */
+export class Layout<N extends GraphNode> {
+    nodes: (N & Spot)[] = [];
+    links: LaidLink<N & Spot>[] = [];
+    groups: Region<N & Spot>[] = [];
+    byId = new Map<string, N & Spot>();
+    groupById = new Map<string, Region<N & Spot>>();
+    /** How hard everything still pulls. A drag keeps it warm. */
+    alpha = 0;
+    alphaTarget = 0;
+    /** The nodes in the order the forces go through them, which the order they were given in must not change. */
+    private order: (N & Spot)[] = [];
+    /** Which nodes in `order` hold no place. */
+    private loose: number[] = [];
+    private outward: Region<N & Spot>[] = [];
+    /** What the layout is of, to tell when the same is given again. */
+    private key = '';
+
+    constructor(
+        private readonly o: Required<
+            Pick<GraphOptions<N>, 'linkDistance' | 'linkStrength' | 'charge' | 'anchor' | 'collide'>
+        >,
+    ) {}
+
+    /**
+     * Takes in what to lay out, and settles it. Nodes that were there keep their place in their region, and new ones
+     * find room beside them; it is all laid out afresh if `fresh`, or if most of it is new. Says whether anything moved.
+     */
+    set(input: N[], links: GraphLink[], groups: GraphGroup[], fresh: boolean): boolean {
+        const nodes = input as (N & Spot & { x?: number })[];
+        const old = this.byId;
+        this.byId = new Map(nodes.map((n) => [n.id, n]));
+        const added = nodes.filter((n) => {
+            const was = old.get(n.id);
+            if (!was) return true;
+            const a = was.anchor,
+                b = n.anchor;
+            const dx = (b?.x ?? 0) - (a?.x ?? 0),
+                dy = (b?.y ?? 0) - (a?.y ?? 0);
+            if (a?.in !== b?.in || was.group !== n.group || Math.hypot(dx, dy) > SHIFT) return true;
+            Object.assign(n, { x: was.x + dx, y: was.y + dy, vx: 0, vy: 0 });
+            return false;
+        });
+        const afresh = fresh || added.length > nodes.length / 2;
+        this.nodes = nodes;
+        this.order = [...nodes].sort(byId);
+        this.links = links
+            .filter((l) => this.byId.has(l.source) && this.byId.has(l.target))
+            .map((l) => ({ ...l, s: this.byId.get(l.source)!, t: this.byId.get(l.target)! }));
+        const linkId = (l: GraphLink) => `${l.source}>${l.target}`;
+        this.links.sort((a, b) => (linkId(a) < linkId(b) ? -1 : 1));
+        const boxes = this.groupById;
+        this.groups = groups as Region<N & Spot>[];
+        this.groupById = new Map(this.groups.map((g) => [g.id, g]));
+        // A box in rows keeps where it had moved to.
+        for (const g of this.groups)
+            g.pos = { ...((!afresh && boxes.get(g.id)?.pos) || { x: g.at?.x ?? 0, y: g.at?.y ?? 0 }) };
+        this.nest();
+        const key = JSON.stringify([
+            this.order.map((n) => [n.id, n.group, n.anchor]),
+            this.links.map(linkId),
+            this.groups.map((g) => [g.id, g.parent, g.row]),
+        ]);
+        const same = key === this.key;
+        this.key = key;
+        if (same && !fresh) return false;
+        for (const n of afresh ? nodes : added) {
+            const [ax, ay] = this.anchorOf(n);
+            const [dx, dy] = scatter(n.id);
+            Object.assign(n, { x: ax + dx * 120, y: ay + dy * 120, vx: 0, vy: 0 });
+        }
+        // What was there holds its place while the rest finds its own, and moves only with its box or its region.
+        const isNew = new Set(added);
+        if (!afresh)
+            for (const n of nodes)
+                if (!isNew.has(n)) {
+                    const [ax, ay] = this.anchorOf(n);
+                    n.hold = { x: n.x - ax, y: n.y - ay };
+                }
+        this.loose = this.order.flatMap((n, i) => (n.hold ? [] : [i]));
+        this.alpha = 1;
+        this.alphaTarget = 0;
+        while (this.alpha > COLD) this.tick(0.04);
+        this.alpha = 0;
+        for (const n of nodes) n.hold = null;
+        return true;
+    }
+
+    /** Which regions are in which, and which nodes. */
+    private nest(): void {
+        const parentOf = (g: GraphGroup) => (g.parent != null ? this.groupById.get(g.parent) : undefined);
+        for (const g of this.groups) {
+            g.members = [];
+            g.own = [];
+            g.inner = this.groups.filter((c) => c.parent === g.id);
+            g.alone = this.groups.filter((c) => c.parent === g.parent).length === 1;
+            g.lineage = [];
+        }
+        for (const g of this.groups) {
+            g.depth = -1;
+            for (let a: Region<N & Spot> | undefined = g; a; a = parentOf(a)) {
+                g.depth++;
+                g.lineage.push(a);
+                if (a !== g) a.lineage.push(g);
+            }
+        }
+        for (const n of this.order) {
+            const g = n.group != null ? this.groupById.get(n.group) : undefined;
+            g?.own.push(n);
+            for (let a = g; a; a = parentOf(a)) a.members.push(n);
+        }
+        const boxOf = (n: N) => {
+            let g = n.group != null ? this.groupById.get(n.group) : undefined;
+            for (let up = g; up; up = parentOf(up)) g = up;
+            return g?.row === undefined ? undefined : g;
+        };
+        const across = this.links.filter((l) => boxOf(l.s) && boxOf(l.t) && boxOf(l.s) !== boxOf(l.t));
+        const count = new Map<N, number>();
+        for (const l of across) for (const n of [l.s, l.t]) count.set(n, (count.get(n) ?? 0) + 1);
+        const share = (n: N) => Math.min(1, 4 / count.get(n)!);
+        for (const l of across) l.across = [share(l.s), share(l.t)];
+        this.outward = [...this.groups].sort((a, b) => b.depth - a.depth || byId(a, b));
+    }
+
+    /** Where a node's anchor is now: from the middle of its box, if it is anchored in one. */
+    anchorOf(n: N): [number, number] {
+        const an = n.anchor;
+        if (!an) return [0, 0];
+        const pos = an.in ? this.groupById.get(an.in)?.pos : undefined;
+        return [(pos?.x ?? 0) + an.x, (pos?.y ?? 0) + an.y];
+    }
+
+    /**
+     * Every two nodes push each other away: more the nearer they are, or, with `touching`, only when they are about to
+     * touch. This is most of the work, so it goes through plain arrays. Two nodes that hold their places are left out.
+     */
+    private repel(touching: boolean): void {
+        const ns = this.order,
+            count = ns.length;
+        const [xs, ys, vx, vy, rs] = [0, 1, 2, 3, 4].map(() => new Float64Array(count)) as Five<Float64Array>;
+        ns.forEach((n, i) => {
+            xs[i] = touching ? n.x + n.vx : n.x;
+            ys[i] = touching ? n.y + n.vy : n.y;
+            rs[i] = n.r;
+        });
+        const { collide } = this.o;
+        const charge = this.o.charge * this.alpha;
+        const loose = this.loose;
+        for (let i = 0; i < count; i++) {
+            const x = xs[i]!,
+                y = ys[i]!,
+                r = rs[i]! + collide;
+            const holds = !!ns[i]!.hold;
+            for (let at = 0, j = holds ? loose[0]! : i + 1; j < count; j = holds ? (loose[++at] ?? count) : j + 1) {
+                if (holds && j < i) continue;
+                let dx = xs[j]! - x,
+                    dy = ys[j]! - y;
+                const d2 = dx * dx + dy * dy;
+                let f: number;
+                if (touching) {
+                    const min = r + rs[j]!;
+                    if (d2 >= min * min) continue;
+                    const d = Math.sqrt(d2) || 1;
+                    f = ((min - d) / d) * 0.35;
+                } else if (d2 > 250000) continue;
+                else if (d2 < 1) {
+                    [dx, dy] = scatter(ns[i]!.id + ns[j]!.id);
+                    f = charge;
+                } else f = charge / d2;
+                vx[i]! -= dx * f;
+                vy[i]! -= dy * f;
+                vx[j]! += dx * f;
+                vy[j]! += dy * f;
+            }
+        }
+        ns.forEach((n, i) => {
+            n.vx += vx[i]!;
+            n.vy += vy[i]!;
+        });
+    }
+
+    /**
+     * One step: every force moves every node a little, less and less until nothing moves: `cooling` is how much less
+     * each time.
+     */
+    tick(cooling = 0.0228): void {
+        const ns = this.order,
+            a = this.alpha,
+            o = this.o;
+        const push = (p: N & Spot, q: N & Spot, dx: number, dy: number, f: number) => {
+            p.vx -= dx * f;
+            p.vy -= dy * f;
+            q.vx += dx * f;
+            q.vy += dy * f;
+        };
+        this.repel(false);
+        for (const l of this.links) {
+            const s = l.s,
+                t = l.t;
+            const dx = t.x + t.vx - s.x - s.vx,
+                dy = t.y + t.vy - s.y - s.vy;
+            const d = Math.sqrt(dx * dx + dy * dy) || 1;
+            const want = o.linkDistance + s.r + t.r;
+            const pull = a * (l.strength ?? o.linkStrength) * 0.5;
+            if (!l.across) {
+                push(s, t, dx, dy, ((want - d) / d) * pull);
+                continue;
+            }
+            // From box to box a link only leans its ends toward each other, however long it is and however many a node
+            // has: pulled hard, they would stretch their boxes, which moves the boxes apart, which pulls harder.
+            const lean = (Math.max(-60, want - d) / d) * pull;
+            const [ls, lt] = l.across;
+            s.vx -= dx * lean * ls;
+            s.vy -= dy * lean * ls;
+            t.vx += dx * lean * lt;
+            t.vy += dy * lean * lt;
+        }
+        for (const n of ns) {
+            const an: Anchor = n.anchor || { x: 0, y: 0, s: 0.3 };
+            const [ax, ay] = this.anchorOf(n);
+            n.vx += (ax - n.x) * (an.sx ?? an.s ?? 1) * o.anchor * a;
+            n.vy += (ay - n.y) * (an.sy ?? an.s ?? 1) * o.anchor * a;
+        }
+        this.repel(true);
+        if (this.groups.length > 1) this.part(a);
+        for (const n of ns) {
+            if (n.fx != null && n.fy != null) {
+                n.x = n.fx;
+                n.y = n.fy;
+                n.vx = n.vy = 0;
+                continue;
+            }
+            if (n.hold) {
+                const [ax, ay] = this.anchorOf(n);
+                n.x = ax + n.hold.x;
+                n.y = ay + n.hold.y;
+                n.vx = n.vy = 0;
+                continue;
+            }
+            n.vx *= 0.6;
+            n.vy *= 0.6;
+            n.x += n.vx;
+            n.y += n.vy;
+        }
+        this.alpha += (this.alphaTarget - this.alpha) * cooling;
+    }
+
+    /** Regions that aren't nested in one another keep apart: each pushes the other's nodes away. */
+    private part(a: number): void {
+        const hs = this.hulls();
+        this.layRows(hs);
+        const outermost = (g: Region<N & Spot>) => g.lineage.find((x) => !x.depth) ?? g;
+        const shove = (g: Region<N & Spot>, dx: number, dy: number) => {
+            for (const n of g.members)
+                if (n.hold) {
+                    n.hold.x += dx * 0.6;
+                    n.hold.y += dy * 0.6;
+                } else {
+                    n.vx += dx;
+                    n.vy += dy;
+                }
+        };
+        for (let i = 0; i < hs.length; i++) {
+            for (let j = i + 1; j < hs.length; j++) {
+                const p = hs[i]!,
+                    q = hs[j]!;
+                if (p.g.lineage.includes(q.g)) continue;
+                // What is in different boxes is kept apart by the rows the boxes are in.
+                const [a0, b0] = [outermost(p.g), outermost(q.g)];
+                if (a0 !== b0 && a0.row !== undefined && b0.row !== undefined) continue;
+                if (p.box || q.box) {
+                    // Two boxes in no row: they give way along the axis they overlap less on.
+                    if (!p.box || !q.box) continue;
+                    const gap = 24;
+                    const ox = Math.min(p.box.x1, q.box.x1) - Math.max(p.box.x0, q.box.x0) + gap;
+                    const oy = Math.min(p.box.y1, q.box.y1) - Math.max(p.box.y0, q.box.y0) + gap;
+                    if (ox <= 0 || oy <= 0) continue;
+                    const alongX =
+                        ox / (p.box.x1 - p.box.x0 + q.box.x1 - q.box.x0) <
+                        oy / (p.box.y1 - p.box.y0 + q.box.y1 - q.box.y0);
+                    const sx = alongX ? Math.sign(q.cx - p.cx || 1) * ox * a : 0,
+                        sy = alongX ? 0 : Math.sign(q.cy - p.cy || 1) * oy * a;
+                    shove(p.g, -sx, -sy);
+                    shove(q.g, sx, sy);
+                    continue;
+                }
+                const dx = q.cx - p.cx,
+                    dy = q.cy - p.cy,
+                    d = Math.hypot(dx, dy) || 1;
+                // Regions already settled give way only to one that has grown into them.
+                const settled = p.g.members.some((n) => n.hold) && q.g.members.some((n) => n.hold);
+                const over = p.R + q.R + (settled ? 2 : 24) - d;
+                if (over <= 0) continue;
+                const f = (over / d) * a * 1.5;
+                shove(p.g, -dx * f, -dy * f);
+                shove(q.g, dx * f, dy * f);
+            }
+        }
+    }
+
+    /**
+     * Boxes in rows: each moves toward its place in its row, with all it holds, by the size it really is now, so boxes
+     * never overlap however their nodes spread. Rows go top to bottom, centred; each row's boxes left to right, centred.
+     */
+    private layRows(hs: Hull<Region<N & Spot>>[]): void {
+        const inRows = hs.filter((h): h is Hull<Region<N & Spot>> & { box: Box } => !!h.box && h.g.row !== undefined);
+        if (!inRows.length) return;
+        const order = new Map(this.groups.map((g, i) => [g, i]));
+        const rows = [...new Set(inRows.map((h) => h.g.row!))]
+            .sort((a, b) => a - b)
+            .map((r) => inRows.filter((h) => h.g.row === r).sort((a, b) => order.get(a.g)! - order.get(b.g)!));
+        const gapX = 60,
+            gapY = 110; // room for the arrows between rows
+        const height = (h: { box: Box }) => h.box.y1 - h.box.y0;
+        const width = (h: { box: Box }) => h.box.x1 - h.box.x0;
+        const heights = rows.map((row) => Math.max(...row.map(height)));
+        let y = -(heights.reduce((a, b) => a + b, 0) + gapY * (rows.length - 1)) / 2;
+        rows.forEach((row, i) => {
+            let x = -(row.reduce((a, h) => a + width(h), 0) + gapX * (row.length - 1)) / 2;
+            for (const h of row) {
+                const dx = (x - h.box.x0) * 0.1,
+                    dy = (y + (heights[i]! - height(h)) / 2 - h.box.y0) * 0.1;
+                h.g.pos.x += dx;
+                h.g.pos.y += dy;
+                for (const n of h.g.members)
+                    if (!n.hold) {
+                        n.x += dx;
+                        n.y += dy;
+                    }
+                x += width(h) + gapX;
+            }
+            y += heights[i]! + gapY;
+        });
+    }
+
+    /**
+     * Each group's region: a circle round its own nodes and round the circles of the groups inside it
+     * (a group's `parent`), so groups nest.
+     */
+    hulls(): Hull<Region<N & Spot>>[] {
+        const out = new Map<string, Hull<Region<N & Spot>>>();
+        for (const g of this.outward) {
+            const items: { x: number; y: number; r: number }[] = [...g.own];
+            let nested = false;
+            for (const c of g.inner) {
+                const h = out.get(c.id);
+                if (!h) continue;
+                nested = true;
+                if (h.box) items.push({ x: h.box.x0, y: h.box.y0, r: 12 }, { x: h.box.x1, y: h.box.y1, r: 12 });
+                else items.push({ x: h.cx, y: h.cy, r: h.R + 12 });
+            }
+            if (!items.length) continue;
+            let x0 = Infinity,
+                y0 = Infinity,
+                x1 = -Infinity,
+                y1 = -Infinity;
+            for (const i of items) {
+                x0 = Math.min(x0, i.x - i.r);
+                y0 = Math.min(y0, i.y - i.r);
+                x1 = Math.max(x1, i.x + i.r);
+                y1 = Math.max(y1, i.y + i.r);
+            }
+            if (g.rect || g.box) {
+                // Close round what it holds: room above for its modules' names, and for its own: above them in an open
+                // folder's box, and below in a package's.
+                const [side, above] = g.rect ? [12, 26] : [26, 60];
+                const box = { x0: x0 - side, x1: x1 + side, y0: y0 - above, y1: y1 + 26 };
+                const cx = (box.x0 + box.x1) / 2,
+                    cy = (box.y0 + box.y1) / 2;
+                out.set(g.id, { g, cx, cy, R: Math.hypot(box.x1 - cx, box.y1 - cy), box });
+                continue;
+            }
+            // Centred on the middle of what it holds, which keeps the circle close to the smallest that fits.
+            const cx = (x0 + x1) / 2,
+                cy = (y0 + y1) / 2;
+            let R = 0;
+            for (const i of items) R = Math.max(R, Math.hypot(i.x - cx, i.y - cy) + i.r);
+            out.set(g.id, { g, cx, cy, R: R + (nested ? 8 : 26) });
+        }
+        return [...out.values()];
+    }
+}
+
+/** How far a graph is zoomed, and panned across and down. */
+type View = [k: number, tx: number, ty: number];
+/** How long nodes and the view take to move, in milliseconds. */
+const MOVE = 450;
+
 export class ForceGraph<T extends GraphNode = GraphNode> {
     private readonly o: Required<Omit<GraphOptions<T & Placed>, 'onGroupClick' | 'onBoxSelect'>> &
         Pick<GraphOptions<T & Placed>, 'onGroupClick' | 'onBoxSelect'>;
-    nodes: (T & Placed)[] = [];
-    private links: Link<T & Placed>[] = [];
-    private groups: Group<T & Placed>[] = [];
-    private groupById = new Map<string, Group<T & Placed>>();
+    /** Where everything goes. What it holds, this draws: each node, link and region has its elements added to it. */
+    private readonly layout: Layout<T>;
     private groupLinks: (GroupLink & { el: SVGPathElement })[] = [];
-    byId = new Map<string, T & Placed>();
     private k = 1;
     private tx = 0;
     private ty = 0;
     private autoFit = true;
-    /** The links of the graph shown, to tell when the same graph is shown again. */
-    private linkKey = '';
-    private focusId: string | null = null;
-    private alpha = 0;
-    private alphaTarget = 0;
+    /** Nodes on their way to where they settled: where each comes from, and goes. */
+    private moving: {
+        since: number | null;
+        ways: { n: T & Placed; from: [number, number]; to: [number, number] }[];
+    } | null = null;
+    /** The view on its way to another: zoom, and how far it is panned. */
+    private panning: { since: number | null; from: View; to: View } | null = null;
+    /** When the names were last chosen while nodes move in a drag. */
+    private namedAt = 0;
     private frame = 0;
     private texts = new Map<string, NodeText>();
     /** The regions as they were last drawn. */
-    private drawn: Hull<T & Placed>[] = [];
+    private drawn: Hull<Group<T & Placed>>[] = [];
     /** The nodes selected, and the ones lit with them: their names come first. */
     private chosen = new Set<string>();
     private lit = new Set<string>();
@@ -252,6 +681,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             onHover: () => undefined,
             ...options,
         };
+        this.layout = new Layout<T>(this.o);
         const defs = make('defs', {}, svg);
         for (const hl of ['', 'hl']) {
             const m = make(
@@ -294,18 +724,39 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.resize();
     }
 
+    private get nodes() {
+        return this.layout.nodes as (T & Placed)[];
+    }
+    private get links() {
+        return this.layout.links as Link<T & Placed>[];
+    }
+    private get groups() {
+        return this.layout.groups as Group<T & Placed>[];
+    }
+    private get byId() {
+        return this.layout.byId as Map<string, T & Placed>;
+    }
+    private hulls() {
+        return this.layout.hulls() as Hull<Group<T & Placed>>[];
+    }
+
     resize(): void {
         this.W = this.svg.clientWidth;
         this.H = this.svg.clientHeight;
         if (!this.W) return;
         this.svg.setAttribute('viewBox', `0 0 ${this.W} ${this.H}`);
-        if (this.autoFit) this.fit(true);
+        if (this.autoFit) {
+            this.arrive();
+            this.fit(true);
+        }
         this.draw();
+        this.chooseNames();
     }
 
     /**
-     * Replaces the graph. Nodes that were already there keep their place; new ones start beside what they link to.
-     * `groupLinks` are arrows between boxes.
+     * Replaces the graph. Nodes that were already there keep their place, and new ones find room beside them. With `fit`
+     * it is laid out and framed afresh: the same graph then always looks the same. `groupLinks` are arrows between
+     * boxes.
      */
     setData(
         input: T[],
@@ -313,69 +764,44 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         groups: GraphGroup[] = [],
         { fit = false, groupLinks = [] as GroupLink[] } = {},
     ): void {
-        const nodes = input as (T & Placed & { x?: number })[];
-        const old = this.byId;
-        this.byId = new Map(nodes.map((n) => [n.id, n]));
-        let added = 0;
-        for (const n of nodes) {
-            const was = old.get(n.id);
-            if (was) Object.assign(n, { x: was.x, y: was.y, vx: was.vx, vy: was.vy });
-        }
-        this.links = links
-            .filter((l) => this.byId.has(l.source) && this.byId.has(l.target))
-            .map((l) => ({ ...l, s: this.byId.get(l.source)!, t: this.byId.get(l.target)! }) as Link<T & Placed>);
-        for (const n of nodes) {
-            if (n.x !== undefined) continue;
-            added++;
-            const near = this.links
-                .filter((l) => l.s === n || l.t === n)
-                .map((l) => (l.s === n ? l.t : l.s))
-                .filter((m) => (m as { x?: number }).x !== undefined);
-            const jitter = () => (Math.random() - 0.5) * 60;
-            if (near.length) {
-                n.x = near.reduce((a, m) => a + m.x, 0) / near.length + jitter();
-                n.y = near.reduce((a, m) => a + m.y, 0) / near.length + jitter();
-            } else {
-                const [ax, ay] = this.anchorOf(n, groups);
-                n.x = ax + jitter() * 2;
-                n.y = ay + jitter() * 2;
-            }
-            n.vx = n.vy = 0;
-        }
-        this.nodes = nodes;
-        // A box in rows keeps where it had moved to.
-        for (const g of groups as Group<T & Placed>[])
-            g.pos = this.groupById.get(g.id)?.pos ?? { x: g.at?.x ?? 0, y: g.at?.y ?? 0 };
-        this.groups = groups as Group<T & Placed>[];
-        this.groupById = new Map(this.groups.map((g) => [g.id, g]));
+        this.arrive();
+        const was = new Map(this.nodes.map((n) => [n.id, [n.x, n.y] as [number, number]]));
+        const moved = this.layout.set(input, links, groups, fit);
         this.groupLinks = groupLinks
-            .filter((l) => this.groupById.has(l.source) && this.groupById.has(l.target))
+            .filter((l) => this.layout.groupById.has(l.source) && this.layout.groupById.has(l.target))
             .map((l) => ({ ...l, el: null as unknown as SVGPathElement }));
-        const linkKey = this.links
-            .map((l) => `${l.source}>${l.target}`)
-            .sort()
-            .join(' ');
-        const same = !added && old.size === nodes.length && linkKey === this.linkKey;
-        this.linkKey = linkKey;
         this.build();
         // Framed afresh when asked, or when everything in it is new; otherwise the view stays where it was.
-        if (fit || (nodes.length && added === nodes.length)) {
-            this.autoFit = true;
-            this.focusId = null;
-        }
-        // A new view settles afresh, and an edit nudges what is there; the same graph again doesn't move at all.
-        if (!same || fit) this.reheat(added === nodes.length ? 1 : fit ? 0.7 : added ? 0.5 : 0.08);
-        else this.draw();
+        const allNew = this.nodes.length > 0 && !this.nodes.some((n) => was.has(n.id));
+        if (fit || allNew) this.autoFit = true;
+        if (this.autoFit) this.fit(allNew);
+        // What was there moves to its new place. When everything is new, it spreads out from its anchors.
+        if (moved && !still.matches)
+            this.moving = {
+                since: null,
+                ways: this.nodes.map((n) => ({
+                    n,
+                    from: was.get(n.id) ?? (allNew ? this.layout.anchorOf(n) : [n.x, n.y]),
+                    to: [n.x, n.y],
+                })),
+            };
+        this.chooseNames();
+        this.step(0);
+        this.draw();
+        if (this.moving) this.start();
     }
 
-    /** Where a node's anchor is now: from the middle of its box, if it is anchored in one. */
-    private anchorOf(n: T, groups: GraphGroup[] = this.groups): [number, number] {
-        const an = n.anchor;
-        if (!an) return [0, 0];
-        if (!an.in) return [an.x, an.y];
-        const g = groups.find((x) => x.id === an.in) as Group<T & Placed> | undefined;
-        const pos = g?.pos ?? this.groupById.get(an.in)?.pos ?? g?.at ?? { x: 0, y: 0 };
-        return [pos.x + an.x, pos.y + an.y];
+    /** Moves the nodes part of their way: `e` from 0, where they come from, to 1, where they settled. */
+    private step(e: number): void {
+        for (const { n, from, to } of this.moving?.ways ?? []) {
+            n.x = from[0] + (to[0] - from[0]) * e;
+            n.y = from[1] + (to[1] - from[1]) * e;
+        }
+    }
+    /** Ends the nodes' way at once. */
+    private arrive(): void {
+        this.step(1);
+        this.moving = null;
     }
 
     private build(): void {
@@ -386,22 +812,6 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.nodeLayer.textContent = '';
         this.texts.clear();
         // Outer groups first, so the circles inside them are drawn on top.
-        const parentOf = (g: GraphGroup) => (g.parent != null ? this.groupById.get(g.parent) : undefined);
-        const depth = (g: GraphGroup): number => {
-            const p = parentOf(g);
-            return p ? 1 + depth(p) : 0;
-        };
-        for (const g of this.groups) g.depth = depth(g);
-        const within = (g: GraphGroup | undefined, a: GraphGroup): boolean =>
-            !!g && (g === a || (g.parent != null && within(parentOf(g), a)));
-        for (const g of this.groups) {
-            g.members = this.nodes.filter((n) => {
-                const ng = n.group != null ? this.groupById.get(n.group) : undefined;
-                return !!ng && within(ng, g);
-            });
-            g.alone = this.groups.filter((c) => c.parent === g.parent).length === 1;
-            g.lineage = this.groups.filter((a) => within(g, a) || within(a, g));
-        }
         for (const g of [...this.groups].sort((a, b) => a.depth - b.depth)) {
             g.el = make(
                 'g',
@@ -472,184 +882,41 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.enlarged = 1;
     }
 
-    private reheat(a: number): void {
-        if (still.matches) {
-            // Reduced motion: settle at once, then draw the result without animating.
-            this.alpha = Math.max(this.alpha, a);
-            for (let i = 0; i < 300 && this.alpha > 0.002; i++) this.tick();
-            if (this.autoFit) this.fit(true);
-            this.draw();
-            return;
-        }
-        this.alpha = Math.max(this.alpha, a);
-        this.start();
-    }
-
     private start(): void {
-        if (!this.frame) this.frame = requestAnimationFrame(() => this.loop());
+        if (!this.frame) this.frame = requestAnimationFrame((t) => this.loop(t));
     }
 
-    private loop(): void {
+    private loop(t: number): void {
         this.frame = 0;
-        if (this.alpha > 0.002 || this.alphaTarget) this.tick();
-        const moving = this.alpha > 0.002 || this.alphaTarget;
-        const viewMoving = this.autoFit ? this.fit(false) : this.focusId ? this.follow() : false;
-        this.draw();
-        if (moving || viewMoving) this.start();
-    }
-
-    private tick(): void {
-        const ns = this.nodes,
-            a = this.alpha,
-            o = this.o;
-        for (let i = 0; i < ns.length; i++) {
-            const p = ns[i]!;
-            for (let j = i + 1; j < ns.length; j++) {
-                const q = ns[j]!;
-                let dx = q.x - p.x,
-                    dy = q.y - p.y,
-                    d2 = dx * dx + dy * dy;
-                if (d2 < 1) {
-                    dx = Math.random() - 0.5;
-                    dy = Math.random() - 0.5;
-                    d2 = 1;
-                }
-                if (d2 > 250000) continue;
-                const f = (o.charge * a) / d2;
-                p.vx -= dx * f;
-                p.vy -= dy * f;
-                q.vx += dx * f;
-                q.vy += dy * f;
-            }
+        /** How far along a move is, slower at both ends. */
+        const along = (m: { since: number | null }) => {
+            const p = Math.min(1, (t - (m.since ??= t)) / MOVE);
+            return p * p * (3 - 2 * p);
+        };
+        // Only a drag keeps the forces at work in sight; everything else is settled before it is shown.
+        const { layout } = this;
+        const live = layout.alpha > COLD || layout.alphaTarget > 0;
+        if (live) layout.tick();
+        const move = live || !!this.moving;
+        if (this.moving) {
+            const e = along(this.moving);
+            this.step(e);
+            if (e === 1) this.moving = null;
         }
-        for (const l of this.links) {
-            const s = l.s,
-                t = l.t;
-            const dx = t.x + t.vx - s.x - s.vx,
-                dy = t.y + t.vy - s.y - s.vy;
-            const d = Math.sqrt(dx * dx + dy * dy) || 1;
-            const want = o.linkDistance + s.r + t.r;
-            const f = ((d - want) / d) * a * (l.strength ?? o.linkStrength);
-            t.vx -= dx * f * 0.5;
-            t.vy -= dy * f * 0.5;
-            s.vx += dx * f * 0.5;
-            s.vy += dy * f * 0.5;
+        if (this.panning) {
+            const { from, to } = this.panning;
+            const e = along(this.panning);
+            this.look([0, 1, 2].map((i) => from[i]! + (to[i]! - from[i]!) * e) as View);
+            if (e === 1) this.panning = null;
         }
-        for (const n of ns) {
-            const an: Anchor = n.anchor || { x: 0, y: 0, s: 0.3 };
-            const sx = (an.sx ?? an.s ?? 1) * o.anchor,
-                sy = (an.sy ?? an.s ?? 1) * o.anchor;
-            const [ax, ay] = this.anchorOf(n);
-            n.vx += (ax - n.x) * sx * a;
-            n.vy += (ay - n.y) * sy * a;
+        if (move) this.draw();
+        else this.drawView();
+        const cold = live && layout.alpha <= COLD && !layout.alphaTarget;
+        if (cold || (live && t - this.namedAt > 200)) {
+            this.namedAt = t;
+            this.chooseNames();
         }
-        for (let i = 0; i < ns.length; i++) {
-            const p = ns[i]!;
-            for (let j = i + 1; j < ns.length; j++) {
-                const q = ns[j]!;
-                const dx = q.x + q.vx - p.x - p.vx,
-                    dy = q.y + q.vy - p.y - p.vy;
-                const min = p.r + q.r + o.collide;
-                const d2 = dx * dx + dy * dy;
-                if (d2 >= min * min) continue;
-                const d = Math.sqrt(d2) || 1,
-                    f = ((min - d) / d) * 0.35;
-                p.vx -= dx * f;
-                p.vy -= dy * f;
-                q.vx += dx * f;
-                q.vy += dy * f;
-            }
-        }
-        // Regions that aren't nested in one another keep apart: each pushes the other's theorems away.
-        if (this.groups.length > 1) {
-            const hs = this.hulls();
-            this.layRows(hs);
-            for (let i = 0; i < hs.length; i++) {
-                for (let j = i + 1; j < hs.length; j++) {
-                    const p = hs[i]!,
-                        q = hs[j]!;
-                    if (p.g.lineage.includes(q.g)) continue;
-                    if (p.box || q.box) {
-                        // Boxes keep apart from each other: the one with less overlap gives way, along that axis.
-                        if (!p.box || !q.box) continue;
-                        const gap = 24;
-                        const ox = Math.min(p.box.x1, q.box.x1) - Math.max(p.box.x0, q.box.x0) + gap;
-                        const oy = Math.min(p.box.y1, q.box.y1) - Math.max(p.box.y0, q.box.y0) + gap;
-                        if (ox <= 0 || oy <= 0) continue;
-                        const alongX =
-                            ox / (p.box.x1 - p.box.x0 + q.box.x1 - q.box.x0) <
-                            oy / (p.box.y1 - p.box.y0 + q.box.y1 - q.box.y0);
-                        const sx = alongX ? Math.sign(q.cx - p.cx || 1) * ox : 0,
-                            sy = alongX ? 0 : Math.sign(q.cy - p.cy || 1) * oy;
-                        const f = a;
-                        for (const n of p.g.members) {
-                            n.vx -= sx * f;
-                            n.vy -= sy * f;
-                        }
-                        for (const n of q.g.members) {
-                            n.vx += sx * f;
-                            n.vy += sy * f;
-                        }
-                        continue;
-                    }
-                    const dx = q.cx - p.cx,
-                        dy = q.cy - p.cy,
-                        d = Math.hypot(dx, dy) || 1;
-                    const over = p.R + q.R + 24 - d;
-                    if (over <= 0) continue;
-                    const f = (over / d) * a * 1.5;
-                    for (const n of p.g.members) {
-                        n.vx -= dx * f;
-                        n.vy -= dy * f;
-                    }
-                    for (const n of q.g.members) {
-                        n.vx += dx * f;
-                        n.vy += dy * f;
-                    }
-                }
-            }
-        }
-        for (const n of ns) {
-            if (n.fx != null && n.fy != null) {
-                n.x = n.fx;
-                n.y = n.fy;
-                n.vx = n.vy = 0;
-                continue;
-            }
-            n.vx *= 0.6;
-            n.vy *= 0.6;
-            n.x += n.vx;
-            n.y += n.vy;
-        }
-        this.alpha += (this.alphaTarget - this.alpha) * 0.0228;
-    }
-
-    /**
-     * Boxes in rows: each moves toward its place in its row, by the size it really is now, so boxes never overlap
-     * however their theorems spread. Rows go top to bottom, centred; each row's boxes left to right, centred.
-     */
-    private layRows(hs: Hull<T & Placed>[]): void {
-        const inRows = hs.filter((h): h is Hull<T & Placed> & { box: Box } => !!h.box && h.g.row !== undefined);
-        if (!inRows.length) return;
-        const order = new Map(this.groups.map((g, i) => [g, i]));
-        const rows = [...new Set(inRows.map((h) => h.g.row!))]
-            .sort((a, b) => a - b)
-            .map((r) => inRows.filter((h) => h.g.row === r).sort((a, b) => order.get(a.g)! - order.get(b.g)!));
-        const gapX = 60,
-            gapY = 110; // room for the arrows between rows
-        const height = (h: { box: Box }) => h.box.y1 - h.box.y0;
-        const width = (h: { box: Box }) => h.box.x1 - h.box.x0;
-        const heights = rows.map((row) => Math.max(...row.map(height)));
-        let y = -(heights.reduce((a, b) => a + b, 0) + gapY * (rows.length - 1)) / 2;
-        rows.forEach((row, i) => {
-            let x = -(row.reduce((a, h) => a + width(h), 0) + gapX * (row.length - 1)) / 2;
-            for (const h of row) {
-                h.g.pos.x += (x - h.box.x0) * 0.1;
-                h.g.pos.y += (y + (heights[i]! - height(h)) / 2 - h.box.y0) * 0.1;
-                x += width(h) + gapX;
-            }
-            y += heights[i]! + gapY;
-        });
+        if ((live && !cold) || this.moving || this.panning) this.start();
     }
 
     private bounds(): Box {
@@ -681,32 +948,33 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         return { x0, y0, x1, y1 };
     }
 
-    /** Moves the view toward one that shows everything. Returns whether it is still moving. */
-    private fit(now: boolean): boolean {
-        if (!this.nodes.length || this.W < 20) return false;
-        const b = this.bounds();
+    /** Turns the view to one that shows everything. */
+    private fit(now = false): void {
+        if (!this.nodes.length || this.W < 20) return;
+        const b = this.atRest(() => this.bounds());
         const k = Math.min(1.4, Math.max(0.25, Math.min(this.W / (b.x1 - b.x0), this.H / (b.y1 - b.y0))));
-        return this.ease(k, this.W / 2 - ((b.x0 + b.x1) / 2) * k, this.H / 2 - ((b.y0 + b.y1) / 2) * k, now);
+        this.turn([k, this.W / 2 - ((b.x0 + b.x1) / 2) * k, this.H / 2 - ((b.y0 + b.y1) / 2) * k], now);
     }
 
-    private follow(): boolean {
-        const n = this.focusId != null ? this.byId.get(this.focusId) : undefined;
-        if (!n) {
-            this.focusId = null;
-            return false;
-        }
-        const k = Math.max(this.k, 0.8);
-        const moving = this.ease(k, this.W / 2 - n.x * k, this.H / 2 - n.y * k, false);
-        if (!moving && this.alpha < 0.01) this.focusId = null;
-        return moving || this.alpha > 0.01;
+    /** Moves the view to another, or puts it there at once. */
+    private turn(to: View, now = false): void {
+        this.panning = null;
+        if (now || still.matches) return this.look(to);
+        this.panning = { since: null, from: [this.k, this.tx, this.ty], to };
+        this.start();
+    }
+    private look(v: View): void {
+        [this.k, this.tx, this.ty] = v;
     }
 
-    private ease(k: number, tx: number, ty: number, now: boolean): boolean {
-        const r = now || still.matches ? 1 : 0.12;
-        this.k += (k - this.k) * r;
-        this.tx += (tx - this.tx) * r;
-        this.ty += (ty - this.ty) * r;
-        return Math.abs(k - this.k) > 0.002 || Math.abs(tx - this.tx) > 0.5 || Math.abs(ty - this.ty) > 0.5;
+    /** Does something with every node where it is going, rather than where it is on its way there. */
+    private atRest<R>(what: () => R): R {
+        const ways = this.moving?.ways ?? [];
+        const now = ways.map(({ n }) => [n.x, n.y] as const);
+        this.step(1);
+        const r = what();
+        ways.forEach(({ n }, i) => ([n.x, n.y] = now[i]!));
+        return r;
     }
 
     /**
@@ -716,72 +984,20 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     reveal(id: string): void {
         const n = this.byId.get(id);
         if (!n) return;
-        const x = this.tx + n.x * this.k,
-            y = this.ty + n.y * this.k,
-            m = 30;
+        const [k, tx, ty] = this.panning?.to ?? [this.k, this.tx, this.ty];
+        const [x, y] = this.atRest(() => [tx + n.x * k, ty + n.y * k] as const);
+        const m = 30;
         if (x < m || y < m || x > this.W - m || y > this.H - m) this.focus(id);
     }
 
-    /** Pans to a node and keeps it in the middle while the graph settles. */
+    /** Pans to a node, to put it in the middle. */
     focus(id: string): void {
         const n = this.byId.get(id);
         if (!n) return;
         this.autoFit = false;
-        this.focusId = id;
-        if (still.matches) {
-            this.follow();
-            const k = Math.max(this.k, 0.8);
-            this.ease(k, this.W / 2 - n.x * k, this.H / 2 - n.y * k, true);
-            this.draw();
-        } else this.start();
-    }
-
-    /**
-     * Each group's region: a circle round its own nodes and round the circles of the groups inside it
-     * (a group's `parent`), so groups nest.
-     */
-    private hulls(): Hull<T & Placed>[] {
-        const out = new Map<string, Hull<T & Placed>>();
-        for (const g of [...this.groups].sort((a, b) => b.depth - a.depth)) {
-            const items = this.nodes.filter((n) => n.group === g.id).map((n) => ({ x: n.x, y: n.y, r: n.r }));
-            const inner = this.groups.filter((c) => c.parent === g.id && out.has(c.id)).map((c) => out.get(c.id)!);
-            for (const h of inner)
-                if (h.box) items.push({ x: h.box.x0, y: h.box.y0, r: 12 }, { x: h.box.x1, y: h.box.y1, r: 12 });
-                else items.push({ x: h.cx, y: h.cy, r: h.R + 12 });
-            if (!items.length) continue;
-            if (g.rect) {
-                // Close round what it holds: room above for its modules' names, and below for its own.
-                const box = {
-                    x0: Math.min(...items.map((i) => i.x - i.r)) - 12,
-                    x1: Math.max(...items.map((i) => i.x + i.r)) + 12,
-                    y0: Math.min(...items.map((i) => i.y - i.r)) - 26,
-                    y1: Math.max(...items.map((i) => i.y + i.r)) + 26,
-                };
-                const cx = (box.x0 + box.x1) / 2,
-                    cy = (box.y0 + box.y1) / 2;
-                out.set(g.id, { g, cx, cy, R: Math.hypot(box.x1 - cx, box.y1 - cy), box });
-                continue;
-            }
-            if (g.box) {
-                // Room round what it holds, and above it for its name and the names of the circles at its top.
-                const box = {
-                    x0: Math.min(...items.map((i) => i.x - i.r)) - 26,
-                    x1: Math.max(...items.map((i) => i.x + i.r)) + 26,
-                    y0: Math.min(...items.map((i) => i.y - i.r)) - 60,
-                    y1: Math.max(...items.map((i) => i.y + i.r)) + 26,
-                };
-                const cx = (box.x0 + box.x1) / 2,
-                    cy = (box.y0 + box.y1) / 2;
-                out.set(g.id, { g, cx, cy, R: Math.hypot(box.x1 - cx, box.y1 - cy), box });
-                continue;
-            }
-            // Centred on the middle of what it holds, which keeps the circle close to the smallest that fits.
-            const cx = (Math.min(...items.map((i) => i.x - i.r)) + Math.max(...items.map((i) => i.x + i.r))) / 2;
-            const cy = (Math.min(...items.map((i) => i.y - i.r)) + Math.max(...items.map((i) => i.y + i.r))) / 2;
-            const R = Math.max(...items.map((i) => Math.hypot(i.x - cx, i.y - cy) + i.r)) + (inner.length ? 8 : 26);
-            out.set(g.id, { g, cx, cy, R });
-        }
-        return [...out.values()];
+        const k = Math.max(this.panning?.to[0] ?? this.k, 0.8);
+        this.atRest(() => this.turn([k, this.W / 2 - n.x * k, this.H / 2 - n.y * k]));
+        this.chooseNames();
     }
 
     /** Pans and zooms to where the view is. Names keep their size on screen, however far out it is zoomed. */
@@ -811,7 +1027,10 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
      * (or its middle, for a circle's) and the room it takes. A box's name is inside it, and moves out over its edge as
      * the box gets too small to hold it.
      */
-    private namePlaces({ g, cx, cy, R, box }: Hull<T & Placed>, f: number): (Box & { x: number; y: number })[] {
+    private namePlaces(
+        { g, cx, cy, R, box }: Hull<Group<T & Placed>>,
+        f: number,
+    ): ((Box & { x: number; y: number }) | null)[] {
         const w = g.label.length * (g.box ? 8.8 : 7.4) * f;
         const place = (x: number, y: number, left: number) => ({
             x,
@@ -836,7 +1055,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         const clear = g.members.every(
             (n) => n.x + n.r < inside.x0 || n.x - n.r > inside.x1 || n.y + n.r < inside.y0 || n.y - n.r > inside.y1,
         );
-        return [over, ...(clear ? [inside] : []), ...(g.alone ? [under] : [])];
+        return [over, clear ? inside : null, g.alone ? under : null];
     }
 
     /**
@@ -844,15 +1063,19 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
      * from the outside in, packages, and then nodes: the ones lit, then the biggest, which most depend on.
      */
     private chooseNames(): void {
-        const k = this.k,
+        this.atRest(() => this.choose());
+        this.drawView();
+    }
+    private choose(): void {
+        const k = this.panning?.to[0] ?? this.k,
             f = Math.max(1, 1 / k);
         const px = (b: Box): Box => ({ x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k });
         const rank = (g: Group<T & Placed>) =>
             g.id === this.markedGroup ? -1 : g.box ? 0 : g.rect ? 100 : 1 + g.depth;
-        const hulls = [...this.drawn].sort((a, b) => rank(a.g) - rank(b.g));
+        const hulls = this.hulls().sort((a, b) => rank(a.g) - rank(b.g));
         const regions = hulls.map((h) => ({
             id: h.g.id,
-            at: this.namePlaces(h, f).map(px),
+            at: this.namePlaces(h, f).map((b) => b && px(b)),
             always: h.g.id === this.markedGroup,
         }));
         const groupAt = namesThatFit(regions);
@@ -901,7 +1124,6 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             }
             t.sub?.classList.toggle('crowded', !nodeAt.has(id) || !nodeAt.has(`${id} sub`));
         }
-        this.drawView();
     }
 
     private draw(): void {
@@ -917,7 +1139,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         }
         // An arrow from box to box: from where the line between their middles leaves one to where it meets the other.
         const boxOf = new Map(hulls.filter((h) => h.box).map((h) => [h.g.id, h]));
-        const edge = (h: Hull<T & Placed>, dx: number, dy: number) => {
+        const edge = (h: Hull<Group<T & Placed>>, dx: number, dy: number) => {
             const b = h.box!;
             const t = Math.min(
                 dx ? (b.x1 - b.x0) / 2 / Math.abs(dx) : Infinity,
@@ -961,7 +1183,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             } else l.el.setAttribute('d', `M${x1},${y1} L${x2},${y2}`);
         }
         for (const n of this.nodes) n.el.setAttribute('transform', `translate(${n.x},${n.y})`);
-        this.chooseNames();
+        this.drawView();
     }
 
     /** Marks one group's region as selected (or none). */
@@ -1024,7 +1246,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.ty = my - (my - this.ty) * f;
         this.k = k;
         this.autoFit = false;
-        this.focusId = null;
+        this.panning = null;
         this.chooseNames();
     }
 
@@ -1072,7 +1294,9 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             if (!drag.moved) {
                 drag.moved = true;
                 this.autoFit = false;
-                this.focusId = null;
+                this.panning = null;
+                this.arrive();
+                this.draw();
                 this.o.onHover(null, e);
             }
             if (drag.box) {
@@ -1097,8 +1321,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
                     drag.n.y = y;
                     this.draw();
                 } else {
-                    this.alphaTarget = 0.3;
-                    this.alpha = Math.max(this.alpha, 0.3);
+                    this.layout.alphaTarget = 0.3;
+                    this.layout.alpha = Math.max(this.layout.alpha, 0.3);
                     this.start();
                 }
             } else {
@@ -1127,7 +1351,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             }
             if (d.n) {
                 d.n.fx = d.n.fy = null;
-                this.alphaTarget = 0;
+                this.layout.alphaTarget = 0;
                 this.start();
             }
             if (!d.moved && e.type === 'pointerup') this.o.onClick(d.n ? d.n.id : null, e);
@@ -1160,10 +1384,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     /** Fits everything in view again. */
     refit(): void {
         this.autoFit = true;
-        this.focusId = null;
-        if (still.matches) {
-            this.fit(true);
-            this.draw();
-        } else this.start();
+        this.fit();
+        this.chooseNames();
     }
 }
