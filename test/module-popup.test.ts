@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { noModules } from '../src/modules/empty';
+import {
+    modulePopup,
+    type ModuleImport,
+    type ModuleReading,
+    type ModuleView,
+    type PackageRef,
+} from '../src/modules/popup';
+import { plain } from '../src/ui/html';
+
+const pkg = (id: string): PackageRef => ({ id, title: `…${id}`, color: 'red' });
+const view = (more: Partial<ModuleView> = {}): ModuleView => ({
+    id: 'a::Ethics.Kant',
+    name: 'Ethics.Kant',
+    pkg: pkg('a'),
+    file: 'Ethics/Kant.ul',
+    reading: { k: 'read', axioms: 2, inferences: 1 },
+    imports: [],
+    importedBy: [],
+    ...more,
+});
+const text = (v: ModuleView) => plain(modulePopup(v));
+const beliefs = { id: 'd::Beliefs', name: 'Beliefs', pkg: pkg('d') };
+
+describe('the module pop-up', () => {
+    it('says what it imports and what imports it before More', () => {
+        const html = modulePopup(view({ importedBy: [beliefs] }));
+        expect(html.indexOf('Imported by')).toBeGreaterThan(0);
+        expect(html.indexOf('Imported by')).toBeLessThan(html.indexOf('<summary>More'));
+        expect(html).toContain('<dt>Imports</dt><dd>nothing</dd>');
+        expect(html).toContain('data-id="d::Beliefs"');
+    });
+
+    it('says where a file is in its package, not in a deps folder it may not be in', () => {
+        expect(modulePopup(view())).toContain('<code>Ethics/Kant.ul</code>');
+        expect(modulePopup(view())).not.toContain('deps/');
+    });
+
+    it('never counts the theorems of a module it could not read', () => {
+        const unread: ModuleReading[] = [
+            { k: 'needs', needs: ['…b'] },
+            { k: 'getting', needs: ['…b'] },
+            { k: 'broken', message: 'No' },
+        ];
+        for (const reading of unread) {
+            const html = modulePopup(view({ reading }));
+            expect(plain(html)).not.toMatch(/axiom|inference|theorems/);
+        }
+        const needs = modulePopup(view({ reading: { k: 'needs', needs: ['…b', '…c'], why: 'no node answers' } }));
+        expect(plain(needs)).toContain("Can't be read yet: it needs …b and …c, and no node answers. Try again");
+        expect(needs).toContain('data-act="get" data-pkg="a"');
+    });
+
+    it('says where a module does not check, with what it says made safe', () => {
+        const html = modulePopup(
+            view({ reading: { k: 'broken', file: 'Ethics/Kant.ul', line: 7, message: 'expected <name>' } }),
+        );
+        expect(html).toContain('Ethics/Kant.ul, line 7');
+        expect(html).toContain('expected &lt;name&gt;');
+    });
+
+    it('tells apart the ways an import can go wrong', () => {
+        const say = (i: ModuleImport, more: Partial<ModuleView> = {}) => text(view({ imports: [i], ...more }));
+        expect(say({ k: 'ambiguous', name: 'M', in: [pkg('x'), pkg('y')] })).toContain('is in 2 packages');
+        const elsewhere: ModuleImport = { k: 'elsewhere', name: 'M', in: [pkg('x')] };
+        expect(say(elsewhere)).toContain("M is in …x, which …a doesn't depend on.");
+        expect(say(elsewhere)).not.toContain('Change what it depends on');
+        expect(say(elsewhere, { draft: {} })).toContain('Change what it depends on');
+        expect(say({ k: 'missing', name: 'M' })).toContain('is in no package on this computer');
+        expect(say({ k: 'missing', name: 'M' }, { reading: { k: 'needs', needs: ['…b'] } })).toContain(
+            "M isn't here yet",
+        );
+    });
+
+    it('deletes only a module of a draft that nothing imports, and asks twice', () => {
+        expect(text(view())).not.toContain('Delete');
+        const held = modulePopup(view({ draft: {}, importedBy: [beliefs, { ...beliefs, name: 'Trolley' }] }));
+        expect(plain(held)).toContain('Beliefs and Trolley still import it');
+        expect(held).not.toContain('data-act="mod-delete"');
+        expect(modulePopup(view({ draft: {} }))).toContain('data-act="mod-delete"');
+        const sure = modulePopup(view({ draft: { deleting: { k: 'sure' } } }));
+        expect(sure).toContain('data-sure="yes"');
+        expect(plain(sure)).toContain('Deletes Ethics/Kant.ul and its 3 theorems');
+    });
+});
+
+describe('a Modules page with nothing in it', () => {
+    const node = { api: 'http://127.0.0.1:5001' };
+    it('says why, and gives something to do', () => {
+        expect(noModules({ node: null, packages: 0 })).toContain('Looking for packages');
+        expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain(node.api);
+        expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain('data-act="node"');
+        expect(noModules({ node, packages: 0 })).toContain('keeps no packages yet');
+        expect(noModules({ node, packages: 1 })).toContain('The only package here holds no modules');
+        expect(noModules({ node, packages: 3 })).toContain('None of the 3 packages here holds any modules');
+        expect(noModules({ node, packages: 3 })).toContain('data-act="open-ws"');
+        expect(noModules({ node, packages: 3, draft: 'notes' })).toContain('data-act="new-module"');
+    });
+});
