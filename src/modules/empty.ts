@@ -3,7 +3,7 @@ import { esc } from '../ui/html';
 
 export interface NothingToDraw {
     /** The IPFS node: null until it has been asked. */
-    node: { api: string; error?: string } | null;
+    node: { api: string; error?: string; /** It answers, but won't say what it keeps. */ unlisted?: boolean } | null;
     /** How many packages Revival knows of, all with no modules. */
     packages: number;
     /** The draft being worked in, if one is open: it has no modules yet. */
@@ -20,15 +20,19 @@ export function noModules({ node, packages, draft }: NothingToDraw): string {
             `<div class="btn-row">${button('new-module', '+ New module')}</div>`
         );
     const open = button('open-ws', '+ Open or create');
-    if (!node) return `<p>Looking for packages in your IPFS node…</p>`;
+    if (!node) return `<p>Looking in your IPFS node…</p>`;
+    if (node.unlisted)
+        return (
+            `<p>Your IPFS node answers, but doesn't let Revival list what it keeps. The modules of a draft show here too: open or make one.</p>` +
+            `<div class="btn-row">${open}${button('node', 'Try again', 'ghost')}</div>`
+        );
     if (node.error)
         return (
-            `<p>The modules of your drafts, and of the packages your IPFS node keeps, show here. Nothing is open, and ` +
             (node.api
-                ? `no node answers at <code>${esc(node.api)}</code>.`
-                : `the node can't be asked: ${esc(node.error)}`) +
-            `</p><p>Start it (<code>ipfs daemon</code>), or open a draft.</p>` +
-            `<div class="btn-row">${open}${button('node', 'Ask again', 'ghost')}</div>`
+                ? `<p>No IPFS node answers at <code>${esc(node.api)}</code>. <span title="ipfs daemon">Start it</span>, and the modules of the packages it keeps show here.</p>`
+                : `<p>Your IPFS node can't be asked: ${esc(node.error)}</p>`) +
+            `<p>The modules of a draft show here too: open or make one.</p>` +
+            `<div class="btn-row">${open}${button('node', 'Try again', 'ghost')}</div>`
         );
     if (packages)
         return (
@@ -36,8 +40,8 @@ export function noModules({ node, packages, draft }: NothingToDraw): string {
             `${packages === 1 ? ' no' : ' any'} modules, and no draft is open.</p><div class="btn-row">${open}</div>`
         );
     return (
-        `<p>There are no modules to show: your IPFS node keeps no packages yet, and nothing is open.</p>` +
-        `<p>Open or make a draft, and its modules show here, with what each one imports.</p>` +
+        `<p>Your IPFS node keeps no packages yet, and no draft is open.</p>` +
+        `<p>Open or make a draft: its modules show here, with what each one imports.</p>` +
         `<div class="btn-row">${open}</div>`
     );
 }
