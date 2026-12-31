@@ -80,6 +80,18 @@ export type RebaseEvent =
     /** It couldn't start, or the node failed. */
     | { k: 'error'; message: string };
 
+/** A file wasn't written, because it doesn't hold what the write expected to replace: someone changed it meanwhile. */
+export class WriteConflict extends Error {
+    constructor(
+        readonly file: string,
+        /** What the file holds now, or null when there is no such file. */
+        readonly now: string | null,
+    ) {
+        super(now === null ? `${file} isn't there any more.` : `${file} was changed outside Revival.`);
+        this.name = 'WriteConflict';
+    }
+}
+
 /**
  * The part of Revival that can touch the disk and the IPFS node: in Node, outside the page (for now the dev server;
  * later the desktop app's main process). Every change is made there; the page then reads the folder again, so what
@@ -104,8 +116,12 @@ export interface Host {
     samples(): Promise<{ folders: Opened[]; pinned: Package[] }>;
     /** Calls `changed` with a folder's path whenever a file in it changes on disk. */
     watch(changed: (path: string) => void): void;
-    /** Writes one module file of an open folder (`file` relative to it), or deletes it (`text` null). */
-    write(folder: string, file: string, text: string | null): Promise<void>;
+    /**
+     * Writes one module file of an open folder (`file` relative to it), or deletes it (`text` null). `was` is the
+     * text it is expected to replace, or null when there should be no such file yet: if that isn't so, nothing is
+     * written, and it fails with a WriteConflict. Left out, it writes whatever the file holds.
+     */
+    write(folder: string, file: string, text: string | null, was?: string | null): Promise<void>;
     /** Whether the IPFS node answers, and nothing more: quick, so it can be asked again and again. */
     ping(): Promise<NodeLink>;
     /** Whether the IPFS node answers, and the DPM packages it keeps. */

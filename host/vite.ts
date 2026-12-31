@@ -7,6 +7,7 @@
 //   POST /@revival/mkdir    { parent, name }               a new, empty folder: the folder picker's New folder
 //   POST /@revival/samples  {}                             a fresh copy of the sample folders, and the sample pins
 //   POST /@revival/write    { folder, file, text | null }  writes (or deletes) one module file of an open folder
+//                           { was: text | null }         if it holds this (null: isn't there); else 409 { conflict }
 //   POST /@revival/ping     {}                             the IPFS node: only whether it answers
 //   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
 //   POST /@revival/get      { cid }                        a package and all it depends on, fetched if need be
@@ -25,7 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { copySamples, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
-import type { Package, RebaseEvent } from '../src/model/packages';
+import { type Package, type RebaseEvent, WriteConflict } from '../src/model/packages';
 import { createDraft, getTree, packDraft, ping, rebase, setDeps, status, unpackDraft } from './node';
 
 /** Where the samples are: the folders to open, in order, and the packages that stand in for an IPFS node's pins. */
@@ -174,7 +175,9 @@ export function host(samples: Samples): Plugin {
                 });
             if (url === '/@revival/write') {
                 if (q.text !== null && typeof q.text !== 'string') throw new Error('Give the text to write.');
-                writeModule(openFolder(q.folder), text(q.file, 'a file'), q.text);
+                if (q.was !== undefined && q.was !== null && typeof q.was !== 'string')
+                    throw new Error('Give the text it replaces.');
+                writeModule(openFolder(q.folder), text(q.file, 'a file'), q.text, q.was);
                 return send(200, {});
             }
             if (url === '/@revival/ping') return send(200, await ping());
@@ -216,6 +219,8 @@ export function host(samples: Samples): Plugin {
             }
             send(404, { error: `Revival can't answer ${url}` });
         } catch (e) {
+            if (e instanceof WriteConflict)
+                return send(409, { error: e.message, conflict: { file: e.file, now: e.now } });
             send(400, { error: (e as Error).message });
         }
     }

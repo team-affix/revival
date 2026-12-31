@@ -1,11 +1,13 @@
 // Reads package folders from disk, through DPM's library. This runs in Node: in the Vite plugin for now, and later in
 // the desktop app's main process. The app itself never touches the disk: it is given what this reads, and asks this
 // to write. What it shows is always what is on disk.
+import { isUtf8 } from 'node:buffer';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEPS, isCid, readInstalled, readManifest, readPackageFolder } from '@team-affix/dpm';
-import { type Files, type FolderList, type Opened, type Package } from '../src/model/packages';
+import { type Files, type FolderList, type Opened, type Package, WriteConflict } from '../src/model/packages';
 
 /** A package's Unilog files, as DPM sees the package: without deps/ and hidden entries. */
 export function unilogFiles(dir: string): Files {
@@ -54,6 +56,37 @@ export function readPinned(dir: string): Package[] {
 }
 
 /**
+ * A file's text, or null when there is no file. Revival only ever replaces a plain text file: anything else is an
+ * error, since writing over a link would cut it, and text that isn't UTF-8 can't be read without losing some of it.
+ */
+function textAt(at: string): string | null {
+    const stat = fs.lstatSync(at, { throwIfNoEntry: false });
+    if (!stat) return null;
+    if (!stat.isFile()) throw new Error(`${at} isn't a plain file, so Revival leaves it as it is.`);
+    const bytes = fs.readFileSync(at);
+    if (!isUtf8(bytes)) throw new Error(`${at} isn't UTF-8 text, so Revival leaves it as it is.`);
+    return bytes.toString('utf8');
+}
+
+/**
+ * Puts `text` in a file all at once: whatever happens meanwhile, the file holds either what it held or `text`,
+ * never a part of it. It is written beside the file under a hidden name, which no package holds, then renamed.
+ */
+function replaceFile(at: string, text: string): void {
+    const old = fs.statSync(at, { throwIfNoEntry: false });
+    if (old) fs.accessSync(at, fs.constants.W_OK); // a rename would replace even a file that may not be written to
+    const beside = path.join(path.dirname(at), `.revival-${randomUUID()}.tmp`);
+    try {
+        fs.writeFileSync(beside, text, { flag: 'wx', flush: true });
+        if (old) fs.chmodSync(beside, old.mode);
+        fs.renameSync(beside, at);
+    } catch (e) {
+        fs.rmSync(beside, { force: true });
+        throw e;
+    }
+}
+
+/**
  * Keeps the "check" list of a package's unilog.json (what the unilog command checks) in step with its modules: a new
  * module file is added to it, unless a folder on the list holds it already, and a deleted one is taken off. A
  * package without a unilog.json, or with one Revival can't read, is left as it is.
@@ -62,7 +95,7 @@ function keepChecked(dir: string, file: string, added: boolean): void {
     const at = path.join(dir, 'unilog.json');
     let config: { check?: unknown };
     try {
-        config = JSON.parse(fs.readFileSync(at, 'utf8')) as { check?: unknown };
+        config = JSON.parse(textAt(at) ?? '') as { check?: unknown };
     } catch {
         return;
     }
@@ -77,14 +110,18 @@ function keepChecked(dir: string, file: string, added: boolean): void {
         if (i < 0) return;
         check.splice(i, 1);
     }
-    fs.writeFileSync(at, JSON.stringify(config, null, 4) + '\n');
+    replaceFile(at, JSON.stringify(config, null, 4) + '\n');
 }
 
 /**
  * Writes one module file of an open package folder, or deletes it (`text` null). Only a Unilog file of the package
  * itself: a relative path ending in .ul, outside deps/ and hidden folders. Its folders are made as needed.
+ *
+ * `was` is what the file is expected to hold: its text, or null when there should be no such file yet. If it holds
+ * anything else, someone changed it meanwhile: nothing is written, and the WriteConflict says what it holds now.
+ * Left out, the file is written whatever it holds.
  */
-export function writeModule(dir: string, file: string, text: string | null): void {
+export function writeModule(dir: string, file: string, text: string | null, was?: string | null): void {
     const parts = file.split('/');
     if (
         !file.endsWith('.ul') ||
@@ -94,15 +131,16 @@ export function writeModule(dir: string, file: string, text: string | null): voi
     )
         throw new Error(`Revival writes only a package's own .ul files, not ${file}`);
     const at = path.join(dir, ...parts);
-    const existed = fs.existsSync(at);
+    const now = textAt(at);
+    if (was !== undefined && was !== now) throw new WriteConflict(file, now);
     if (text === null) {
-        if (existed) fs.rmSync(at);
+        if (now !== null) fs.rmSync(at);
         keepChecked(dir, file, false);
         return;
     }
     fs.mkdirSync(path.dirname(at), { recursive: true });
-    fs.writeFileSync(at, text);
-    if (!existed) keepChecked(dir, file, true);
+    replaceFile(at, text);
+    if (now === null) keepChecked(dir, file, true);
 }
 
 /**
