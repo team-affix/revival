@@ -4,9 +4,11 @@
 //
 //   POST /@revival/open     { path }                       one package folder, with every package installed in it
 //   POST /@revival/folders  { path? }                      the folders in a folder (home when none): the folder picker
+//   POST /@revival/drafts   { area }                       the drafts in the drafts folder, without opening them
 //   POST /@revival/mkdir    { parent, name }               a new, empty folder: the folder picker's New folder
 //   POST /@revival/samples  {}                             a fresh copy of the sample folders, and the sample pins
 //   POST /@revival/write    { folder, file, text | null }  writes (or deletes) one module file of an open folder
+//                           { was: text | null }         if it holds this (null: isn't there); else 409 { conflict }
 //   POST /@revival/ping     {}                             the IPFS node: only whether it answers
 //   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
 //   POST /@revival/get      { cid }                        a package and all it depends on, fetched if need be
@@ -24,14 +26,33 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { copySamples, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
-import type { Package, RebaseEvent } from '../src/model/packages';
+import { copySamples, listDrafts, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
+import { type Package, type RebaseEvent, WriteConflict } from '../src/model/packages';
 import { createDraft, getTree, packDraft, ping, rebase, setDeps, status, unpackDraft } from './node';
+import { watchTree } from './watch';
 
 /** Where the samples are: the folders to open, in order, and the packages that stand in for an IPFS node's pins. */
 export interface Samples {
     open: string[];
     pinned: string;
+}
+
+/**
+ * Whether a request comes from another site's page. Revival's routes read and write the user's files, and any page
+ * open in their browser can send requests here, one their own IPFS node serves (http://<cid>.ipfs.localhost:8080)
+ * included. A browser says which page is asking, and a page can't change what it says. A program that isn't a
+ * browser says neither: it runs as the user already, and can touch their files without Revival.
+ */
+function foreign(req: IncomingMessage): boolean {
+    const site = req.headers['sec-fetch-site'];
+    if (site !== undefined && site !== 'same-origin') return true;
+    const origin = req.headers.origin;
+    if (origin === undefined) return false;
+    try {
+        return new URL(origin).host !== req.headers.host;
+    } catch {
+        return true; // "null": a page with no site of its own, such as a file or a sandboxed frame
+    }
 }
 
 export function host(samples: Samples): Plugin {
@@ -44,7 +65,7 @@ export function host(samples: Samples): Plugin {
                 p,
             ]),
         ));
-    const watching = new Map<string, fs.FSWatcher>();
+    const watching = new Set<string>();
     const opened = new Set<string>(); // every folder the page opened: the only ones Revival writes to
     const listeners = new Set<ServerResponse>();
     const waits = new Map<string, ReturnType<typeof setTimeout>>();
@@ -61,28 +82,17 @@ export function host(samples: Samples): Plugin {
     const watch = (dir: string) => {
         if (watching.has(dir)) return;
         try {
-            const w = fs.watch(dir, { recursive: true }, (_event, file) => {
-                if (
-                    file &&
-                    String(file)
-                        .split(path.sep)
-                        .some((part) => part.startsWith('.'))
-                )
-                    return;
-                changed(dir);
-            });
-            // A folder in it went while it was being looked at (deleted, or deps/ replaced by dpm install). Left
-            // alone, this error would stop the server: instead, watch again once things settle, if it is still there.
-            w.on('error', () => {
-                w.close();
+            // It went, or was replaced, while it was being watched: watch again once things settle, if it is there.
+            const again = () => {
                 watching.delete(dir);
                 setTimeout(() => {
                     if (!fs.existsSync(dir)) return;
                     watch(dir);
                     changed(dir);
                 }, 500);
-            });
-            watching.set(dir, w);
+            };
+            watchTree(dir, () => changed(dir), again);
+            watching.add(dir);
         } catch {
             // It can't be watched: a change shows when the folder is opened again.
         }
@@ -90,8 +100,18 @@ export function host(samples: Samples): Plugin {
     const home = (p: string) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
 
     function answer(req: IncomingMessage, res: ServerResponse, next: () => void) {
+        // On every answer, the page included. No other site may show Revival in a frame, where it could trick someone
+        // into clicking in it; the rest of the policy is in index.html, which can't say this. And nothing is taken
+        // for another type than it is sent as.
+        res.setHeader('content-security-policy', "frame-ancestors 'none'");
+        res.setHeader('x-content-type-options', 'nosniff');
         const url = (req.url ?? '').split('?')[0]!;
         if (!url.startsWith('/@revival/')) return next();
+        if (foreign(req)) {
+            res.statusCode = 403;
+            res.setHeader('content-type', 'application/json');
+            return res.end(JSON.stringify({ error: 'Only Revival itself can ask this.' }));
+        }
         if (url === '/@revival/events' && req.method === 'GET') {
             res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
             res.write(': listening\n\n');
@@ -99,14 +119,16 @@ export function host(samples: Samples): Plugin {
             req.on('close', () => listeners.delete(res));
             return;
         }
-        // Only JSON posts: a page from another site can't send one without asking first, and it isn't let.
+        // Only JSON posts. A form or a plain-text post is what another site's page can send without the browser asking
+        // first (a CORS preflight): those are never answered, even if a browser didn't say where they come from.
         if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json') {
             res.statusCode = 405;
             return res.end();
         }
-        let body = '';
-        req.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
-        req.on('end', () => void reply(url, body, res));
+        // Decoded whole: a character of several bytes can be split between two chunks.
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => void reply(url, Buffer.concat(chunks).toString('utf8'), res));
     }
 
     /** A folder the page opened: the only ones Revival writes to. */
@@ -140,6 +162,11 @@ export function host(samples: Samples): Plugin {
             }
             if (url === '/@revival/folders')
                 return send(200, listFolders(q.path === undefined ? undefined : text(q.path, 'a folder')));
+            if (url === '/@revival/drafts') {
+                const area = text(q.area, 'a drafts folder');
+                if (!area) throw new Error('Choose a drafts folder first.');
+                return send(200, listDrafts(home(area)));
+            }
             if (url === '/@revival/mkdir')
                 return send(200, { path: makeFolder(text(q.parent, 'a folder'), text(q.name, 'a name')) });
             if (url === '/@revival/samples')
@@ -149,7 +176,9 @@ export function host(samples: Samples): Plugin {
                 });
             if (url === '/@revival/write') {
                 if (q.text !== null && typeof q.text !== 'string') throw new Error('Give the text to write.');
-                writeModule(openFolder(q.folder), text(q.file, 'a file'), q.text);
+                if (q.was !== undefined && q.was !== null && typeof q.was !== 'string')
+                    throw new Error('Give the text it replaces.');
+                writeModule(openFolder(q.folder), text(q.file, 'a file'), q.text, q.was);
                 return send(200, {});
             }
             if (url === '/@revival/ping') return send(200, await ping());
@@ -191,12 +220,17 @@ export function host(samples: Samples): Plugin {
             }
             send(404, { error: `Revival can't answer ${url}` });
         } catch (e) {
+            if (e instanceof WriteConflict)
+                return send(409, { error: e.message, conflict: { file: e.file, now: e.now } });
             send(400, { error: (e as Error).message });
         }
     }
 
     return {
         name: 'revival-host',
+        // Vite lets any page on localhost or *.localhost read its answers, which is every page the user's IPFS node
+        // serves. Revival's own page needs no such permission.
+        config: () => ({ server: { cors: false }, preview: { cors: false } }),
         configureServer: (server) => void server.middlewares.use(answer),
         configurePreviewServer: (server) => void server.middlewares.use(answer),
     };

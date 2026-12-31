@@ -13,6 +13,7 @@ describe('reading package folders from disk', () => {
         expect(Object.keys(mine.files).sort()).toEqual(['Beliefs.ul', 'Trolley.ul']);
         const deps = JSON.parse(fs.readFileSync('samples/sets/my-beliefs/dpm.json', 'utf8')) as { deps: string[] };
         expect(mine.deps).toEqual(deps.deps);
+        expect(mine.roots).toEqual(['.', 'deps/*']); // from its unilog.json
         expect([...mine.deps].sort()).toEqual(
             ['Ethics.Kant', 'Ethics.MurdererAtTheDoor', 'Logic.Prelude'].map(holding).sort(),
         );
