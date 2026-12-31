@@ -7,7 +7,7 @@ import { Kubo } from '@team-affix/dpm';
 import { pack } from '@team-affix/dpm/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFolder } from '../host/disk';
-import { createDraft, packDraft, ping, setDeps, status, unpackDraft } from '../host/node';
+import { createDraft, getTree, LIMITS, packDraft, ping, rebase, setDeps, status, unpackDraft } from '../host/node';
 // @ts-expect-error a script, without types
 import * as script from '../scripts/kubo.mjs';
 
@@ -80,6 +80,52 @@ it('reads only the dpm.json of a pin, unless it is a package, and tries again af
     expect(reads()).toEqual([`cat ${other}/dpm.json`, `cat ${flaky}/dpm.json`]);
     await status();
     expect(reads()).toEqual([`cat ${flaky}/dpm.json`]); // the other isn't a package, and never will be
+});
+
+it('says when the node answers, but its secret may not list what it keeps', async () => {
+    const api = await kubo((req, res) => {
+        if (req.url!.includes('/version')) return res.end(JSON.stringify({ Version: '1.2.3' }));
+        res.statusCode = 403;
+        res.end('Kubo RPC Access Denied');
+    });
+    const s = await status();
+    expect(s).toMatchObject({ api, version: '1.2.3', packages: [] });
+    expect(s.error).toBeUndefined();
+    expect(s.unlisted).toMatch(/refused pin\/ls: the secret dpm has for it doesn't allow that/);
+});
+
+describe('a node that stops halfway', () => {
+    const was = { ...LIMITS };
+    afterEach(() => void Object.assign(LIMITS, was));
+
+    it('is given up on when it is too slow, even once it began to answer', async () => {
+        LIMITS['pin/ls'] = 0.05;
+        const api = await kubo((req, res) => {
+            if (req.url!.includes('/version')) return res.end(JSON.stringify({ Version: '1.2.3' }));
+            res.write('{"Keys":');
+        });
+        expect((await status()).unlisted).toBe(`The IPFS node at ${api} didn't answer in 0.05 seconds (pin/ls).`);
+    });
+
+    it('is asked no more once everyone who asked has given up', async () => {
+        let hung = 0;
+        let left = 0;
+        await kubo((req, res) => {
+            if (req.url!.includes('/version')) return res.end(JSON.stringify({ Version: '1.2.3' }));
+            hung++;
+            res.on('close', () => left++);
+        });
+        const [one, two] = [new AbortController(), new AbortController()];
+        const asked = [status(one.signal), status(two.signal)].map((a) => a.catch((e: Error) => e.name));
+        await vi.waitFor(() => expect(hung).toBe(1));
+        one.abort();
+        expect(await asked[0]).toBe('AbortError');
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(left).toBe(0); // the other still waits for it
+        two.abort();
+        expect(await asked[1]).toBe('AbortError');
+        await vi.waitFor(() => expect(left).toBe(1));
+    });
 });
 
 describe.runIf(hasKubo())('with a real node', () => {
@@ -289,6 +335,45 @@ describe.runIf(hasKubo())('with a real node', () => {
             release();
             expect((await late).packages.map((p) => p.cid)).toContain(cid);
             await early;
+        });
+    });
+
+    describe('giving up', () => {
+        /** Gives up `what` as soon as the node is asked `command` in it. */
+        const giveUp = async (command: string, what: (signal: AbortSignal) => Promise<unknown>) => {
+            const stop = new AbortController();
+            between = (c) => {
+                if (c !== command) return;
+                stop.abort();
+                return new Promise(() => undefined);
+            };
+            await expect(what(stop.signal)).rejects.toThrow(/abort/i);
+            between = () => undefined;
+        };
+
+        it('leaves no draft, and the draft it was changing as it was', async () => {
+            const dir = await createDraft(area, 'kept', [base]);
+            const was = all(area);
+            await giveUp('refs', (signal) => createDraft(area, 'one', [top], signal));
+            await giveUp('get', (signal) => unpackDraft(top, area, 'two', signal));
+            await giveUp('get', (signal) => setDeps(dir, [top], signal));
+            await giveUp('add', (signal) => packDraft(dir, signal));
+            expect(all(area)).toEqual(was);
+            expect(fs.readdirSync(area)).toEqual(['kept']);
+            // Given up before its turn came: it never starts.
+            const slow = createDraft(area, 'three', [top]);
+            const stop = new AbortController();
+            const next = createDraft(area, 'three', [], stop.signal);
+            stop.abort();
+            await expect(next).rejects.toThrow(/abort/i);
+            await slow;
+        });
+
+        it('stops a rebase, and looking at a package', async () => {
+            const more = await make({ 'Base.ul': 'b : good ex;\nc : good why;\n' });
+            await giveUp('add', (signal) => rebase(top, base, more, () => undefined, signal));
+            const unread = await make({ 'Unread.ul': 'u : good ex;\n' });
+            await giveUp('cat', (signal) => getTree(unread, new Map(), signal));
         });
     });
 });

@@ -74,6 +74,11 @@ export interface NodeStatus extends NodeLink {
     packages: NodePackage[];
     /** Those it has that couldn't be read this time, and why. What is kept but isn't a DPM package isn't listed. */
     unread?: { cid: string; error: string }[];
+    /**
+     * Why the node, which answers, wouldn't list what it keeps: `packages` is empty then, whatever it keeps. Usually
+     * dpm's secret for it doesn't allow pin/ls. Everything else may still work.
+     */
+    unlisted?: string;
 }
 
 /** What a rebase says as it goes. */
