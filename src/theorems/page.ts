@@ -94,7 +94,13 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         },
         'new-module': forms.openModuleForm,
         'add-module': () => void forms.addModule(),
+        'to-theorem': (el) => found(el.dataset.pkg ?? '', el.dataset.theorem ?? ''),
         'new-in': (el) => {
+            const pkg = el.dataset.pkg;
+            if (pkg && pkg !== session.mine) {
+                nav.activate(pkg);
+                nav.render();
+            }
             forms.openForm('new');
             ($('f-module') as HTMLSelectElement).value = el.dataset.name ?? '';
             forms.checkForm();

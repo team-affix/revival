@@ -38,6 +38,8 @@ test('names are a readable size in every view, and none covers another', async (
 });
 
 test("theorems' names appear as there is room for them", async ({ page }) => {
+    await page.locator('#stage').dblclick({ position: { x: 5, y: 5 } });
+    await page.waitForTimeout(600);
     const some = page.locator('#stage .node .label:not(.crowded)');
     const all = await page.locator('#stage .node .label').count();
     const far = await some.count();
@@ -58,6 +60,7 @@ test('everything is in the window, on a phone too, and a draft always has its na
         for (const [view, stage] of VIEWS) {
             await page.locator(`#v-${view}`).click();
             await expect(page.locator(`#${stage} .node`).first()).toBeVisible();
+            await page.locator(`#${stage}`).dblclick({ position: { x: 5, y: 5 } });
             const out = () =>
                 page.locator(`#${stage}`).evaluate((svg) => {
                     const w = svg.getBoundingClientRect();
@@ -80,4 +83,29 @@ test('everything is in the window, on a phone too, and a draft always has its na
         for (const name of ['my-beliefs', 'kant-vs-mill'])
             await expect(page.locator('#stage .box-label', { hasText: name })).not.toHaveClass(/crowded/);
     }
+});
+
+test('opens on the draft being worked in, and a search lands with its package in view', async ({ page }) => {
+    /** How much of the window's height or width the nearest box fills: nothing if it isn't all in it. */
+    const fills = (box: string) =>
+        page.locator('#stage').evaluate((svg, sel) => {
+            const w = svg.getBoundingClientRect();
+            const r = svg.querySelector(sel)!.getBoundingClientRect();
+            const inside = r.left >= w.left && r.right <= w.right && r.top >= w.top && r.bottom <= w.bottom;
+            return inside ? Math.max(r.width / w.width, r.height / w.height) : 0;
+        }, box);
+    await expect.poll(() => fills('.hull.box.cur')).toBeGreaterThan(0.6);
+    await page.locator('#q').fill('saving_lives_permitted');
+    await page.locator('#results button[data-key]').first().click();
+    await expect(page.locator('#side .in-words')).toBeVisible();
+    // Ethics.Mill is one small package: its theorem is in the middle, and its box is all in view.
+    await expect
+        .poll(() =>
+            page.locator('#stage').evaluate((svg) => {
+                const w = svg.getBoundingClientRect();
+                const b = svg.querySelector('.node.sel .body')!.getBoundingClientRect();
+                return Math.hypot(b.x + b.width / 2 - w.x - w.width / 2, b.y + b.height / 2 - w.y - w.height / 2);
+            }),
+        )
+        .toBeLessThan(60);
 });

@@ -40,7 +40,8 @@ async function settled(page: Page, name: string): Promise<number[]> {
     let last: number[] = [];
     await expect
         .poll(async () => {
-            const b = (await node.first().boundingBox())!;
+            // The theorem's own mark: its name may show, or change sides, when it is clicked.
+            const b = (await node.first().locator('.body').boundingBox())!;
             const now = [Math.round(b.x), Math.round(b.y)];
             const same = now.join() === last.join();
             last = now;
@@ -62,6 +63,8 @@ test('clicking a theorem leaves the graph where it is', async ({ page }) => {
 
 test('the pop-up follows what it is about when the graph moves', async ({ page }) => {
     test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
+    // All of the graph, so that there is room beside the theorem on a narrow window too.
+    await page.locator('#stage').dblclick({ position: { x: 5, y: 5 } });
     await settled(page, 'lie_is_wrong');
     await clickTheorem(page, 'lie_is_wrong');
     const pop = page.locator('#side');

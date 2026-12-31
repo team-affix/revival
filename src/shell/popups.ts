@@ -41,7 +41,8 @@ export function createPopups(
             if (state.setSel) return q('#scopes .ws.cur');
             return null;
         }
-        if (id === 'pside') return state.pkgSel ? q(`#pstage .node[data-id="${CSS.escape(state.pkgSel)}"] .body`) : null;
+        if (id === 'pside')
+            return state.pkgSel ? q(`#pstage .node[data-id="${CSS.escape(state.pkgSel)}"] .body`) : null;
         return state.modGraphSel ? q(`#mstage .node[data-id="${CSS.escape(state.modGraphSel)}"] .body`) : null;
     }
     // The button that opened the last form: any button outside the pop-ups and the graphs.
