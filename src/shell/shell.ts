@@ -141,6 +141,13 @@ export function startApp(host: Host): void {
         else render(fit);
     }
 
+    /** Whether the form that is open is as it was when it opened. */
+    const untouched = () =>
+        !!state.form &&
+        Array.from(
+            document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('#form :is(input, textarea)'),
+        ).every((i) => i.value === i.defaultValue && (!('checked' in i) || i.checked === i.defaultChecked));
+
     document.addEventListener('click', (e) => {
         const target = e.target instanceof Element ? e.target : null;
         const t = target?.closest<HTMLButtonElement>('button');
@@ -173,6 +180,8 @@ export function startApp(host: Host): void {
         if (of && dataset.act && dataset.act !== 'unchoose')
             theorems.view.setChosen([...data.chosen().filter((k) => k !== of), of]);
         if (dataset.act) return acts[dataset.act]?.(t);
+        // A set's name does nothing while something is being written, but a form nothing was typed in is just put away.
+        if (dataset.ws && untouched()) theorems.forms.closeForm();
         theorems.click(t, e);
     });
     document.addEventListener('keydown', (e) => {

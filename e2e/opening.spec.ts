@@ -64,6 +64,13 @@ test('+ New theorem with nothing open starts a draft, keeps what was typed, and 
     await page.locator('#k-add').click();
     // It has no modules yet, and a theorem needs one to go in.
     await expect(page.locator('#form h2')).toHaveText('New module in first-thoughts');
+    // Something typed is kept: the set's name does nothing. Nothing typed, and it shows the set.
+    await page.fill('#m-name', 'Notes');
+    await setPanel(page);
+    await expect(page.locator('#m-name')).toHaveValue('Notes');
+    await page.fill('#m-name', '');
+    await setPanel(page);
+    await expect(page.locator('#side [data-act="pack"]')).toBeVisible();
 });
 
 test('opens a package folder, chosen with the folder picker, with what it depends on', async ({ page }) => {
