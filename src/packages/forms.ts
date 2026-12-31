@@ -90,6 +90,7 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
 
     /** What an open draft depends on: a list of every package Revival knows, to tick. */
     function openDepsForm(r: string) {
+        if (state.view !== 'beliefs') nav.setView('beliefs'); // where the form shows
         state.form = { mode: 'deps' };
         $('side').innerHTML = `<form id="form" autocomplete="off">
       <div class="side-head"><h2>What ${esc(titleOf(r))} depends on</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>

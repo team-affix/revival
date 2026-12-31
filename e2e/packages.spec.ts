@@ -166,3 +166,27 @@ fresh('many packages are a list, to filter and open', async ({ page }) => {
     const [l, p] = [await list.boundingBox(), await page.locator('#pside').boundingBox()];
     expect(l!.x + l!.width).toBeLessThanOrEqual(p!.x);
 });
+
+fresh('while it gets what a package needs, it says so, and offers nothing that would do nothing', async ({ page }) => {
+    const gone = `bafybei${'c'.repeat(52)}`;
+    const cid = many(1)[0]!.cid;
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/@revival/get', async (r) => {
+        await held;
+        await r.fulfill({ json: { packages: [], missing: [gone] } });
+    });
+    await nodeHas(page, [{ cid, deps: [gone], kept: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
+    await page.locator('#pstage .node .body').click({ force: true });
+    const why = page.locator('#pside .note.bad').first();
+    await expect(why).toContainText('Getting what it needs: …cccccccc');
+    // Cancel, once it is there, gives up at once.
+    const cancel = page.locator('#pside [data-act="pkg-cancel"]');
+    if (await cancel.count()) {
+        await cancel.click();
+        await expect(why).toContainText("Can't be read yet: it needs …cccccccc.");
+    } else {
+        answer();
+        await expect(why).toContainText("which couldn't be found");
+    }
+});

@@ -30,14 +30,15 @@ const needsHtml = (needs: string[]) =>
         ? `${needs.slice(0, 2).map(cidHtml).join(', ')} and ${needs.length - 2} more`
         : needs.map(cidHtml).join(' and ');
 
-/** Why a package, or part of it, can't be read, with a button for what can be done. Empty when all of it can. */
-export function readLine(s: ReadState, cid: string): string {
+/** Why a package, or part of it, can't be read, with a button for what can be done. Empty when all of it can.
+ * `canCancel`: whether getting what it needs can be given up. */
+export function readLine(s: ReadState, cid: string, canCancel: boolean): string {
     if (s.k === 'ok') return '';
     if (s.k === 'bad') return `${s.partly ? "Part of it doesn't check" : "Doesn't check"}: ${esc(s.message)}`;
     const button = (act: string, text: string) =>
         ` <button type="button" class="linkish" data-act="${act}" data-pkg="${esc(cid)}">${text}</button>`;
     const needs = needsHtml(s.needs);
-    if (s.k === 'getting') return `Getting what it needs: ${needs}…${button('pkg-cancel', 'Cancel')}`;
+    if (s.k === 'getting') return `Getting what it needs: ${needs}…${canCancel ? button('pkg-cancel', 'Cancel') : ''}`;
     const cant = `${s.partly ? "Part of it can't be read yet" : "Can't be read yet"}: it needs ${needs}`;
     if (s.k === 'cancelled') return `${cant}.${button('get', 'Get it')}`;
     return `${cant}, ${s.k === 'nonode' ? 'and no IPFS node answers' : "which couldn't be found"}.${button('get', 'Try again')}`;
