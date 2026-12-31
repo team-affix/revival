@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 test('opening Revival asks nothing of any other site, and has its typefaces', async ({ page, baseURL }) => {
@@ -50,4 +51,15 @@ test('text in a page can run no script and reach no other site', async ({ page }
     });
     expect(tried.ran).toEqual([]);
     expect(tried.stopped).toEqual(expect.arrayContaining(['script-src-elem', 'img-src', 'connect-src']));
+});
+
+test('the typefaces come with their licenses, as those ask', async ({ request }) => {
+    const css = fs.readFileSync('src/styles/fonts.css', 'utf8');
+    const fonts = [...new Set([...css.matchAll(/@fontsource-variable\/([\w-]+)/g)].map((m) => m[1]!))];
+    expect(fonts).toEqual(['inter', 'jetbrains-mono']);
+    for (const font of fonts) {
+        const sent = await request.get(`/licenses/${font}.txt`);
+        // The same text as in the package the typeface comes from, whose version it is.
+        expect(await sent.text()).toBe(fs.readFileSync(`node_modules/@fontsource-variable/${font}/LICENSE`, 'utf8'));
+    }
 });
