@@ -1902,8 +1902,10 @@ export function startApp(host: Host): void {
             return `<p class="note node-line bad" data-state="bad">No IPFS node answers, so drafts can't be packed. Start one (<code>ipfs daemon</code>). <button type="button" class="linkish" data-act="node">Ask again</button></p>`;
         return `<p class="note node-line" data-state="ok" data-packages="${n.packages.length}" hidden></p>`;
     }
-    /** Asks the node what it keeps: its packages join the others. Then draws Revival again, unless `redraw` is false. */
+    /** Asks the node what it keeps: its packages join the others. Then draws Revival again if that changed anything, unless `redraw` is false. */
     async function askNode(redraw = true) {
+        const was = state.node;
+        const held = packages.length;
         try {
             state.node = await host.node();
         } catch (e) {
@@ -1912,7 +1914,12 @@ export function startApp(host: Host): void {
         addPackages(state.node.packages);
         state.browse.clear();
         for (const el of document.querySelectorAll('.node-line')) el.outerHTML = nodeLine();
-        if (redraw && !state.form) render();
+        const { api, error } = state.node;
+        const same = was && packages.length === held && was.api === api && !was.error === !error;
+        if (!redraw || same || state.form) return;
+        // A form in the packages panel (a rebase, a draft from a package) stays as it is: only the graph is drawn.
+        if (document.querySelector('#pside form')) renderPkgGraph(false);
+        else render();
     }
 
     /** The footer: whether the IPFS node answers, and where it is. Why it doesn't is in its tooltip. */
@@ -2324,6 +2331,23 @@ export function startApp(host: Host): void {
         return { roots, tree, pins, place, statusOf, clsOf };
     }
 
+    /** What to say when there is no package to draw: whether the node was asked, didn't answer, or holds none. */
+    function noPackages(): string {
+        const n = state.node;
+        if (!n) return `<p>Looking for packages in your IPFS node…</p>`;
+        if (n.error)
+            return (
+                `<p>The packages your IPFS node keeps show here, with nothing open. ` +
+                (n.api ? `No node answers at <code>${esc(n.api)}</code>.` : `It can't be asked: ${esc(n.error)}`) +
+                `</p><p>Start it (<code>ipfs daemon</code>) and they appear.</p>`
+            );
+        return (
+            `<p>Your IPFS node keeps no DPM packages yet. The ones you <b>Pack</b> show here, with nothing open.</p>` +
+            `<p><code>dpm install</code> puts packages in a folder without keeping them in the node: open the folder to ` +
+            `see them, or run <code>dpm tree --flat | ipfs pin add</code> in it to keep them.</p>`
+        );
+    }
+
     function renderPkgGraph(fit: boolean) {
         const { roots, tree, pins, place } = pkgLayout();
         // Dependencies flow left to right by depth; pinned packages outside the tree float in a band above.
@@ -2362,6 +2386,8 @@ export function startApp(host: Host): void {
                     bend: tree.includes(n.id) ? 0 : 24,
                 });
         pgraph.setData(nodes, links, [], { fit });
+        $('pempty').hidden = nodes.length > 0;
+        $('pempty').innerHTML = nodes.length ? '' : noPackages();
         pgraph.highlight(state.pkgSel, pkgRelated(state.pkgSel));
     }
 
@@ -3099,7 +3125,10 @@ export function startApp(host: Host): void {
     }
     $('v-beliefs').addEventListener('click', () => setView('beliefs'));
     $('v-modules').addEventListener('click', () => setView('modules'));
-    $('v-packages').addEventListener('click', () => setView('packages'));
+    $('v-packages').addEventListener('click', () => {
+        setView('packages');
+        void askNode(); // what it keeps may have changed since: `dpm pack` in a terminal, say
+    });
     $('new-btn').addEventListener('click', openNew);
     field('q').addEventListener('input', (e) => search((e.target as HTMLInputElement).value));
     field('q').addEventListener('focus', (e) => search((e.target as HTMLInputElement).value));

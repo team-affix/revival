@@ -534,7 +534,7 @@ right from the open package, and pinned packages outside the tree float in a ban
 ### Starting, opening and moving
 
 Revival opens straight into its main window, with nothing open: the views are there, empty, and there is no
-separate first screen. There is one way to open or make anything, **+ Open or create** at the top of the list
+separate first screen. The Packages view already shows the packages your IPFS node keeps, or says why there are none. There is one way to open or make anything, **+ Open or create** at the top of the list
 of open sets, and it offers:
 
 - **Open a draft folder…:** a draft on disk, chosen in the folder picker, which marks each draft folder. Further packages open beside it,

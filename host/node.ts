@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fetchTree, install, isCid, Kubo, readManifest, writeManifest } from '@team-affix/dpm';
+import { depsOf, fetchTree, install, isCid, Kubo, ManifestError, readManifest, writeManifest } from '@team-affix/dpm';
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
 import type { Files, NodeLink, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
 import { shortCid } from '../src/model/packages';
@@ -83,9 +83,12 @@ export async function status(): Promise<NodeStatus> {
     for (const cid of await kubo.pins()) {
         if (!isCid(cid) || notPackages.has(cid)) continue;
         try {
+            // Its dpm.json first: a pin can be anything, of any size, and only a package is worth reading whole.
+            if (!known.has(cid)) await depsOf(kubo, cid);
             packages.push(await packageOf(kubo, cid));
-        } catch {
-            notPackages.add(cid); // pinned, but not a DPM package: not Revival's business
+        } catch (e) {
+            // Pinned, but not a DPM package: not Revival's business. Any other failure is tried again next time.
+            if (e instanceof ManifestError) notPackages.add(cid);
         }
     }
     return { ...link, packages };

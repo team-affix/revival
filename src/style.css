@@ -850,6 +850,15 @@ body.composing #stage .node {
     color: var(--soft);
     padding: 30px 0;
 }
+/* Over the empty packages graph: why there is nothing in it. */
+#pempty {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(440px, 100% - 32px);
+    height: fit-content;
+    text-align: center;
+}
 
 /* The pop-up: what was clicked, beside it, with what can be done with it. It also holds the forms. Revival
    places it (app.ts: place); it is hidden while it has nothing in it. */

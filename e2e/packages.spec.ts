@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { shortCid as short } from '../src/model/packages';
-import { expect, more, test } from './fixtures';
+import { expect, fresh, more, test } from './fixtures';
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) <= 720, 'Checked on wide windows; layout.spec checks phones.');
 
@@ -83,3 +83,31 @@ test('goes from a package to one of its modules, and back', async ({ page }) => 
     await expect(page.locator('#v-packages')).toHaveClass(/on/);
     await expect(page.locator('#pside h2')).toHaveText('my-beliefs');
 });
+
+fresh(
+    'shows the packages the IPFS node keeps with nothing open, and says why when there are none',
+    async ({ page }) => {
+        const api = 'http://127.0.0.1:5001';
+        const cid = 'bafybeicrykc6zhov5yohr5hdyvb2jsiip46gk3xeuilluqf6ek3pwbxwiy';
+        const kept = { cid, deps: [], files: { 'Notes.ul': 'x : a;\n' } };
+        let node: object = { api, error: 'Cannot reach the IPFS node', packages: [] };
+        await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
+        await page.route('**/@revival/node', (r) => r.fulfill({ json: node }));
+        await page.reload();
+        await page.locator('#v-packages').click();
+        const empty = page.locator('#pempty');
+        await expect(empty).toContainText(`No node answers at ${api}`);
+        // Going to the view asks again.
+        node = { api, version: '1.2.3', packages: [] };
+        await page.locator('#v-packages').click();
+        await expect(empty).toContainText('keeps no DPM packages yet');
+        node = { api, version: '1.2.3', packages: [kept] };
+        await page.locator('#v-packages').click();
+        await expect(page.locator('#pstage .node')).toHaveCount(1);
+        await expect(page.locator('#pstage .node text.label')).toHaveText(short(cid));
+        await expect(empty).toBeHidden();
+        await page.locator('#pstage .node .body').click({ force: true });
+        await page.locator('#pside [data-act="show-pkg"]').click();
+        await expect(page.locator('#stage .node text.label')).toHaveText(['x']);
+    },
+);
