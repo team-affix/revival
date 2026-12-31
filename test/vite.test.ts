@@ -66,6 +66,7 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
         } else {
             const outDir = path.join(home, 'dist');
             fs.mkdirSync(outDir);
+            for (const f of ['index.html', 'logo.svg']) fs.writeFileSync(path.join(outDir, f), '');
             const s = await preview({ ...quiet, build: { outDir }, preview: { port: 0, open: false } });
             port = (s.httpServer.address() as AddressInfo).port;
             close = () => s.close();
@@ -136,6 +137,18 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
                 const got = await ask(port, 'GET', url, headers);
                 expect(got.headers['access-control-allow-origin'], who).toBeUndefined();
             }
+        }
+    });
+
+    it('lets no site show it in a frame, whatever it answers', async () => {
+        const answers = [
+            await ask(port, 'GET', '/', own()),
+            await post('folders', { path: home }),
+            await post('no', {}),
+        ];
+        for (const { headers } of [...answers, await ask(port, 'GET', '/logo.svg', own())]) {
+            expect(headers['content-security-policy']).toBe("frame-ancestors 'none'");
+            expect(headers['x-content-type-options']).toBe('nosniff');
         }
     });
 

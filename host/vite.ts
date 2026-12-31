@@ -110,6 +110,11 @@ export function host(samples: Samples): Plugin {
     const home = (p: string) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
 
     function answer(req: IncomingMessage, res: ServerResponse, next: () => void) {
+        // On every answer, the page included. No other site may show Revival in a frame, where it could trick someone
+        // into clicking in it; the rest of the policy is in index.html, which can't say this. And nothing is taken
+        // for another type than it is sent as.
+        res.setHeader('content-security-policy', "frame-ancestors 'none'");
+        res.setHeader('x-content-type-options', 'nosniff');
         const url = (req.url ?? '').split('?')[0]!;
         if (!url.startsWith('/@revival/')) return next();
         if (foreign(req)) {
