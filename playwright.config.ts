@@ -1,12 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Each checkout tests its own server: with several at work at once, give each a port of its own.
+const port = Number(process.env.E2E_PORT ?? 4174);
+
 // Browser tests of the built app: `npm run e2e` builds it, serves it, and drives it in Chromium.
 export default defineConfig({
     testDir: 'e2e',
     fullyParallel: true,
     reporter: process.env.CI ? 'github' : 'list',
     use: {
-        baseURL: 'http://localhost:4174',
+        baseURL: `http://localhost:${port}`,
         trace: 'off',
         // Reduced motion: the graph settles at once, so a test sees where things end up.
         contextOptions: { reducedMotion: 'reduce' },
@@ -34,8 +37,8 @@ export default defineConfig({
     ],
     webServer: {
         // The preview server, with an IPFS node of its own holding the sample packages when Kubo is installed.
-        command: 'node e2e/serve.mjs 4174',
-        port: 4174,
+        command: `node e2e/serve.mjs ${port}`,
+        port,
         reuseExistingServer: !process.env.CI,
     },
 });
