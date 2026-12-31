@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { differenceText, groupPackages, titleOfModules, type PackageFacts } from '../src/packages/groups';
+import { groupPackages, titleOfModules, type PackageFacts } from '../src/packages/groups';
 
 /** A package holding `modules`, with theorems given as "name" or "name: proposition" in the first of them. */
 const pkg = (cid: string, modules: string[], theorems: string[], more: Partial<PackageFacts> = {}): PackageFacts => ({
@@ -14,9 +14,12 @@ const pkg = (cid: string, modules: string[], theorems: string[], more: Partial<P
 });
 const core = (cid: string, theorems: string[], more: Partial<PackageFacts> = {}) =>
     pkg(cid, ['Ethics.Core'], theorems, more);
-/** Each package of the first group: its CID, and how it differs. */
+/** Each package of the first group: its CID, and how it differs from the first, leaving out what is empty. */
 const told = (ps: PackageFacts[]) =>
-    groupPackages(ps)[0]!.packages.map((p) => [p.cid, ...p.differs.map(differenceText)]);
+    groupPackages(ps)[0]!.packages.map((p) => [
+        p.cid,
+        p.differs && Object.fromEntries(Object.entries(p.differs).filter(([, v]) => v.length)),
+    ]);
 
 describe('packages in groups', () => {
     it('puts those holding the same modules together, whatever order they were found in', () => {
@@ -38,7 +41,7 @@ describe('packages in groups', () => {
     });
 
     it('holds a package once, however often it is given', () => {
-        expect(told([core('a', ['x']), core('a', ['x'])])).toEqual([['a']]);
+        expect(told([core('a', ['x']), core('a', ['x'])])).toEqual([['a', undefined]]);
     });
 
     it('takes its title from the modules', () => {
@@ -55,28 +58,24 @@ describe('packages in groups', () => {
 });
 
 describe('what differs in a group', () => {
-    it('says what each has that the others lack', () => {
+    it('compares each to the first, which has the fewest theorems', () => {
         expect(
             told([
-                core('a', ['wrong_excludes_permitted']),
                 core('b', ['wrong_excludes_permitted', 'permitted_is_not_wrong']),
-                core('c', ['wrong_excludes_permitted', 'good_permitted']),
+                core('a', ['wrong_excludes_permitted']),
+                core('c', ['good_permitted', 'also_good']),
             ]),
-        ).toEqual([['a'], ['b', '+ permitted_is_not_wrong'], ['c', '+ good_permitted']]);
-    });
-
-    it('says what one lacks that most have, rather than saying it of each of the others', () => {
-        expect(told([core('a', ['x']), core('b', ['x', 'y']), core('c', ['x', 'y'])])).toEqual([
-            ['a', '− y'],
-            ['b'],
-            ['c'],
+        ).toEqual([
+            ['a', undefined],
+            ['b', { from: 'a', adds: ['permitted_is_not_wrong'] }],
+            ['c', { from: 'a', adds: ['also_good', 'good_permitted'], lacks: ['wrong_excludes_permitted'] }],
         ]);
     });
 
-    it('shows the proposition when the same name says something else', () => {
-        expect(told([core('a', ['x: p']), core('b', ['x: q'])])).toEqual([
-            ['a', 'its own x: p'],
-            ['b', 'its own x: q'],
+    it('says when the same name says something else', () => {
+        expect(told([core('a', ['x: p']), core('b', ['x: q'])])[1]).toEqual([
+            'b',
+            { from: 'a', restates: [{ name: 'x', prop: 'q' }] },
         ]);
     });
 
@@ -95,15 +94,15 @@ describe('what differs in a group', () => {
                 ['B', 'y'],
             ]),
         ];
-        expect(told(ps)).toEqual([['a'], ['b', '+ B.x', '+ y']]);
+        expect(told(ps)[1]).toEqual(['b', { from: 'a', adds: ['B.x', 'y'] }]);
     });
 
     it('tells a package from the same one rebased, by what each depends on', () => {
         expect(
             told([core('a', ['x'], { deps: ['bafyold00000'] }), core('b', ['x'], { deps: ['bafynew00000'] })]),
         ).toEqual([
-            ['a', 'depends on …old00000'],
-            ['b', 'depends on …new00000'],
+            ['a', undefined],
+            ['b', { from: 'a', uses: ['bafynew00000'], spares: ['bafyold00000'] }],
         ]);
     });
 
@@ -112,17 +111,13 @@ describe('what differs in a group', () => {
         expect([a!.sameAs, b!.sameAs, c!.sameAs]).toEqual([['b'], ['a'], []]);
     });
 
-    it('compares nothing with a package whose theorems cannot be read', () => {
+    it('puts a package whose theorems cannot be read last, and says nothing of them', () => {
         const unread = core('a', [], { theorems: undefined });
-        const [a, b] = groupPackages([unread, core('b', ['x'])])[0]!.packages;
-        expect([a!.sameAs, b!.sameAs]).toEqual([[], []]);
-        expect(a!.differs).toEqual([]);
-    });
-
-    it('any two that differ say different things', () => {
-        const all = ['', 'x', 'y', 'xy', 'xz', 'xyz', 'yz'].map((s, i) => core(`c${i}`, s.split('')));
-        const said = told(all).map(([, ...d]) => d.join(' '));
-        expect(new Set(said).size).toBe(all.length);
+        expect(told([unread, core('b', ['x'])])).toEqual([
+            ['b', undefined],
+            ['a', { from: 'b' }],
+        ]);
+        expect(groupPackages([unread, core('b', [])])[0]!.packages.map((p) => p.sameAs)).toEqual([[], []]);
     });
 });
 

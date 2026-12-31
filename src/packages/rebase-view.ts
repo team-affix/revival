@@ -52,9 +52,10 @@ function toList(o: RebaseForm, from: string | undefined): PackageList {
 }
 
 const WHY =
-    'Makes a new package from this one, with a package it depends on swapped for another: to use a corrected one, say. ' +
-    'This one stays as it is. Every package in between is made again too, and Unilog checks each: the first that ' +
-    "doesn't check stops it.";
+    'Makes a new package from this one, using another package in place of one it depends on. This one stays as it is.';
+const MORE =
+    'Every package in between is made again too, from the bottom up, and Unilog checks each. The first that ' +
+    "doesn't check stops the rebase: those made before it are kept.";
 
 export function rebaseForm(o: RebaseForm, title: TitleOf): string {
     const head =
@@ -63,7 +64,7 @@ export function rebaseForm(o: RebaseForm, title: TitleOf): string {
     if (!o.tree.length)
         return `<div class="rebase">${head}<p class="note">It depends on nothing, so there is nothing to swap.</p></div>`;
     return (
-        `<form id="rform" class="pform rebase" autocomplete="off">${head}<p class="tipline">${WHY}</p>` +
+        `<form id="rform" class="pform rebase" autocomplete="off">${head}<p class="note">${WHY}</p><details class="more" data-more="rebase"><summary>More</summary><p class="note">${MORE}</p></details>` +
         `<h3>Swap out</h3>${packageList(fromList(o))}` +
         `<h3>Use instead</h3><div id="r-to-list">${packageList(toList(o, o.tree.length === 1 ? o.tree[0] : undefined))}</div>` +
         `<p class="status" id="r-status" aria-live="polite"></p>` +
@@ -132,7 +133,7 @@ const madeOf = (run: RebaseRun) => run.steps.filter((s) => s.state === 'made').l
 /** What is left behind when a rebase stops partway. */
 const leftBehind = (made: number) =>
     made
-        ? `The ${packages(made)} made before it checked, and ${made === 1 ? 'is' : 'are'} kept in your node.`
+        ? `${packages(made)} ${made === 1 ? 'was' : 'were'} made before that, and ${made === 1 ? 'is' : 'are'} kept.`
         : 'Nothing was made.';
 
 /**

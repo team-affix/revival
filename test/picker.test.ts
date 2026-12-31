@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groupPackages, type PackageFacts } from '../src/packages/groups';
-import { matches, packageList, showsAsList, type PackageList } from '../src/packages/picker';
+import { differsHtml, matches, packageList, showsAsList, type PackageList } from '../src/packages/picker';
 import { plain } from '../src/ui/html';
 
 const pkg = (cid: string, module: string, names: string[], more: Partial<PackageFacts> = {}): PackageFacts => ({
@@ -33,10 +33,10 @@ describe('the list of packages', () => {
     it('says what each is, whether it is kept, how it differs and who uses it', () => {
         expect(rows(draw())).toEqual([
             '…aaaaaaa1 Kept 1 theorem · 1 package depends on it',
-            '…arcz7x2i Used by notes Not kept also holds Ethics.Core · 2 theorems · +&nbsp;permitted_is_not_wrong',
+            '…arcz7x2i Used by notes Not kept 2 theorems · adds permitted_is_not_wrong to …aaaaaaa1',
             '<Mine> Logic …cccccccc 1 theorem',
         ]);
-        expect(draw()).toContain('Ethics.Core <small>2 packages</small>');
+        expect(draw()).toContain('Ethics.Core <small>in 2 packages</small>');
         expect(draw()).not.toContain('<Mine>');
     });
 
@@ -65,8 +65,28 @@ describe('the list of packages', () => {
         expect(draw({}, many)).toContain('pkg-filter');
     });
 
+    it('puts open drafts over the packages when it is a page', () => {
+        const html = draw({ choice: 'open', drafts: [{ name: 'notes', modules: 'Mine' }] });
+        expect(rows(html)[0]).toBe('notes Draft Mine');
+        expect(html).toContain('data-act="pkg-of" data-pkg="notes"');
+    });
+
     it('takes the place of the graph on a phone, or with many packages', () => {
         expect([showsAsList(3, true), showsAsList(25, false), showsAsList(26, false)]).toEqual([true, false, true]);
+    });
+});
+
+describe('a difference in words', () => {
+    const none = { from: 'bafy1', adds: [], lacks: [], restates: [], uses: [], spares: [] };
+    const say = (d: object) => plain(differsHtml({ ...none, ...d }));
+    it('says once what it is compared to', () => {
+        expect(say({})).toBe('');
+        expect(say({ adds: ['a', 'b'] })).toBe('adds a and b to …bafy1');
+        expect(say({ adds: ['a', 'b', 'c', 'd'], lacks: ['e'] })).toBe('adds a, b and 2 more to …bafy1; lacks e');
+        expect(say({ lacks: ['e'] })).toBe('lacks e, unlike …bafy1');
+        expect(say({ restates: [{ name: 'x', prop: 'q' }] })).toBe('states x differently from …bafy1');
+        expect(say({ uses: ['bafyA'], spares: ['bafyB'] })).toBe('depends on …bafyA, not …bafyB');
+        expect(say({ spares: ['bafyB'] })).toBe("doesn't depend on …bafyB, unlike …bafy1");
     });
 });
 
