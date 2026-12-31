@@ -48,7 +48,8 @@ export function createTheoremsView(
         // A package looked at on its own, from a search or the Packages view: no open set has it.
         const looking =
             s.kind === 'browse'
-                ? `<h3>Looking at</h3><button type="button" class="on" data-act="pkg-of" data-pkg="${esc(s.name)}" title="${esc(cidOf(s.name))}">${dot(s.name)}${pkgName(s.name)}</button>`
+                ? `<h3>Looking at</h3><div class="looking"><button type="button" class="on" data-act="pkg-of" data-pkg="${esc(s.name)}" title="${esc(cidOf(s.name))}">${dot(s.name)}${s.module ? `<em class="pk"><code>${esc(s.module)}</code><small>in ${esc(titleOf(s.name))}</small></em>` : pkgName(s.name)}</button>` +
+                  `<button type="button" class="x small" data-act="stop-looking" aria-label="Stop looking at it">×</button></div>`
                 : '';
         if (!session.mine) return void ($('scopes').innerHTML = sets + looking);
         $('scopes').innerHTML =
@@ -279,6 +280,8 @@ export function createTheoremsView(
                 });
         state.shown = new Map([...shown].map(([id, v]) => [id, v.d]));
         tgraph.setData(nodes, links, groups, { fit, groupLinks });
+        // With several sets open, the one being worked in is what is read: the rest are a zoom or a pan away.
+        if (fit && s.kind === 'all') frame(session.mine);
         highlightGraph();
     }
 
@@ -390,7 +393,9 @@ export function createTheoremsView(
     function card(d: Theorem, browse: boolean, rel: Map<string, string>) {
         const cls = browse ? 'browse' : d.kind === 'axiom' ? 'ax' : 'inf';
         const kind = browse
-            ? `Outside the set · ${d.kind}`
+            ? d.kind === 'axiom'
+                ? 'Axiom'
+                : '∴ Inference'
             : d.kind === 'axiom'
               ? 'Axiom'
               : `∴ Inference · rests on ${d.restsOn.length}`;
@@ -423,6 +428,11 @@ export function createTheoremsView(
             renderSide();
         }
         if (reveal && state.sel && state.mode === 'graph') tgraph.reveal(gid(state.sel));
+    }
+
+    /** Frames a draft or a package in the graph, about one of its theorems if it is too big to read whole. */
+    function frame(pkg: string, key?: string) {
+        if (state.mode === 'graph') tgraph.frameGroup(pkgRegion(pkg), { on: key && gid(key) });
     }
 
     function selectModule(m: string) {
@@ -467,6 +477,7 @@ export function createTheoremsView(
         renderSide();
     }
     return {
+        frame,
         tgraph,
         render,
         renderScopes,
