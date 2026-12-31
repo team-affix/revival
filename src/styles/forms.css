@@ -1,0 +1,208 @@
+/* Forms: writing a theorem, a module or a draft, and what Unilog says about it. */
+pre.src {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px;
+    font: 12.5px/1.5 var(--mono);
+    overflow-x: auto;
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+/* Writing a theorem */
+:is(#form, .pform) {
+    display: flex;
+    flex-direction: column;
+}
+:is(#form, .pform) label {
+    font-weight: 600;
+    font-size: 14px;
+    margin: 12px 0 4px;
+}
+:is(#form, .pform) label span {
+    font-weight: 400;
+    color: var(--soft);
+}
+:is(#form, .pform) input,
+:is(#form, .pform) select,
+:is(#form, .pform) textarea {
+    width: 100%;
+    min-height: 42px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    background: var(--bg);
+    font-size: 15px;
+}
+:is(#form, .pform) select {
+    font-family: Inter, system-ui, sans-serif;
+}
+:is(#form, .pform) textarea {
+    resize: vertical;
+    line-height: 1.45;
+}
+:is(#form, .pform) input,
+:is(#form, .pform) textarea {
+    font-variant-ligatures: none;
+}
+#f-desc {
+    font-family: Inter, system-ui, sans-serif;
+}
+.tipline {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    font-size: 13px;
+}
+p.fixed {
+    margin: 0;
+    font-weight: 600;
+}
+p.fixed span {
+    font: 12px var(--mono);
+    color: var(--soft);
+    font-weight: 400;
+    margin-left: 6px;
+}
+.ins-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+}
+.ins-row button {
+    border: 1px solid var(--line);
+    background: var(--bg);
+    border-radius: 99px;
+    padding: 3px 10px;
+    font-size: 13px;
+    min-height: 32px;
+}
+.reading {
+    margin: 6px 0 0;
+    color: var(--soft);
+    font-size: 14px;
+}
+.reading:empty {
+    display: none;
+}
+.infer,
+.imp {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    font-size: 14px;
+}
+.infer {
+    border-left: 4px solid var(--ok);
+}
+.imp {
+    border-left: 4px solid var(--accent);
+}
+.infer > span {
+    font-size: 13px;
+    color: var(--soft);
+}
+.infer code {
+    font-size: 12.5px;
+    color: var(--soft);
+    overflow-wrap: anywhere;
+}
+.infer button,
+.imp button {
+    align-self: flex-start;
+    margin-top: 4px;
+}
+#f-symbols {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+#f-symbols:empty {
+    display: none;
+}
+#f-symbols span {
+    font-size: 13px;
+    padding: 2px 9px;
+    border-radius: 99px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+}
+#f-symbols span.new {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.status {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--bg);
+    font-size: 14px;
+    white-space: pre-wrap;
+    min-height: 44px;
+}
+.status:empty {
+    display: none;
+}
+.status.ok {
+    color: var(--ok);
+}
+.status.bad {
+    color: var(--bad);
+}
+.status .done {
+    color: var(--ok);
+}
+details.gen {
+    margin-top: 10px;
+}
+details.gen summary {
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--soft);
+    padding: 4px 0;
+}
+.actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+}
+.actions .grow {
+    flex: 1;
+}
+.checks {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 4px 0 8px;
+}
+:is(#form, .pform) .checks label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 400;
+    margin: 0;
+}
+:is(#form, .pform) .checks input {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    flex: none;
+}
+.checks small {
+    color: var(--soft);
+    font-family: var(--mono);
+    font-size: 12px;
+}

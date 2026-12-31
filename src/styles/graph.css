@@ -1,0 +1,337 @@
+/* The graphs, which the three pages share: nodes, links, regions, and the tooltip over them. */
+/* Graphs */
+.stage {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    display: block;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+}
+#stage.off {
+    display: none;
+}
+.stage.panning {
+    cursor: grabbing;
+}
+.stage.boxing {
+    cursor: crosshair;
+}
+/* The box drawn with shift and a drag, to select the theorems in it. */
+.select-box {
+    fill: color-mix(in srgb, var(--accent) 10%, transparent);
+    stroke: var(--accent);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+}
+.stage .link {
+    stroke: var(--edge);
+    stroke-width: 1.3;
+    fill: none;
+    transition: opacity 0.2s;
+}
+.stage .link.hl {
+    stroke: var(--accent);
+    stroke-width: 2.2;
+}
+.stage .link.dim {
+    opacity: 0.12;
+}
+.stage .link.pin {
+    stroke-dasharray: 4 5;
+    opacity: 0.55;
+}
+.arrowhead {
+    fill: var(--edge);
+}
+.arrowhead.hl {
+    fill: var(--accent);
+}
+.hull circle {
+    fill: var(--c);
+    fill-opacity: 0.05;
+    stroke: var(--c);
+    stroke-opacity: 0.45;
+    stroke-width: 1.4;
+}
+.hull circle {
+    pointer-events: none;
+}
+.hull-label {
+    fill: var(--c);
+    font:
+        600 13px Inter,
+        system-ui,
+        sans-serif;
+    paint-order: stroke;
+    stroke: var(--bg);
+    stroke-width: 4px;
+    cursor: pointer;
+    outline: none;
+}
+.hull.mine circle {
+    fill-opacity: 0.07;
+}
+/* A package: a thin solid line round its modules */
+.hull.pkg circle {
+    fill-opacity: 0.025;
+    stroke-opacity: 0.45;
+}
+.hull.pkg.mine circle {
+    fill-opacity: 0.04;
+}
+.hull.pkg.pin circle {
+    stroke-dasharray: 6 5;
+    stroke-opacity: 0.35;
+}
+.hull-label.pkg.pin {
+    opacity: 0.6;
+}
+/* In the theorem graph a package is a small rounded rectangle round its modules' circles: a faint shade and a light
+   line, with its CID in small grey type inside at the bottom. The theorems, and their modules, are what that graph
+   is for. (The dashed box round a whole belief set is the same shape, bigger.) */
+.hull.rect rect {
+    fill: var(--c);
+    fill-opacity: 0.035;
+    stroke: var(--c);
+    stroke-opacity: 0.3;
+    stroke-width: 1;
+    pointer-events: none;
+}
+.hull.rect.mine rect {
+    fill-opacity: 0.05;
+}
+#stage .hull-label.pkg {
+    fill: var(--soft);
+    opacity: 0.75;
+    font-size: 11px;
+    font-weight: 400;
+}
+#stage .hull-label.pkg:hover,
+#stage .hull-label.pkg:focus-visible {
+    fill: var(--c);
+    opacity: 1;
+}
+.hull-label.pkg {
+    font:
+        500 12px ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        monospace;
+}
+.hull-label:hover,
+.hull-label:focus-visible {
+    text-decoration: underline;
+    font-weight: 700;
+}
+.hull.on circle {
+    stroke-opacity: 0.9;
+    stroke-width: 2;
+    fill-opacity: 0.1;
+}
+.hull-label.on {
+    font-weight: 700;
+}
+.node {
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+.node .body {
+    transition: transform 0.15s ease-out;
+}
+.node:hover .body,
+.node:focus-visible .body {
+    transform: scale(1.18);
+}
+.node:focus,
+.node:focus-visible {
+    outline: none;
+}
+.node:focus-visible .body {
+    stroke: var(--ink);
+    stroke-width: 3;
+}
+.node .label {
+    fill: var(--ink);
+    font: 500 11.5px var(--mono);
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: var(--bg);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    pointer-events: none;
+    transition: opacity 0.2s;
+}
+.node.t.ax .body {
+    fill: var(--c);
+    stroke: var(--bg);
+    stroke-width: 2;
+}
+.node.t.inf .body {
+    fill: var(--bg);
+    stroke: var(--c);
+    stroke-width: 3;
+}
+.node .therefore {
+    fill: var(--c);
+    font:
+        700 12px Inter,
+        system-ui,
+        sans-serif;
+    text-anchor: middle;
+    pointer-events: none;
+}
+.node.t.outside .body {
+    fill: var(--bg);
+    stroke: var(--c);
+    stroke-dasharray: 3 3;
+    stroke-width: 2;
+}
+.node.ghost {
+    opacity: 0.5;
+}
+.node.ghost .label {
+    font-size: 10px;
+}
+.node.ghost .therefore {
+    display: none;
+}
+.node.sel .body {
+    stroke: var(--ink);
+    stroke-width: 3.5;
+    filter: drop-shadow(0 0 7px var(--c));
+}
+.node.hl .label {
+    font-weight: 700;
+}
+.node.dim {
+    opacity: 0.16;
+}
+.stage.far .node:not(.sel):not(.hl):not(:hover) .label {
+    opacity: 0;
+}
+.node.born .body {
+    animation: born 1.3s ease-out;
+}
+@keyframes born {
+    0% {
+        transform: scale(2.6);
+    }
+    55% {
+        transform: scale(0.85);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+body.composing #stage .node {
+    cursor: copy;
+}
+#tip {
+    position: fixed;
+    z-index: 40;
+    max-width: 340px;
+    pointer-events: none;
+    background: var(--ink);
+    color: var(--bg);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 14px;
+    line-height: 1.4;
+    box-shadow: 0 10px 28px #0004;
+}
+#tip p {
+    margin: 4px 0 0;
+    opacity: 0.85;
+    white-space: pre-line;
+}
+#tip small {
+    display: block;
+    margin-top: 4px;
+    font: 12px var(--mono);
+    opacity: 0.7;
+}
+#tip em {
+    display: block;
+    margin-top: 4px;
+    font-style: normal;
+    font-weight: 600;
+    color: light-dark(#7cc8ff, #0057d9);
+}
+/* An arrow from a package to one it depends on: from box to box */
+.box-link {
+    fill: none;
+    stroke: var(--soft);
+    stroke-opacity: 0.45;
+    stroke-width: 2;
+    pointer-events: none;
+}
+.box-arrowhead {
+    fill: var(--soft);
+    fill-opacity: 0.6;
+}
+.hull.box rect {
+    fill: var(--c);
+    fill-opacity: 0.02;
+    stroke: var(--c);
+    stroke-opacity: 0.5;
+    stroke-width: 1.6;
+    stroke-dasharray: 9 7;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+.hull.box.cur rect {
+    stroke-opacity: 0.95;
+    stroke-width: 2.4;
+    fill-opacity: 0.035;
+}
+.hull-label.box-label {
+    font-size: 15px;
+    font-weight: 700;
+}
+.node.t.contra .body {
+    fill: var(--bad);
+    stroke: var(--bg);
+    stroke-width: 2.5;
+}
+.node .falsum {
+    fill: var(--on);
+    font:
+        700 13px Inter,
+        system-ui,
+        sans-serif;
+    text-anchor: middle;
+    pointer-events: none;
+}
+.node.ghost .falsum {
+    display: none;
+}
+.node.empty .body {
+    fill: var(--bg);
+    stroke: var(--c);
+    stroke-width: 1.5;
+    stroke-dasharray: 3 3;
+}
+.node.empty .plus {
+    fill: var(--c);
+    font:
+        600 14px Inter,
+        system-ui,
+        sans-serif;
+    text-anchor: middle;
+    pointer-events: none;
+}
+.node.empty .label {
+    fill: var(--soft);
+    font-style: italic;
+}
+@media (prefers-reduced-motion: reduce) {
+    .node,
+    .node .body,
+    .node.born .body {
+        transition: none;
+        animation: none;
+    }
+}
