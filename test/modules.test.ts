@@ -3,8 +3,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { check, summary } from '@team-affix/unilog/dist/commands.js';
 import { describe, expect, it } from 'vitest';
-import { type Held, importers, importsOf, moduleName, modulesIn, resolveImport } from '../src/model/modules';
+import {
+    type Held,
+    importers,
+    importsOf,
+    moduleName,
+    modulesIn,
+    resolveImport,
+    rootsWarning,
+} from '../src/model/modules';
 import type { Files } from '../src/model/packages';
+import { moduleOfPath } from '../src/model/source';
 import { load } from '../src/unilog';
 import { library } from './load';
 
@@ -24,7 +33,7 @@ function read(tree: Held[], all?: Held[]) {
     );
 }
 /** What the unilog command says of a tree on disk: whether each module (or only `only`) checks, and what it imports. */
-function command<T>(tree: Held[], only: string[], ask: (dir: string) => T): T {
+function command<T>(tree: Held[], only: string[], ask: (dir: string) => T, roots = ['.', 'deps/*']): T {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-modules-'));
     try {
         tree.forEach((p, i) => {
@@ -34,7 +43,7 @@ function command<T>(tree: Held[], only: string[], ask: (dir: string) => T): T {
                 fs.writeFileSync(at, t);
             }
         });
-        fs.writeFileSync(path.join(dir, 'unilog.json'), JSON.stringify({ roots: ['.', 'deps/*'], check: only }));
+        fs.writeFileSync(path.join(dir, 'unilog.json'), JSON.stringify({ roots, check: only }));
         return ask(dir);
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
@@ -138,6 +147,29 @@ describe('the unilog command, on the same folder', () => {
             const ours = new Map(mods.map((m) => [m.name, m.imports.map((i) => i.name).sort()]));
             for (const m of modules) expect(ours.get(m.name), m.name).toEqual([...m.imports].sort());
         }
+    });
+
+    it.each([
+        { roots: ['.', 'deps/*'], agree: true },
+        { roots: ['./', 'deps/*'], agree: true },
+        { roots: ['src', 'deps/*'], agree: false },
+        { roots: ['.', 'src'], agree: false },
+        { roots: ['.', './lib/*'], agree: false },
+        { roots: ['.', '*'], agree: false },
+        { roots: ['deps/*'], agree: false },
+    ])('is warned about when unilog.json looks elsewhere: roots $roots', ({ roots, agree }) => {
+        const files = Object.fromEntries(['Top.ul', 'lib/x/Mine.ul', 'src/Mine.ul'].map((f) => [f, 'x : a;\n']));
+        const said = rootsWarning(files, roots);
+        // What the command itself calls each of them, or that it doesn't find it.
+        const differ = Object.keys(files).flatMap((f) => {
+            const got = command([held('mine', files)], [f], (dir) => summary(dir, true), roots);
+            const there = got.ok ? (JSON.parse(got.out[0]!) as { modules: { name: string }[] }).modules[0]!.name : '';
+            const here = moduleOfPath(f);
+            return there === here ? [] : [there ? `calls ${here} ${there}` : `doesn't find ${here}`];
+        });
+        expect(differ.length === 0).toBe(agree);
+        if (agree) expect(said).toBeUndefined();
+        else expect(said).toContain(differ[0]);
     });
 
     it('agrees on which modules check, in many small trees made at random', () => {

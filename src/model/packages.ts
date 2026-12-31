@@ -28,6 +28,8 @@ export interface Folder {
     /** What its dpm.json says it depends on. */
     deps: string[];
     files: Files;
+    /** The "roots" of its unilog.json: where the unilog command looks for modules. Left out when it says none. */
+    roots?: string[];
 }
 
 /** A folder as it was read from disk, with every package installed in its deps/. */
