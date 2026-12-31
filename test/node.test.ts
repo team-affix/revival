@@ -7,7 +7,7 @@ import { Kubo } from '@team-affix/dpm';
 import { pack } from '@team-affix/dpm/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFolder } from '../host/disk';
-import { createDraft, ping, setDeps, status, unpackDraft } from '../host/node';
+import { createDraft, packDraft, ping, setDeps, status, unpackDraft } from '../host/node';
 // @ts-expect-error a script, without types
 import * as script from '../scripts/kubo.mjs';
 
@@ -201,6 +201,28 @@ describe.runIf(hasKubo())('with a real node', () => {
             expect(folder.deps).toEqual([mid]);
             expect(packages.map((p) => p.cid).sort()).toEqual([base, mid].sort());
             expect(fs.readdirSync(path.join(dir, 'deps')).sort()).toEqual([base, mid].sort());
+        });
+    });
+
+    describe('packing', () => {
+        it('packs what it checked, whatever is saved meanwhile, and shows the same', async () => {
+            const dir = await createDraft(area, 'saved', [base]);
+            const at = path.join(dir, 'Mine.ul');
+            fs.writeFileSync(at, 'import Base;\none : good ex;\n');
+            const cid = await pack(dir, new Kubo(real.api)); // as `dpm pack` does
+            between = (command) => {
+                if (command === 'add') fs.writeFileSync(at, 'two : good ex;\n');
+            };
+            const p = await packDraft(dir);
+            expect(p).toEqual({ cid, deps: [base], files: { 'Mine.ul': 'import Base;\none : good ex;\n' } });
+            expect((await status()).packages.find((q) => q.cid === cid)?.files).toEqual(p.files);
+        });
+
+        it("refuses a draft that doesn't check, and says where", async () => {
+            const dir = await createDraft(area, 'wrong', [base]);
+            fs.writeFileSync(path.join(dir, 'Mine.ul'), 'import Nowhere;\nx : good ex;\n');
+            await expect(packDraft(dir)).rejects.toThrow(/can't be packed\. Mine\.ul, line 1: .*Nowhere/);
+            expect(asked.filter((a) => a.startsWith('add'))).toEqual([]);
         });
     });
 });

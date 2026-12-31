@@ -11,20 +11,23 @@ import path from 'node:path';
 import {
     DEPS,
     depsOf,
+    type Entry,
     fetchTree,
     install,
     isCid,
     Kubo,
     MANIFEST,
     ManifestError,
+    parseManifest,
     readManifest,
+    readPackageFolder,
     writeManifest,
 } from '@team-affix/dpm';
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
 import type { Files, Got, NodeLink, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
 import { shortCid } from '../src/model/packages';
 import { load } from '../src/unilog';
-import { unilogFiles } from './disk';
+import { readFolder, unilogFiles } from './disk';
 
 /** DPM's Kubo client, and one more question Revival asks it: what the node keeps (its pins). */
 class Node extends Kubo {
@@ -272,12 +275,67 @@ export async function setDeps(dir: string, deps: string[]): Promise<void> {
     });
 }
 
-/** Packs a draft (dpm pack): its package goes into the node, pinned. The draft stays as it is. */
+/** A package's Unilog files, of all its files. */
+const unilogOf = (entries: readonly Entry[]): Files =>
+    Object.fromEntries(
+        entries.flatMap((e) => (!e.dir && e.path.endsWith('.ul') ? [[e.path, e.content.toString('utf8')]] : [])),
+    );
+
+/**
+ * What Unilog says is wrong with a package, in its tree: its own `files`, then everything it depends on. Nothing, if
+ * it checks. `name` is what the package is called in what it says.
+ */
+async function problemIn(
+    files: Files,
+    deps: readonly string[],
+    packageAt: (cid: string) => Package | Promise<Package>,
+    name?: string,
+): Promise<string | undefined> {
+    const all: Files = {};
+    for (const [f, t] of Object.entries(files)) all[`/p/new/${f}`] = t;
+    const tree = new Set(deps);
+    // It grows as it goes: dependencies have dependencies.
+    for (const cid of tree) {
+        const p = await packageAt(cid);
+        for (const [f, t] of Object.entries(p.files)) all[`/p/${cid}/${f}`] = t;
+        p.deps.forEach((d) => tree.add(d));
+    }
+    const problem = load(
+        all,
+        ['new', ...tree].map((n) => `/p/${n}`),
+    ).problems[0];
+    if (!problem) return;
+    const message = problem.message.replace(/^\/p\/[^:]+:\d+:\d+: /, '');
+    const where = problem.file?.replace(/^\/p\/([^/]+)\//, (_m, n: string) =>
+        n !== 'new' ? `${shortCid(n)}/` : name ? `${name}/` : '',
+    );
+    return where ? `${where}${problem.line ? `, line ${problem.line}` : ''}: ${message}` : message;
+}
+
+/**
+ * Packs a draft (dpm pack): its package goes into the node, pinned. The draft stays as it is. Its files are read
+ * once: what Unilog checks is what is packed, whatever is saved meanwhile. A draft that doesn't check isn't packed.
+ */
 export async function packDraft(dir: string): Promise<Package> {
-    const cid = await pack(dir, node());
-    const p = { cid, deps: [...readManifest(dir).deps], files: unilogFiles(dir) };
-    known.set(cid, p);
-    return p;
+    return inTurn(dir, async () => {
+        readManifest(dir); // only a DPM project
+        const entries = readPackageFolder(dir);
+        const manifest = entries.find((e) => e.path === MANIFEST);
+        if (!manifest || manifest.dir) throw new ManifestError(`${dir} has no ${MANIFEST}`);
+        const deps = [...parseManifest(manifest.content.toString('utf8'), path.join(dir, MANIFEST)).deps];
+        const files = unilogOf(entries);
+        const installed = new Map(readFolder(dir).packages.map((p) => [p.cid, p]));
+        const problem = await problemIn(files, deps, (cid) => {
+            const p = installed.get(cid);
+            if (!p) throw new Error(`${cid} isn't installed: run 'dpm install'`);
+            return p;
+        });
+        if (problem) throw new Error(`It doesn't check, so it can't be packed. ${problem}`);
+        const cid = await node().addFolder(entries); // what DPM's pack does, with the files read above
+        const p = { cid, deps, files };
+        known.set(cid, p);
+        return p;
+    });
 }
 
 /**
@@ -334,34 +392,10 @@ export async function rebase(root: string, from: string, to: string, say: (e: Re
         try {
             await unpack(dir, cid, kubo);
             writeManifest(dir, { deps });
-            // Its new tree, as Unilog loads it: the package itself, then everything it now depends on.
-            const tree: string[] = [];
-            const walk = (c: string) => {
-                if (tree.includes(c)) return;
-                tree.push(c);
-                depsOf(c).forEach(walk);
-            };
-            deps.forEach(walk);
-            const files: Files = {};
             const own = unilogFiles(dir);
-            for (const [f, t] of Object.entries(own)) files[`/p/new/${f}`] = t;
-            for (const c of tree)
-                for (const [f, t] of Object.entries((await packageOf(kubo, c)).files)) files[`/p/${c}/${f}`] = t;
-            const problem = load(
-                files,
-                ['new', ...tree].map((n) => `/p/${n}`),
-            ).problems[0];
-            if (problem) {
-                const where = problem.file?.replace(
-                    /^\/p\/([^/]+)\//,
-                    (_m, n: string) => `${shortCid(n === 'new' ? cid : n)}/`,
-                );
-                const message = problem.message.replace(/^\/p\/[^:]+:\d+:\d+: /, '');
-                say({
-                    k: 'failed',
-                    cid,
-                    message: where ? `${where}${problem.line ? `, line ${problem.line}` : ''}: ${message}` : message,
-                });
+            const message = await problemIn(own, deps, (c) => packageOf(kubo, c), shortCid(cid));
+            if (message) {
+                say({ k: 'failed', cid, message });
                 return;
             }
             const now = await pack(dir, kubo);
