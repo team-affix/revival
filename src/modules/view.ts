@@ -1,4 +1,5 @@
 // The Modules page: every module, in its package, linked to what it imports, and the pop-up of the one clicked.
+import { rootsWarning } from '../model/modules';
 import { createModulesData } from './data';
 import { noModules } from './empty';
 import { modulePopup, type ModuleView } from './popup';
@@ -7,7 +8,7 @@ import type { Acts, App, Page } from '../shell/page';
 import { moreOpen, pkgRegion } from '../shell/parts';
 import type { Tip } from '../shell/tip';
 import { ForceGraph, type GraphGroup, type GraphLink } from '../ui/graph';
-import { $ } from '../ui/html';
+import { $, esc } from '../ui/html';
 
 export function createModulesView({ host, session, state, nav, packages }: App, tip: Tip) {
     const { colorIndex, colorOf, isLocal, titleOf } = session;
@@ -90,12 +91,27 @@ export function createModulesView({ host, session, state, nav, packages }: App, 
                     links.push({ source: m.id, target: i.id, cls: tree.includes(m.pkg) ? '' : 'pin' });
         mgraph.setData(nodes, links, groups, { fit });
         mgraph.highlight(state.modGraphSel, state.modGraphSel ? near(state.modGraphSel, mods) : new Set());
+        drawWarnings();
         const draft = session.mine && isLocal(session.mine) ? session.mine : undefined;
         $('mempty').hidden = nodes.length > 0;
         $('mempty').innerHTML = nodes.length
             ? ''
             : noModules({ node: session.node, packages: session.packages.length, draft });
     }
+    // Over the graph: the open drafts whose modules the unilog command looks for elsewhere than Revival does.
+    const warnings = document.createElement('div');
+    warnings.id = 'mwarn';
+    $('mcanvas').append(warnings);
+    function drawWarnings() {
+        const says = session.open.filter(isLocal).flatMap((r) => {
+            const { files, roots } = session.local(r);
+            const why = rootsWarning(files, roots);
+            return why ? [`<p class="note" role="status"><b>${esc(r)}</b>: ${esc(why)}</p>`] : [];
+        });
+        warnings.innerHTML = says.join('');
+        warnings.hidden = !says.length;
+    }
+
     function renderModSide() {
         const id = state.modGraphSel;
         if (id) look(id); // before view(), which then says that what it needs is being fetched
