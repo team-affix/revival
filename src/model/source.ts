@@ -207,6 +207,17 @@ export function spanOf(text: string, d: Place): Span {
     };
 }
 
+const theorems = new WeakMap<Decl, Theorem>();
+/**
+ * A declaration, with where it is in its file, whose text this is. Unilog gives the same declaration again for a file
+ * that hasn't changed, and this gives the same theorem again for it.
+ */
+export function theoremOf(text: string, d: Decl): Theorem {
+    let t = theorems.get(d);
+    if (!t) theorems.set(d, (t = { ...d, ...spanOf(text, d) }));
+    return t;
+}
+
 // ---------- Writing ----------
 
 /** What a person wrote, so that what comes after it isn't taken for part of a comment at its end. */

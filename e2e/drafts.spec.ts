@@ -56,7 +56,6 @@ fresh('a new draft has no modules: its first theorem asks for one, which unilog.
         (JSON.parse(fs.readFileSync(path.join(dir, 'unilog.json'), 'utf8')) as { check: string[] }).check;
     expect(fs.readdirSync(dir).filter((f) => f.endsWith('.ul'))).toEqual([]);
     expect(check()).toEqual([]);
-    await page.locator('#new-btn').click();
     await expect(page.locator('#form h2')).toHaveText('New module in notes');
     await expect(page.locator('#m-status')).toHaveText('Give it a name.');
     await page.fill('#m-name', 'Ethics.Stances');

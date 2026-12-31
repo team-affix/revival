@@ -189,7 +189,9 @@ fresh("says how many of the node's packages couldn't be read", async ({ page }) 
     const api = 'http://127.0.0.1:5001';
     const unread = [{ cid: `bafybei${'d'.repeat(52)}`, error: 'timed out' }];
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
-    await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages: many(2), unread } }));
+    await page.route('**/@revival/node', (r) =>
+        r.fulfill({ json: { api, version: '1.2.3', packages: many(2), unread } }),
+    );
     await page.reload();
     await page.locator('#v-packages').click();
     await expect(page.locator('#punread')).toHaveText("1 package in your node couldn't be read. Try again");

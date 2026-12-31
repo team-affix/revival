@@ -90,3 +90,14 @@ test('finds each theorem once, in every open set, and goes to the set that has i
     await expect(page.locator('#scopes .ws.cur')).toContainText('kant-vs-mill');
     await expect(page.locator('#side')).toContainText('saving_lives_permitted');
 });
+
+fresh("says that a node which won't list its packages isn't searched", async ({ page }) => {
+    await page.route('**/@revival/node', (r) =>
+        r.fulfill({ json: { api: 'http://127.0.0.1:1', version: '0.1', packages: [], unlisted: '403 Forbidden' } }),
+    );
+    await page.reload();
+    await expect(page.locator('#start')).toContainText("doesn't let Revival list what it keeps");
+    await page.fill('#q', 'wrong');
+    await expect(page.locator('#results')).toContainText("so those packages aren't searched");
+    await expect(page.locator('#results')).not.toContainText('keeps no packages');
+});

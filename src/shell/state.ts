@@ -5,7 +5,11 @@ import type { Theorem } from '../model/source';
 export type View = 'beliefs' | 'modules' | 'packages';
 export type Mode = 'graph' | 'cards';
 export type Kind = 'all' | 'axiom' | 'inference';
-export type Scope = { kind: 'all' } | { kind: 'module' | 'package' | 'browse'; name: string };
+export type Scope =
+    | { kind: 'all' }
+    | { kind: 'module' | 'package'; name: string }
+    /** A package outside every open set, or just one of its modules. */
+    | { kind: 'browse'; name: string; module?: string };
 export type FormMode = 'new' | 'edit' | 'module' | 'open' | 'package' | 'deps';
 
 export const createState = () => ({
