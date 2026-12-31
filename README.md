@@ -12,13 +12,29 @@ What version 1 does is in [the design](docs/design/revival-v1.md).
 
 Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser for now:
 
-- **The viewer.** Belief sets side by side as a live graph of theorems, in module circles inside package boxes: each open set's draft (its editable folder) is a dashed box, with arrows to the boxes of the packages it depends on, each drawn once, or as cards; the modules graph (what each module imports) and the packages graph (what each package
-  depends on); one search over everything, by name,
-  symbol or pattern: the open sets, and every package your IPFS node keeps, with nothing open too.
-- **Reading.** A click on a theorem shows its proposition, proof and name exactly as Unilog has them; under
-  More, the proposition laid out as a rule, one antecedent per line, and the proof step by step. Shift (or ctrl,
-  or cmd) and a click, or shift and a drag to draw a box, selects several theorems at once, each with its own pop-up. Each view keeps where
-  it was panned and zoomed to.
+- **The first screen.** With nothing open, Revival says what it is for and what there is to go on with: **New draft**,
+  **Open the samples**, the drafts in your drafts folder, and the packages your IPFS node keeps, or why it shows none.
+- **The viewer.** Belief sets side by side as a live graph of theorems, or as cards. In the graph, theorems are in
+  module circles inside package boxes. Each open set's draft (its editable folder) is a dashed box, with arrows to the
+  boxes of the packages it depends on, each drawn once. It opens on the draft being worked in, at a size to read, with
+  the rest a drag or a zoom away. Two more views show the modules, with what each imports, and the packages, with
+  what each depends on.
+- **Search.** One box over everything, by name, symbol or pattern: the open sets, the drafts in your drafts folder by
+  name, and every package your IPFS node keeps, with nothing open too. Up and down go through the results, Enter goes to
+  one (the first, if none is chosen), Escape puts them away, and Ctrl+K comes back to the box. Paste the CID of a
+  package you don't have, and Revival offers to get it through your node, to look at: that doesn't keep it.
+- **Reading.** A click on a theorem shows it in a plain sentence, and under that its proposition, proof and name
+  exactly as Unilog has them; under More, the proposition laid out as a rule, one antecedent per line, and the proof step
+  by step. Shift (or ctrl, or cmd) and a click, or shift and a drag to draw a box, selects several theorems at once,
+  each with its own pop-up. Each view keeps where it was panned and zoomed to.
+- **Modules.** Every module of the open sets and of the packages in your node. Looking at one gets what it needs and
+  doesn't have, through your node. A draft's module can be deleted, with its file, unless another imports it.
+  When a draft's `unilog.json` has the `unilog` command look for its modules elsewhere than Revival does, the page says
+  so; when there are no modules to show, it says why.
+- **Packages.** A graph of up to 25 packages, and past that (and on a phone) a list to filter by name, theorem or CID.
+  **Keep** has your IPFS node keep a package and everything it depends on; **Stop keeping** lets go of that
+  package alone, and what it depends on stays kept. A package can have a nickname, which shows on the Packages page: only
+  this browser has it, and it is never written in the package, in the node or on disk.
 - **Writing.** New and edited theorems, checked by Unilog as they are typed, and new modules: each written to
   the folder on disk. A theorem or module you have started writing is there again, as you left it, when you come back
   to it: only **Cancel** throws it away. Until it is saved it lives in the window alone, so the browser asks before you
@@ -42,7 +58,8 @@ is refused only for a problem it causes: one that was there already, in another 
 packages `dpm install` put in their `deps/<cid>/`, and real CIDs.
 
 **IPFS:** Revival talks to the Kubo node the `dpm` command talks to (`dpm node`, normally `ipfs daemon` on this
-computer). The DPM packages it keeps (its pins) are listed beside the ones installed in open folders. Packing,
+computer). The DPM packages it keeps (its pins), and what they depend on as far as it has it, are listed beside the ones installed
+in open folders. Keeping, packing,
 drafts made from packages, drafts with dependencies and rebasing need it; viewing and writing don't, and Revival
 says when no node answers. The footer shows whether it does, and where it is, checked every few seconds.
 
@@ -55,15 +72,17 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-Revival opens straight into its main window, with nothing open. Everything is opened or made from one place:
-**+ Open or create**, in the left column. There, **Open a draft folder…** and choose one in the folder picker (draft
+Revival opens with nothing open, on its first screen. Everything there, and more, can also be opened or made from
+**+ Open or create**, in the left column: **Open a draft folder…** and choose one in the folder picker (draft
 folders are marked draft), press **Open the samples**, or make a **New draft**. Open as many folders as you like: each opens as a
 belief set, beside the others. You never type a path: every folder, the drafts folder too, is chosen in the
 folder picker, which starts in your home folder and can make a new folder.
 
 Revival has no settings file. Which folders are open lives in memory until you close them or Revival; the browser
-remembers one thing, your drafts folder (where **New draft** and **Start a draft from it** make folders). The page asks the server it runs on to read and write folders, and to talk to your IPFS
-node, and to list the folders the folder picker shows, so it needs `npm run dev` (or `npm run build` then
+remembers two things, your drafts folder (where **New draft** and **Start a draft from it** make folders) and the
+nicknames you give packages. It keeps them for the address Revival is at, port included: at another, they aren't
+there. The page asks the server it runs on to read and write folders, and to talk to your IPFS
+node, and to list drafts and the folders the folder picker shows, so it needs `npm run dev` (or `npm run build` then
 `npx vite preview`): in the desktop app, its main process will do this.
 
 ## Your own folders
