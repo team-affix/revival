@@ -51,9 +51,14 @@ describe('the module pop-up', () => {
             const html = modulePopup(view({ reading }));
             expect(plain(html)).not.toMatch(/axiom|inference|theorems/);
         }
-        const needs = modulePopup(view({ reading: { k: 'needs', needs: ['…b', '…c'], why: 'no node answers' } }));
-        expect(plain(needs)).toContain("Can't be read yet: it needs …b and …c, and no node answers. Try again");
+        const needs = modulePopup(view({ reading: { k: 'needs', needs: ['…b', '…c'], why: 'no-node' } }));
+        expect(plain(needs)).toContain("Can't be read yet: it needs …b and …c, and no IPFS node answers. Try again");
         expect(needs).toContain('data-act="get" data-pkg="a"');
+        const say = (reading: ModuleReading) => text(view({ reading }));
+        expect(say({ k: 'needs', needs: ['…b'], why: 'not-found' })).toContain("which couldn't be found. Try again");
+        expect(say({ k: 'needs', needs: ['…b', '…c', '…d', '…e'] })).toContain('needs …b, …c and 2 more. Get it');
+        expect(say({ k: 'getting', needs: ['…b'] })).not.toContain('Cancel');
+        expect(say({ k: 'getting', needs: ['…b'], cancel: true })).toContain('Getting what it needs: …b… Cancel');
     });
 
     it('says where a module does not check, with what it says made safe', () => {
@@ -83,7 +88,7 @@ describe('the module pop-up', () => {
         expect(say(elsewhere)).toContain("M is in …x, which …a doesn't depend on.");
         expect(say(elsewhere)).not.toContain('Change what it depends on');
         expect(say(elsewhere, { draft: {} })).toContain('Change what it depends on');
-        expect(say({ k: 'missing', name: 'M' })).toContain('is in no package on this computer');
+        expect(say({ k: 'missing', name: 'M' })).toContain('is in no package here');
         expect(say({ k: 'missing', name: 'M' }, { reading: { k: 'needs', needs: ['…b'] } })).toContain(
             "M isn't here yet",
         );
@@ -104,9 +109,12 @@ describe('the module pop-up', () => {
 describe('a Modules page with nothing in it', () => {
     const node = { api: 'http://127.0.0.1:5001' };
     it('says why, and gives something to do', () => {
-        expect(noModules({ node: null, packages: 0 })).toContain('Looking for packages');
+        expect(noModules({ node: null, packages: 0 })).toContain('Looking in your IPFS node…');
         expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain(node.api);
         expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain('data-act="node"');
+        expect(noModules({ node: { ...node, error: 'x', unlisted: true }, packages: 0 })).toContain(
+            "answers, but doesn't let dpm list",
+        );
         expect(noModules({ node, packages: 0 })).toContain('keeps no packages yet');
         expect(noModules({ node, packages: 1 })).toContain('The only package here holds no modules');
         expect(noModules({ node, packages: 3 })).toContain('None of the 3 packages here holds any modules');

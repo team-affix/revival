@@ -27,16 +27,16 @@ export type ModuleImport =
     | { k: 'ambiguous'; name: string; in: PackageRef[] }
     /** Only packages outside the tree hold it. */
     | { k: 'elsewhere'; name: string; in: PackageRef[] }
-    /** No package on this computer holds it. */
+    /** No package Revival has holds it. */
     | { k: 'missing'; name: string };
 
 /** Whether Unilog could read the module, and if not, why. */
 export type ModuleReading =
     | { k: 'read'; axioms: number; inferences: number }
-    /** Its package depends on packages (`needs`: their CIDs, short) that are being fetched. */
-    | { k: 'getting'; needs: string[] }
-    /** They aren't on this computer; `why` when fetching them failed. */
-    | { k: 'needs'; needs: string[]; why?: string }
+    /** Its package depends on packages (`needs`: their CIDs, short) that are being fetched. `cancel`: that can be stopped. */
+    | { k: 'getting'; needs: string[]; cancel?: boolean }
+    /** They aren't here. `why` is what came of fetching them; without it, that hasn't been tried, or was cancelled. */
+    | { k: 'needs'; needs: string[]; why?: 'not-found' | 'no-node' }
     /** It imports `name`, which nothing in the tree holds, and no package is missing that might. */
     | { k: 'lacks'; name: string }
     /** Several packages in the tree hold a module called `name`: this one, or one it imports. */
@@ -92,7 +92,7 @@ function lost(i: Exclude<ModuleImport, { k: 'found' }>, m: ModuleView): string {
                     : '')
               : waiting
                 ? "isn't here yet."
-                : 'is in no package on this computer.';
+                : 'is in no package here.';
     const mark = { ambiguous: '?', elsewhere: '↗', missing: waiting ? '…' : '×' }[i.k];
     return `<li class="${i.k}${waiting && i.k === 'missing' ? ' waiting' : ''}"><i aria-hidden="true">${mark}</i><span><code>${esc(i.name)}</code> ${why}</span></li>`;
 }
@@ -117,7 +117,7 @@ function readingLine(m: ModuleView): string {
     }
     if (r.k === 'broken') {
         const where = `${esc(r.file ?? m.file)}${r.line ? `, line ${r.line}` : ''}`;
-        return `<div class="mod-reading bad" role="status"><b>Doesn't check</b> <code>${where}</code><pre>${esc(r.message)}</pre></div>`;
+        return `<div class="mod-reading bad" role="status"><b>Doesn't check</b>: <code>${where}</code>.<pre>${esc(r.message)}</pre></div>`;
     }
     const cant = (why: string) => `<div class="mod-reading wait" role="status"><b>Can't be read</b>: ${why}</div>`;
     if (r.k === 'lacks') return cant(`it imports <code>${esc(r.name)}</code>, which nothing it can use holds.`);
@@ -128,12 +128,19 @@ function readingLine(m: ModuleView): string {
     if (r.k === 'blocked') return cant(`it depends on ${chip(r.by)}, which can't be read. Nothing is wrong here.`);
     if (r.k === 'misnamed')
         return `<div class="mod-reading bad" role="status"><b>Can't be a module</b><pre>${esc(r.message)}</pre></div>`;
-    const needs = list(r.needs.map((n) => `<code>${esc(n)}</code>`));
-    if (r.k === 'getting') return `<p class="mod-reading wait" role="status">Getting what it needs: ${needs}…</p>`;
+    const some = r.needs.length > 2 ? r.needs.slice(0, 2) : r.needs;
+    const more = r.needs.length - some.length;
+    const needs = list([...some.map((n) => `<code>${esc(n)}</code>`), ...(more ? [`${more} more`] : [])]);
+    const button = (act: string, text: string) =>
+        ` <button type="button" class="linkish" data-act="${act}" data-pkg="${esc(m.pkg.id)}">${text}</button>`;
+    if (r.k === 'getting')
+        return `<div class="mod-reading wait" role="status">Getting what it needs: ${needs}…${r.cancel ? button('get-cancel', 'Cancel') : ''}</div>`;
+    const why = r.why
+        ? { 'not-found': `, which couldn't be found`, 'no-node': ', and no IPFS node answers' }[r.why]
+        : '';
     return (
-        `<div class="mod-reading wait" role="status"><b>Can't be read yet</b>: it needs ${needs}` +
-        (r.why ? `, and ${esc(r.why)}.` : '.') +
-        ` <button type="button" class="linkish" data-act="get" data-pkg="${esc(m.pkg.id)}">Try again</button></div>`
+        `<div class="mod-reading wait" role="status"><b>Can't be read yet</b>: it needs ${needs}${why}.` +
+        `${button('get', r.why ? 'Try again' : 'Get it')}</div>`
     );
 }
 
