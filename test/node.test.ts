@@ -1,13 +1,28 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { Kubo } from '@team-affix/dpm';
+import { Kubo, readManifest } from '@team-affix/dpm';
 import { pack } from '@team-affix/dpm/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFolder } from '../host/disk';
-import { createDraft, ping, setDeps, status, unpackDraft } from '../host/node';
+import {
+    createDraft,
+    getTree,
+    keep,
+    LIMITS,
+    packDraft,
+    ping,
+    rebase,
+    setDeps,
+    status,
+    stopKeeping,
+    unpackDraft,
+    clearLeftovers,
+    installedIn,
+} from '../host/node';
 // @ts-expect-error a script, without types
 import * as script from '../scripts/kubo.mjs';
 
@@ -80,6 +95,52 @@ it('reads only the dpm.json of a pin, unless it is a package, and tries again af
     expect(reads()).toEqual([`cat ${other}/dpm.json`, `cat ${flaky}/dpm.json`]);
     await status();
     expect(reads()).toEqual([`cat ${flaky}/dpm.json`]); // the other isn't a package, and never will be
+});
+
+it('says when the node answers, but its secret may not list what it keeps', async () => {
+    const api = await kubo((req, res) => {
+        if (req.url!.includes('/version')) return res.end(JSON.stringify({ Version: '1.2.3' }));
+        res.statusCode = 403;
+        res.end('Kubo RPC Access Denied');
+    });
+    const s = await status();
+    expect(s).toMatchObject({ api, version: '1.2.3', packages: [] });
+    expect(s.error).toBeUndefined();
+    expect(s.unlisted).toMatch(/refused pin\/ls: the secret dpm has for it doesn't allow that/);
+});
+
+describe('a node that stops halfway', () => {
+    const was = { ...LIMITS };
+    afterEach(() => void Object.assign(LIMITS, was));
+
+    it('is given up on when it is too slow, even once it began to answer', async () => {
+        LIMITS['pin/ls'] = 0.05;
+        const api = await kubo((req, res) => {
+            if (req.url!.includes('/version')) return res.end(JSON.stringify({ Version: '1.2.3' }));
+            res.write('{"Keys":');
+        });
+        expect((await status()).unlisted).toBe(`The IPFS node at ${api} didn't answer in 0.05 seconds (pin/ls).`);
+    });
+
+    it('is asked no more once everyone who asked has given up', async () => {
+        let hung = 0;
+        let left = 0;
+        await kubo((req, res) => {
+            if (req.url!.includes('/version')) return res.end(JSON.stringify({ Version: '1.2.3' }));
+            hung++;
+            res.on('close', () => left++);
+        });
+        const [one, two] = [new AbortController(), new AbortController()];
+        const asked = [status(one.signal), status(two.signal)].map((a) => a.catch((e: Error) => e.name));
+        await vi.waitFor(() => expect(hung).toBe(1));
+        one.abort();
+        expect(await asked[0]).toBe('AbortError');
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(left).toBe(0); // the other still waits for it
+        two.abort();
+        expect(await asked[1]).toBe('AbortError');
+        await vi.waitFor(() => expect(left).toBe(1));
+    });
 });
 
 describe.runIf(hasKubo())('with a real node', () => {
@@ -203,4 +264,277 @@ describe.runIf(hasKubo())('with a real node', () => {
             expect(fs.readdirSync(path.join(dir, 'deps')).sort()).toEqual([base, mid].sort());
         });
     });
+
+    describe('packing', () => {
+        it('packs what it checked, whatever is saved meanwhile, and shows the same', async () => {
+            const dir = await createDraft(area, 'saved', [base]);
+            const at = path.join(dir, 'Mine.ul');
+            fs.writeFileSync(at, 'import Base;\none : good ex;\n');
+            const cid = await pack(dir, new Kubo(real.api)); // as `dpm pack` does
+            between = (command) => {
+                if (command === 'add') fs.writeFileSync(at, 'two : good ex;\n');
+            };
+            const p = await packDraft(dir);
+            expect(p).toEqual({ cid, deps: [base], files: { 'Mine.ul': 'import Base;\none : good ex;\n' } });
+            expect((await status()).packages.find((q) => q.cid === cid)?.files).toEqual(p.files);
+        });
+
+        it("refuses a draft that doesn't check, and says where", async () => {
+            const dir = await createDraft(area, 'wrong', [base]);
+            fs.writeFileSync(path.join(dir, 'Mine.ul'), 'import Nowhere;\nx : good ex;\n');
+            await expect(packDraft(dir)).rejects.toThrow(/can't be packed\. Mine\.ul, line 1: .*Nowhere/);
+            expect(asked.filter((a) => a.startsWith('add'))).toEqual([]);
+        });
+    });
+
+    describe('listing what the node has', () => {
+        it('says what is kept, and what is only there because something kept depends on it', async () => {
+            const loose = await make({ 'Loose.ul': 'l : good ex;\n' });
+            const user = await make({ 'User.ul': 'import Loose;\nu : good ex;\n' }, [loose]);
+            const kept = async () =>
+                Object.fromEntries((await status()).packages.map((p) => [p.cid, p.kept] as [string, boolean]));
+            expect(await kept()).toMatchObject({ [loose]: true, [user]: true });
+            real.ipfs('pin', 'rm', loose);
+            expect(await kept()).toMatchObject({ [loose]: false, [user]: true });
+            // Gone from the node, though Revival has read it before.
+            real.ipfs('block', 'rm', loose);
+            expect(await kept()).not.toHaveProperty(loose);
+            real.ipfs('pin', 'rm', user);
+            expect(await kept()).not.toHaveProperty(user);
+        });
+
+        it("says which packages it couldn't read, but not what isn't a package", async () => {
+            const file = path.join(home, 'picture');
+            fs.writeFileSync(file, 'not a package');
+            real.ipfs('add', '-Q', file);
+            const slow = await make({ 'Slow.ul': 's : good ex;\n' });
+            between = (command, arg) =>
+                command === 'cat' && arg.startsWith(slow) ? 'context deadline exceeded' : undefined;
+            const s = await status();
+            expect(s.unread).toEqual([{ cid: slow, error: expect.stringContaining('deadline') as string }]);
+            expect(s.packages.map((p) => p.cid)).toEqual(expect.arrayContaining([base, mid, top]));
+            between = () => undefined;
+            const again = await status();
+            expect(again.unread).toEqual([]);
+            expect(again.packages.map((p) => p.cid)).toContain(slow);
+        });
+
+        it('reads several at a time, at most 8, and answers everyone who asks meanwhile together', async () => {
+            for (let i = 0; i < 12; i++) await make({ [`Many${i}.ul`]: `n${i} : good ex;\n` });
+            let going = 0;
+            let most = 0;
+            between = async () => {
+                most = Math.max(most, ++going);
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                going--;
+            };
+            const [a, b] = await Promise.all([status(), status()]);
+            expect(most).toBe(8);
+            expect(b).toBe(a);
+            expect(asked.filter((r) => r.startsWith('pin/ls'))).toHaveLength(1);
+        });
+
+        it('never answers after a pack without what was packed', async () => {
+            const dir = await createDraft(area, 'fresh', []);
+            fs.writeFileSync(path.join(dir, 'Fresh.ul'), 'f : good ex;\n');
+            let release: () => void = () => undefined;
+            const listed = new Promise<void>((resolve) => (release = resolve));
+            let seen: () => void = () => undefined;
+            const began = new Promise<void>((resolve) => (seen = resolve));
+            between = (command) => (command === 'refs' ? listed : command === 'cat' ? seen() : undefined);
+            await make({ 'Unseen.ul': 'q : good ex;\n' });
+            const early = status();
+            await began;
+            const { cid } = await packDraft(dir);
+            const late = status();
+            release();
+            expect((await late).packages.map((p) => p.cid)).toContain(cid);
+            await early;
+        });
+    });
+
+    describe('giving up', () => {
+        /** Gives up `what` as soon as the node is asked `command` in it. */
+        const giveUp = async (command: string, what: (signal: AbortSignal) => Promise<unknown>) => {
+            const stop = new AbortController();
+            between = (c) => {
+                if (c !== command) return;
+                stop.abort();
+                return new Promise(() => undefined);
+            };
+            await expect(what(stop.signal)).rejects.toThrow(/abort/i);
+            between = () => undefined;
+        };
+
+        it('leaves no draft, and the draft it was changing as it was', async () => {
+            const dir = await createDraft(area, 'kept', [base]);
+            const was = all(area);
+            await giveUp('refs', (signal) => createDraft(area, 'one', [top], signal));
+            await giveUp('get', (signal) => unpackDraft(top, area, 'two', signal));
+            await giveUp('get', (signal) => setDeps(dir, [top], signal));
+            await giveUp('add', (signal) => packDraft(dir, signal));
+            expect(all(area)).toEqual(was);
+            expect(fs.readdirSync(area)).toEqual(['kept']);
+            // Given up before its turn came: it never starts.
+            const slow = createDraft(area, 'three', [top]);
+            const stop = new AbortController();
+            const next = createDraft(area, 'three', [], stop.signal);
+            stop.abort();
+            await expect(next).rejects.toThrow(/abort/i);
+            await slow;
+        });
+
+        it('stops a rebase, and looking at a package', async () => {
+            const more = await make({ 'Base.ul': 'b : good ex;\nc : good why;\n' });
+            await giveUp('add', (signal) => rebase(top, base, more, () => undefined, signal));
+            const unread = await make({ 'Unread.ul': 'u : good ex;\n' });
+            await giveUp('cat', (signal) => getTree(unread, new Map(), signal));
+        });
+    });
+
+    describe('keeping', () => {
+        const pins = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n').sort();
+
+        it('keeps a package with everything it depends on, and stops keeping only the one named', async () => {
+            for (const cid of [base, mid, top]) real.ipfs('pin', 'rm', cid);
+            expect((await keep(top)).sort()).toEqual([base, mid, top].sort());
+            real.ipfs('repo', 'gc', '-q');
+            expect(pins()).toEqual(expect.arrayContaining([base, mid, top]));
+            await stopKeeping(top);
+            expect(pins()).not.toContain(top);
+            expect(pins()).toEqual(expect.arrayContaining([base, mid]));
+            await stopKeeping(top); // not kept already: fine
+            await keep(top);
+        });
+
+        it("keeps nothing when a package it depends on can't be had", async () => {
+            const nowhere = `bafybei${'a'.repeat(52)}`;
+            const cid = await make({ 'Lacking.ul': 'l : good ex;\n' }, [base, nowhere]);
+            real.ipfs('pin', 'rm', cid);
+            const before = pins();
+            await expect(keep(cid)).rejects.toThrow("the node doesn't have it");
+            expect(pins()).toEqual(before);
+        });
+
+        it('adds what ships with Revival when the node lacks it, and only if it is the very same package', async () => {
+            const deps = path.resolve('samples/sets/my-beliefs/deps');
+            const shipped = new Map(fs.readdirSync(deps).map((cid) => [cid, path.join(deps, cid)]));
+            const root = [...shipped].find(([, dir]) => readManifest(dir).deps.length)![0];
+            await expect(keep(root)).rejects.toThrow("the node doesn't have it");
+            const changed = path.join(home, 'changed');
+            fs.cpSync(shipped.get(root)!, changed, { recursive: true });
+            fs.appendFileSync(path.join(changed, 'unilog.json'), '\n');
+            const before = pins();
+            await expect(keep(root, new Map([...shipped, [root, changed]]))).rejects.toThrow(
+                "the node doesn't have it",
+            );
+            expect(pins()).toEqual(before);
+            const kept = await keep(root, shipped);
+            expect(kept).toEqual(expect.arrayContaining([root, ...readManifest(shipped.get(root)!).deps]));
+            expect(pins()).toEqual(expect.arrayContaining(kept));
+        });
+    });
+
+    describe('packages that are on this computer, but not in the node', () => {
+        /** A draft with a package and what that depends on installed, and neither in the node any more. */
+        async function gone(name: string): Promise<{ dir: string; low: string; high: string }> {
+            const low = await make({ [`${name}Low.ul`]: 'l : good ex;\n' });
+            const high = await make({ [`${name}High.ul`]: `import ${name}Low;\nh : good why;\n` }, [low]);
+            const dir = await createDraft(area, name.toLowerCase(), [high]);
+            for (const cid of [low, high]) {
+                real.ipfs('pin', 'rm', cid);
+                real.ipfs('block', 'rm', cid);
+            }
+            return { dir, low, high };
+        }
+        const pins = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n').sort();
+
+        it('are installed from their copies, and nothing is pinned', async () => {
+            const { dir, low, high } = await gone('Disk');
+            const before = pins();
+            await expect(unpackDraft(high, area, 'from-disk')).rejects.toThrow("the node doesn't have it");
+            const made = await unpackDraft(high, area, 'from-disk', undefined, installedIn(dir));
+            expect(readFolder(made).folder.files).toHaveProperty(['DiskHigh.ul']);
+            expect(readFolder(made).packages.map((p) => p.cid)).toEqual([low]);
+            expect(pins()).toEqual(before);
+        });
+
+        it("don't stop a draft that has them from depending on more", async () => {
+            const { dir, low, high } = await gone('Own');
+            await setDeps(dir, [high, base]);
+            expect(
+                readFolder(dir)
+                    .packages.map((p) => p.cid)
+                    .sort(),
+            ).toEqual([low, high, base].sort());
+        });
+
+        it("aren't taken from a copy that was changed", async () => {
+            const { dir, high } = await gone('Changed');
+            fs.appendFileSync(path.join(dir, 'deps', high, 'ChangedHigh.ul'), '# more\n');
+            await expect(createDraft(area, 'fooled', [high], undefined, installedIn(dir))).rejects.toThrow(
+                'Could not fetch',
+            );
+        });
+    });
+
+    it('rebases away from a package nobody has', async () => {
+        const nowhere = `bafybei${'a'.repeat(52)}`;
+        const old = await make({ 'Uses.ul': 'import Base;\nu : good why;\n' }, [nowhere]);
+        const root = await make({ 'Root.ul': 'import Uses;\nr : good zed;\n' }, [old]);
+        const said: unknown[] = [];
+        await rebase(root, nowhere, base, (e) => said.push(e));
+        expect(said.at(-1)).toMatchObject({ k: 'done' });
+        const { root: now } = said.at(-1) as { root: string };
+        expect((await getTree(now, new Map())).missing).toEqual([]);
+        // Not when another is missing too.
+        const other = `bafybei${'b'.repeat(52)}`;
+        const two = await make({ 'Two.ul': 't : good why;\n' }, [nowhere, other]);
+        await expect(rebase(two, nowhere, base, () => undefined)).rejects.toThrow("the node doesn't have it");
+    });
+
+    it('clears away what a Revival that was killed left half made, and nothing else', async () => {
+        // Another Revival, stopped by the node while it installs what its draft depends on.
+        between = (command) => (command === 'get' ? new Promise(() => undefined) : undefined);
+        const code =
+            `import { createServer } from 'vite';` +
+            `const vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, ws: false } });` +
+            `const { createDraft } = await vite.ssrLoadModule('/host/node.ts');` +
+            `await createDraft(${JSON.stringify(area)}, 'left', ['${base}']);`;
+        const other = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'inherit' });
+        const dead = new Promise((resolve) => other.once('exit', resolve));
+        try {
+            await vi.waitFor(() => expect(asked).toContain(`get ${base}`), { timeout: 15_000 });
+            const [left] = fs.readdirSync(area);
+            expect(left).toMatch(/^\.left-/);
+            clearLeftovers(area); // still at work
+            expect(fs.readdirSync(area)).toEqual([left]);
+            other.kill('SIGKILL');
+            await dead;
+            // Folders that look like it, but aren't certain to be: named so, moved, on another computer, or added to.
+            const like = (name: string, change: (making: Record<string, unknown>) => void, more?: string) => {
+                const at = path.join(area, name);
+                fs.cpSync(path.join(area, left!), at, { recursive: true });
+                const file = path.join(at, 'revival.json');
+                const making = { ...(JSON.parse(fs.readFileSync(file, 'utf8')) as object), at };
+                change(making);
+                fs.writeFileSync(file, JSON.stringify(making));
+                if (more) fs.writeFileSync(path.join(at, more), 'mine');
+                return name;
+            };
+            const named = `.draft-${'0'.repeat(8)}`;
+            fs.mkdirSync(path.join(area, named));
+            const stay = [
+                named,
+                like('.moved', (m) => (m.at = path.join(area, left!))),
+                like('.elsewhere', (m) => (m.on = 'another computer')),
+                like('.added', () => undefined, 'notes.txt'),
+            ];
+            between = () => undefined;
+            await createDraft(area, 'next', []);
+            expect(fs.readdirSync(area).sort()).toEqual([...stay, 'next'].sort());
+        } finally {
+            other.kill('SIGKILL');
+        }
+    }, 30_000);
 });
