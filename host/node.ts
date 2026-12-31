@@ -7,19 +7,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-    DEPS,
-    depsOf,
-    fetchTree,
-    install,
-    isCid,
-    Kubo,
-    ManifestError,
-    readManifest,
-    writeManifest,
-} from '@team-affix/dpm';
+import { depsOf, fetchTree, install, isCid, Kubo, ManifestError, readManifest, writeManifest } from '@team-affix/dpm';
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
-import type { Files, NodeLink, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
+import type { Files, Got, NodeLink, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
 import { shortCid } from '../src/model/packages';
 import { load } from '../src/unilog';
 import { unilogFiles } from './disk';
@@ -132,6 +122,34 @@ export async function status(): Promise<NodeStatus> {
     return { ...link, packages };
 }
 
+/**
+ * Gets a package and everything it depends on, to look at: from what Revival has read or ships with (`bundled`), else
+ * through the node, which looks for it on the network. Like `dpm install`, it pins nothing. What can't be had is
+ * left out, and said.
+ */
+export async function getTree(cid: string, bundled: Map<string, Package>): Promise<Got> {
+    const kubo = node('60s');
+    const packages: Package[] = [];
+    const missing: string[] = [];
+    const seen = new Set<string>();
+    const get = async (c: string): Promise<void> => {
+        if (seen.has(c)) return;
+        seen.add(c);
+        let p: Package;
+        try {
+            if (!isCid(c)) throw new Error(`Not a CID: ${c}`);
+            p = known.get(c) ?? bundled.get(c) ?? (await packageOf(kubo, c));
+        } catch {
+            missing.push(c);
+            return;
+        }
+        packages.push(p);
+        await Promise.all(p.deps.map(get)); // side by side: one nobody has takes a minute to give up on
+    };
+    await get(cid);
+    return { packages, missing };
+}
+
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** Where a new draft goes: a folder named `name` in `area`, which must not exist yet. */
 function newFolder(area: string, name: string): string {
@@ -172,28 +190,9 @@ export async function setDeps(dir: string, deps: string[]): Promise<void> {
     await install(dir, kubo);
 }
 
-/** Puts what a draft depends on in the node, from its deps/, unless the node has it already. */
-async function keepInstalled(dir: string, kubo: Node): Promise<void> {
-    const queue = [...readManifest(dir).deps];
-    const seen = new Set<string>();
-    for (let cid = queue.shift(); cid !== undefined; cid = queue.shift()) {
-        const from = path.join(dir, DEPS, cid);
-        if (seen.has(cid) || !fs.existsSync(from)) continue;
-        seen.add(cid);
-        queue.push(...readManifest(from).deps);
-        if (await kubo.has(cid)) continue;
-        await pack(from, kubo); // the same files, so the same CID
-    }
-}
-
-/**
- * Packs a draft (dpm pack): its package goes into the node, pinned. So does what it depends on, if the node doesn't
- * have it: without it, a package's modules can't be read. The draft stays as it is.
- */
+/** Packs a draft (dpm pack): its package goes into the node, pinned. The draft stays as it is. */
 export async function packDraft(dir: string): Promise<Package> {
-    const kubo = node();
-    await keepInstalled(dir, kubo);
-    const cid = await pack(dir, kubo);
+    const cid = await pack(dir, node());
     const p = { cid, deps: [...readManifest(dir).deps], files: unilogFiles(dir) };
     known.set(cid, p);
     return p;

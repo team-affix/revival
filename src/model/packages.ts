@@ -52,6 +52,13 @@ export interface NodeLink {
     error?: string;
 }
 
+/** What came of getting a package and everything it depends on. */
+export interface Got {
+    packages: Package[];
+    /** The CIDs of those that couldn't be had. */
+    missing: string[];
+}
+
 /** The IPFS node, and what it holds. */
 export interface NodeStatus extends NodeLink {
     /** Every DPM package it keeps (pins), and what they depend on, as far as the node has it. */
@@ -103,6 +110,8 @@ export interface Host {
     ping(): Promise<NodeLink>;
     /** Whether the IPFS node answers, and the DPM packages it keeps. */
     node(): Promise<NodeStatus>;
+    /** Gets a package and everything it depends on, over the network if need be, to look at: nothing is pinned. */
+    get(cid: string): Promise<Got>;
     /** A new draft in the drafts folder `area`: a package folder depending on `deps`, with no modules yet. */
     create(area: string, name: string, deps: string[]): Promise<Opened>;
     /** Sets what an open folder depends on, and installs it. */

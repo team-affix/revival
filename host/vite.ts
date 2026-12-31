@@ -9,6 +9,7 @@
 //   POST /@revival/write    { folder, file, text | null }  writes (or deletes) one module file of an open folder
 //   POST /@revival/ping     {}                             the IPFS node: only whether it answers
 //   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
+//   POST /@revival/get      { cid }                        a package and all it depends on, fetched if need be
 //   POST /@revival/create   { area, name, deps }  a new draft folder in the drafts folder
 //   POST /@revival/deps     { folder, deps }               sets what an open folder depends on, and installs it
 //   POST /@revival/pack     { folder }                     packs an open folder into the node: its new package
@@ -24,8 +25,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { copySamples, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
-import type { RebaseEvent } from '../src/model/packages';
-import { createDraft, packDraft, ping, rebase, setDeps, status, unpackDraft } from './node';
+import type { Package, RebaseEvent } from '../src/model/packages';
+import { createDraft, getTree, packDraft, ping, rebase, setDeps, status, unpackDraft } from './node';
 
 /** Where the samples are: the folders to open, in order, and the packages that stand in for an IPFS node's pins. */
 export interface Samples {
@@ -34,6 +35,15 @@ export interface Samples {
 }
 
 export function host(samples: Samples): Plugin {
+    // The packages Revival ships with, by CID. They may be nowhere on the network.
+    let shipped: Map<string, Package> | undefined;
+    const bundled = () =>
+        (shipped ??= new Map(
+            [...samples.open.flatMap((dir) => readFolder(dir).packages), ...readPinned(samples.pinned)].map((p) => [
+                p.cid,
+                p,
+            ]),
+        ));
     const watching = new Map<string, fs.FSWatcher>();
     const opened = new Set<string>(); // every folder the page opened: the only ones Revival writes to
     const listeners = new Set<ServerResponse>();
@@ -144,6 +154,7 @@ export function host(samples: Samples): Plugin {
             }
             if (url === '/@revival/ping') return send(200, await ping());
             if (url === '/@revival/node') return send(200, await status());
+            if (url === '/@revival/get') return send(200, await getTree(text(q.cid, 'a CID'), bundled()));
             const deps = (): string[] => {
                 if (!Array.isArray(q.deps) || q.deps.some((d) => typeof d !== 'string'))
                     throw new Error('Give what it depends on.');

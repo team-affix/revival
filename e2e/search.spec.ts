@@ -21,6 +21,7 @@ fresh('the top is the search alone, ready to type in', async ({ page }) => {
 });
 
 fresh("finds theorems in the IPFS node's packages with nothing open, and shows them", async ({ page }) => {
+    await page.route('**/@revival/get', (r) => r.fulfill({ json: { packages, missing: [GONE] } }));
     await nodeIs(page, { api, version: '1.2.3', packages });
     const results = page.locator('#results');
     await page.fill('#q', 'wrong X');
@@ -44,18 +45,30 @@ fresh("finds theorems in the IPFS node's packages with nothing open, and shows t
     await expect(page.locator('#pside .chip.missing')).toHaveText('…cccccccc (missing)');
 });
 
-fresh("says what is missing when a package can't be read, instead of showing nothing", async ({ page }) => {
-    const broken = { cid: ETHICS, deps: [GONE], files: { 'Mine.ul': 'import Far.Away;\n\nmine : \\X. a X => b X;\n' } };
-    await nodeIs(page, { api, version: '1.2.3', packages: [broken] });
+fresh('gets what a package depends on when it is looked at, and says so if it is nowhere', async ({ page }) => {
+    const mine = {
+        cid: ETHICS,
+        deps: [LOGIC],
+        files: { 'Mine.ul': 'import Logic;\n\nmine : \\X. a X => b X;\n' },
+    };
+    await nodeIs(page, { api, version: '1.2.3', packages: [mine] });
+    let got: object = { packages: [mine], missing: [LOGIC] };
+    let asked = 0;
+    await page.route('**/@revival/get', (r) => {
+        asked++;
+        return r.fulfill({ json: got });
+    });
     await page.locator('#v-packages').click();
     await page.locator('#pstage .node .body').click({ force: true });
-    await expect(page.locator('#pside .note.bad').first()).toContainText('…cccccccc');
+    await expect(page.locator('#pside .note.bad').first()).toContainText("couldn't be fetched");
     await page.locator('#pside [data-act="show-pkg"]').click();
-    await expect(page.locator('#unread')).toContainText("can't read Mine");
-    await page.fill('#q', 'mine');
-    await expect(page.locator('#results')).toContainText('Not all of …bbbbbbbb is searched');
-    await openSamples(page);
+    await expect(page.locator('#unread')).toContainText("can't read Mine: what it depends on (…aaaaaaaa)");
+    expect(asked).toBe(1); // not again and again
+    got = { packages: [mine, packages[0]], missing: [] };
+    await page.locator('#unread [data-act="get"]').click();
+    await expect(page.locator('#stage .node text.label')).toHaveText(['mine']);
     await expect(page.locator('#unread')).toBeHidden();
+    expect(asked).toBe(2);
 });
 
 fresh("says when the node's packages aren't searched", async ({ page }) => {

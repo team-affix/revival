@@ -266,21 +266,54 @@ export function startApp(host: Host): void {
         if (!L) state.browse.set(name, (L = loadTree(name)));
         return L;
     }
-    /** Why some of a published package can't be shown, if so: what it depends on is missing, or it doesn't check. */
+    /** What a published package needs that Revival doesn't have: its modules that import from it can't be read. */
+    const lacking = (n: string) => [...new Set(treeOf(n).flatMap(wants))].filter((d) => !known(d));
+    const getting = new Set<string>(); // packages being looked at, whose missing dependencies are being fetched
+    const notFound = new Map<string, string>(); // those whose dependencies couldn't all be had, and why
+
+    /** Looking at a package gets what it lacks, once: through the IPFS node, as `dpm install` would. */
+    async function getMissing(n: string) {
+        if (isLocal(n) || getting.has(n) || notFound.has(n) || !lacking(n).length) return;
+        getting.add(n);
+        try {
+            const got = await host.get(n);
+            addPackages(got.packages);
+            state.browse.clear();
+            if (got.missing.length)
+                notFound.set(n, state.node?.error ? 'no IPFS node answers' : 'nobody your IPFS node can reach has it');
+        } catch (e) {
+            notFound.set(n, (e as Error).message);
+        }
+        getting.delete(n);
+        // If its theorems are what is shown, there are new ones to frame.
+        redraw(state.view === 'beliefs' && state.scope.kind === 'browse' && state.scope.name === n);
+    }
+    /** Draws Revival again after something arrived. A form stays as it is. */
+    function redraw(fit = false) {
+        if (state.form) return;
+        // In the packages panel too (a rebase, a draft from a package): then only the graph is drawn.
+        if (document.querySelector('#pside form')) renderPkgGraph(false);
+        else render(fit);
+    }
+
+    /** Why some of a published package isn't shown, if so: what it depends on is missing, or it doesn't check. */
     function unread(n: string): string {
         const L = browseLoad(n);
         if (!L.problems.length) return '';
-        const lacks = [...new Set(L.names.flatMap(wants))].filter((d) => !known(d));
         const read = new Set(L.decls.filter((d) => pkgOf(d) === n).map((d) => d.module));
         const not = modulesOf(n).filter((m) => !read.has(m));
         if (!not.length) return '';
+        const lacks = lacking(n);
+        const tags = lacks.map((d) => `<code title="${esc(d)}">${esc(shortCid(d))}</code>`).join(', ');
+        if (getting.has(n)) return `Getting what it depends on (${tags})…`;
         const what = `Revival can't read ${not.map((m) => `<b>${esc(m)}</b>`).join(', ')}: `;
-        return lacks.length
-            ? `${what}${lacks.length === 1 ? "a package this one depends on isn't" : "packages this one depends on aren't"} on this computer ` +
-                  `(${lacks.map((d) => `<code title="${esc(d)}">${esc(shortCid(d))}</code>`).join(', ')}). ` +
-                  `If you packed it here, open its draft and <b>Pack</b> it again. If not, get what is missing with ` +
-                  `<code>dpm package tree ${esc(n)} --flat | ipfs pin add</code>`
-            : `${what}${esc(clean(L.problems[0]!.message))}`;
+        if (!lacks.length) return `${what}${esc(clean(L.problems[0]!.message))}`;
+        return (
+            `${what}what it depends on (${tags}) isn't on this computer` +
+            (notFound.has(n)
+                ? `, and couldn't be fetched: ${esc(notFound.get(n)!)}. <button type="button" class="linkish" data-act="get" data-pkg="${esc(n)}">Try again</button>`
+                : '.')
+        );
     }
     const currentLoad = (): Load => (state.scope.kind === 'browse' ? browseLoad(state.scope.name) : state.loaded);
     /** An open belief set's load: the one being worked in is reloaded on every edit; the others load once. */
@@ -392,6 +425,7 @@ export function startApp(host: Host): void {
         for (const b of $('modes').children) b.classList.toggle('on', (b as HTMLElement).dataset.mode === state.mode);
         $('stage').classList.toggle('off', state.mode !== 'graph');
         $('cards').hidden = state.mode !== 'cards';
+        if (state.scope.kind === 'browse') void getMissing(state.scope.name);
         const why = state.scope.kind === 'browse' ? unread(state.scope.name) : '';
         $('unread').hidden = !why;
         $('unread').innerHTML = why;
@@ -1930,8 +1964,8 @@ export function startApp(host: Host): void {
             return `<p class="note node-line bad" data-state="bad">No IPFS node answers, so drafts can't be packed. Start one (<code>ipfs daemon</code>). <button type="button" class="linkish" data-act="node">Ask again</button></p>`;
         return `<p class="note node-line" data-state="ok" data-packages="${n.packages.length}" hidden></p>`;
     }
-    /** Asks the node what it keeps: its packages join the others. Then draws Revival again if that changed anything, unless `redraw` is false. */
-    async function askNode(redraw = true) {
+    /** Asks the node what it keeps: its packages join the others. Then draws Revival again if that changed anything, unless `draw` is false. */
+    async function askNode(draw = true) {
         const was = state.node;
         const held = packages.length;
         try {
@@ -1945,10 +1979,8 @@ export function startApp(host: Host): void {
         for (const el of document.querySelectorAll('.node-line')) el.outerHTML = nodeLine();
         const { api, error } = state.node;
         const same = was && packages.length === held && was.api === api && !was.error === !error;
-        if (!redraw || same || state.form) return;
-        // A form in the packages panel (a rebase, a draft from a package) stays as it is: only the graph is drawn.
-        if (document.querySelector('#pside form')) renderPkgGraph(false);
-        else render();
+        if (!same && !error) notFound.clear(); // it may be able to get them now
+        if (draw && !same) redraw();
     }
 
     /** The footer: whether the IPFS node answers, and where it is. Why it doesn't is in its tooltip. */
@@ -2430,6 +2462,7 @@ export function startApp(host: Host): void {
         const n = state.pkgSel;
         if (!n || !known(n)) return void ($('pside').innerHTML = '');
         const holder = holderOf(n);
+        void getMissing(n);
         const decls = (holder || browseLoad(n)).decls.filter((d) => pkgOf(d) === n);
         const mods = [...new Set([...decls.map((d) => d.module), ...modulesOf(n)])].sort();
         const sets = state.open.filter((r) => r !== n && loadOf(r).names.includes(n));
@@ -2735,7 +2768,7 @@ export function startApp(host: Host): void {
                     ? `<p>There are no theorems to search yet: your IPFS node keeps no packages with any that check, and nothing is open.</p>`
                     : '') +
             (partly.length
-                ? `<p>Not all of ${partly.map((p) => `<code>${esc(titleOf(p))}</code>`).join(', ')} is searched: some of it can't be read. Its panel in Packages says why.</p>`
+                ? `<p>Not all of ${partly.map((p) => `<code>${esc(titleOf(p))}</code>`).join(', ')} is searched: something it depends on isn't here. Look at the package to get it.</p>`
                 : '') +
             (writing() ? '' : unasked);
         box.hidden = false;
@@ -2898,6 +2931,11 @@ export function startApp(host: Host): void {
         if (a === 'pick-open') void pickAndOpen();
         if (a === 'pick-area') void pickArea();
         if (a === 'node') void askNode();
+        if (a === 'get') {
+            notFound.delete(el.dataset.pkg ?? '');
+            void getMissing(el.dataset.pkg ?? '');
+            render();
+        }
         if (a === 'pack') void packDraft(ws, el);
         if (a === 'deps') openDepsForm(ws);
         if (a === 'unpack') openUnpackForm(el.dataset.pkg ?? '');
