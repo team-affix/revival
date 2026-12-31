@@ -24,7 +24,7 @@ export function createTip({ session, state }: App, { chosen, gid, writing }: The
             return;
         }
         if (n.t === 'mod')
-            t.innerHTML = `<b>${esc(n.module)}</b><small>${n.count} theorems · in ${esc(titleOf(n.pkg))} · ${esc(n.status)}</small>`;
+            t.innerHTML = `<b>${esc(n.module)}</b><small>${n.count === null ? "can't be read yet" : `${n.count} theorem${n.count === 1 ? '' : 's'}`} · in ${esc(titleOf(n.pkg))} · ${esc(n.status)}</small>`;
         else if (n.t === 'pkg')
             t.innerHTML = `<b>${esc(isLocal(n.id) ? n.id : cidOf(n.id))}</b><small>Holds ${esc(holds(n.id, 99) || 'no modules')} · ${n.count} theorems · ${esc(n.status)}${isLocal(n.id) ? ' · not published' : ''}</small>`;
         else if (n.t === 'empty')

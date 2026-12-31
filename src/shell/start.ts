@@ -86,7 +86,7 @@ function packagesPart(s: Start): string {
         );
     }
     if (s.node === 'asking') return note('Looking in your IPFS node…');
-    if (s.node === 'unlisted') return note("Your IPFS node answers, but doesn't let dpm list what it keeps.");
+    if (s.node === 'unlisted') return note("Your IPFS node answers, but doesn't let Revival list what it keeps.");
     if (s.node === 'silent')
         return note(
             `No IPFS node answers${s.api ? ` at <code>${esc(s.api)}</code>` : ''}. Start it, and the packages it keeps show here.`,

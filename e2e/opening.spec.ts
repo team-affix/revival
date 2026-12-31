@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HOME, chooseArea, expect, goTo, inHome, openFolder, sampleInHome, setPanel, fresh as test } from './fixtures';
 
-test('starts in the usual window, empty, with one way to open or create: + Open or create', async ({ page }) => {
+test('starts with nothing open, saying what Revival is for and what there is to go on with', async ({ page }) => {
     await expect(page.locator('#beliefs')).toBeVisible();
     await expect(page.locator('.views')).toBeVisible();
     await expect(page.locator('#stage .node')).toHaveCount(0);
-    await expect(page.locator('#new-btn')).toBeDisabled();
+    await expect(page.locator('#start .start-what')).toBeVisible();
+    await expect(page.locator('#start [data-act="new-pkg"]')).toBeVisible();
+    await expect(page.locator('#modes')).toBeHidden();
     await expect(page.locator('[data-act="pick-open"]')).toHaveCount(0);
     await page.locator('#scopes [data-act="open-ws"]').click();
     await expect(page.locator('#side [data-act="pick-open"]')).toBeVisible();
@@ -15,6 +17,53 @@ test('starts in the usual window, empty, with one way to open or create: + Open 
     // The other views work with nothing open too.
     await page.locator('#v-packages').click();
     await expect(page.locator('#pside')).toBeHidden();
+});
+
+test('the first screen opens the samples, and is back once nothing is open', async ({ page }) => {
+    await page.locator('#start [data-act="open-samples"]').click();
+    await expect(page.locator('#stage .node').first()).toBeVisible();
+    await expect(page.locator('#start')).toBeHidden();
+    for (let left = 2; left > 0; left--) {
+        await setPanel(page);
+        await page.locator('#side [data-act="close-ws"]').click();
+        await expect(page.locator('#scopes .ws')).toHaveCount(left - 1);
+    }
+    await expect(page.locator('#start')).toBeVisible();
+});
+
+test('the first screen lists the drafts in the drafts folder, and opens one', async ({ page }) => {
+    const mine = sampleInHome('my-beliefs');
+    const area = path.dirname(mine);
+    fs.mkdirSync(path.join(area, 'broken'));
+    fs.writeFileSync(path.join(area, 'broken', 'dpm.json'), '{');
+    // The drafts folder is chosen in New draft's form; put away, its drafts are listed.
+    await page.locator('#start [data-act="new-pkg"]').click();
+    await chooseArea(page, area);
+    await page.locator('#form [data-act="cancel"]').first().click();
+    const row = page.locator('#start [data-act="open-draft"]');
+    await expect(row).toHaveText([/broken\s*Can't be read/, /my-beliefs\s*Beliefs, Trolley/]);
+    // And the next time Revival starts. What goes wrong is said there.
+    await page.reload();
+    await row.first().click();
+    await expect(page.locator('#start-status.bad')).toContainText('dpm.json');
+    await row.last().click();
+    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/]);
+    await expect(page.locator('#start')).toBeHidden();
+});
+
+test('+ New theorem with nothing open starts a draft, keeps what was typed, and goes on to writing', async ({
+    page,
+}) => {
+    const area = inHome('drafts');
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#form h2')).toHaveText('New draft');
+    await page.fill('#k-name', 'first-thoughts');
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#k-name')).toHaveValue('first-thoughts');
+    await chooseArea(page, area);
+    await page.locator('#k-add').click();
+    // It has no modules yet, and a theorem needs one to go in.
+    await expect(page.locator('#form h2')).toHaveText('New module in first-thoughts');
 });
 
 test('opens a package folder, chosen with the folder picker, with what it depends on', async ({ page }) => {

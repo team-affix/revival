@@ -17,6 +17,7 @@ import { createParts } from './parts';
 import { createPicker } from './picker';
 import { createPopups, phone } from './popups';
 import { createResults } from './results';
+import { createStart } from './start-view';
 import { createState, type View } from './state';
 import { createTip } from './tip';
 
@@ -63,7 +64,8 @@ export function startApp(host: Host): void {
     const packagesForms = createPackagesForms(app, picker, packagesPage.renderPkgGraph);
     const pages = { beliefs: theorems, modules, packages: packagesPage };
 
-    const opening = createOpen(app, picker);
+    const opening = createOpen(app, picker, theorems.forms.openNew);
+    const start = createStart(app);
     const results = createResults(app, data.writing);
     const footer = createFooter(app, results);
     const { pops, shown } = createPopups(app, data, theorems.alsoPops, {
@@ -77,6 +79,11 @@ export function startApp(host: Host): void {
         ...modules.acts,
         ...packagesPage.acts,
         ...packagesForms.acts,
+        'all-packages': () => showAsked('packages'),
+        cancel: () => {
+            theorems.forms.closeForm();
+            start.draw(); // a drafts folder may have been chosen in the form
+        },
     };
 
     /**
@@ -97,11 +104,38 @@ export function startApp(host: Host): void {
 
     function render(fit = false) {
         document.body.classList.toggle('nothing-open', !session.mine);
-        ($('new-btn') as HTMLButtonElement).disabled = !session.mine;
+        $('new-btn').title = session.mine ? '' : 'Theorems are written in a draft: this starts one';
         pages[state.view].render(fit);
+        start.draw();
+    }
+    /** Modules or Packages, and what the node keeps, asked again: `dpm pack` in a terminal, say, may have changed it. */
+    function showAsked(v: 'modules' | 'packages') {
+        setView(v);
+        void nav.askNode();
+    }
+    /** Theorems. Clicked again while a package is looked at with nothing open, it goes back to the first screen. */
+    function showTheorems() {
+        const back = state.view === 'beliefs' && !session.mine && state.scope.kind === 'browse' && !state.form;
+        if (back) {
+            state.scope = { kind: 'all' };
+            state.sel = null;
+        }
+        setView('beliefs', back);
+    }
+    /** + New theorem. With nothing open it starts a draft to write in: on the package looked at, if there is one. */
+    function newTheorem() {
+        if (session.open.length) return theorems.forms.openNew();
+        if (state.form?.mode === 'package') {
+            if (state.view !== 'beliefs') setView('beliefs');
+            return field('k-name').focus(); // what was typed stays
+        }
+        const btn = $('new-btn');
+        if (state.scope.kind === 'browse') btn.dataset.dep = state.scope.name;
+        else delete btn.dataset.dep;
+        acts['new-pkg']!(btn);
     }
     function redraw(fit = false) {
-        if (state.form) return;
+        if (state.form) return start.draw(); // it is under the form
         // In the packages panel too (a rebase, a draft from a package): then only the graph is drawn.
         if (document.querySelector('#pside form')) packagesPage.renderPkgGraph(false);
         else render(fit);
@@ -161,13 +195,10 @@ export function startApp(host: Host): void {
         }
     });
 
-    $('v-beliefs').addEventListener('click', () => setView('beliefs'));
-    $('v-modules').addEventListener('click', () => setView('modules'));
-    $('v-packages').addEventListener('click', () => {
-        setView('packages');
-        void nav.askNode(); // what it keeps may have changed since: `dpm pack` in a terminal, say
-    });
-    $('new-btn').addEventListener('click', theorems.forms.openNew);
+    $('v-beliefs').addEventListener('click', showTheorems);
+    $('v-modules').addEventListener('click', () => showAsked('modules'));
+    $('v-packages').addEventListener('click', () => showAsked('packages'));
+    $('new-btn').addEventListener('click', newTheorem);
     field('q').addEventListener('input', (e) => results.search((e.target as HTMLInputElement).value));
     field('q').addEventListener('focus', (e) => results.search((e.target as HTMLInputElement).value));
     $('stage').addEventListener('dblclick', () => theorems.view.tgraph.refit());
