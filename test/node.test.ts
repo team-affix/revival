@@ -225,4 +225,70 @@ describe.runIf(hasKubo())('with a real node', () => {
             expect(asked.filter((a) => a.startsWith('add'))).toEqual([]);
         });
     });
+
+    describe('listing what the node has', () => {
+        it('says what is kept, and what is only there because something kept depends on it', async () => {
+            const loose = await make({ 'Loose.ul': 'l : good ex;\n' });
+            const user = await make({ 'User.ul': 'import Loose;\nu : good ex;\n' }, [loose]);
+            const kept = async () =>
+                Object.fromEntries((await status()).packages.map((p) => [p.cid, p.kept] as [string, boolean]));
+            expect(await kept()).toMatchObject({ [loose]: true, [user]: true });
+            real.ipfs('pin', 'rm', loose);
+            expect(await kept()).toMatchObject({ [loose]: false, [user]: true });
+            // Gone from the node, though Revival has read it before.
+            real.ipfs('block', 'rm', loose);
+            expect(await kept()).not.toHaveProperty(loose);
+            real.ipfs('pin', 'rm', user);
+            expect(await kept()).not.toHaveProperty(user);
+        });
+
+        it("says which packages it couldn't read, but not what isn't a package", async () => {
+            const file = path.join(home, 'picture');
+            fs.writeFileSync(file, 'not a package');
+            real.ipfs('add', '-Q', file);
+            const slow = await make({ 'Slow.ul': 's : good ex;\n' });
+            between = (command, arg) =>
+                command === 'cat' && arg.startsWith(slow) ? 'context deadline exceeded' : undefined;
+            const s = await status();
+            expect(s.unread).toEqual([{ cid: slow, error: expect.stringContaining('deadline') as string }]);
+            expect(s.packages.map((p) => p.cid)).toEqual(expect.arrayContaining([base, mid, top]));
+            between = () => undefined;
+            const again = await status();
+            expect(again.unread).toEqual([]);
+            expect(again.packages.map((p) => p.cid)).toContain(slow);
+        });
+
+        it('reads several at a time, at most 8, and answers everyone who asks meanwhile together', async () => {
+            for (let i = 0; i < 12; i++) await make({ [`Many${i}.ul`]: `n${i} : good ex;\n` });
+            let going = 0;
+            let most = 0;
+            between = async () => {
+                most = Math.max(most, ++going);
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                going--;
+            };
+            const [a, b] = await Promise.all([status(), status()]);
+            expect(most).toBe(8);
+            expect(b).toBe(a);
+            expect(asked.filter((r) => r.startsWith('pin/ls'))).toHaveLength(1);
+        });
+
+        it('never answers after a pack without what was packed', async () => {
+            const dir = await createDraft(area, 'fresh', []);
+            fs.writeFileSync(path.join(dir, 'Fresh.ul'), 'f : good ex;\n');
+            let release: () => void = () => undefined;
+            const listed = new Promise<void>((resolve) => (release = resolve));
+            let seen: () => void = () => undefined;
+            const began = new Promise<void>((resolve) => (seen = resolve));
+            between = (command) => (command === 'refs' ? listed : command === 'cat' ? seen() : undefined);
+            await make({ 'Unseen.ul': 'q : good ex;\n' });
+            const early = status();
+            await began;
+            const { cid } = await packDraft(dir);
+            const late = status();
+            release();
+            expect((await late).packages.map((p) => p.cid)).toContain(cid);
+            await early;
+        });
+    });
 });

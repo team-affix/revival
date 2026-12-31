@@ -24,7 +24,7 @@ import {
     writeManifest,
 } from '@team-affix/dpm';
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
-import type { Files, Got, NodeLink, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
+import type { Files, Got, NodeLink, NodePackage, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
 import { shortCid } from '../src/model/packages';
 import { load } from '../src/unilog';
 import { readFolder, unilogFiles } from './disk';
@@ -35,6 +35,10 @@ class Node extends Kubo {
         return Object.keys(
             (await this.json<{ Keys?: Record<string, unknown> }>('pin/ls', { type: 'recursive' })).Keys ?? {},
         );
+    }
+    /** Which node it is, and as whom Revival asks it. */
+    key(): string {
+        return JSON.stringify([this.api, this['authorization']]);
     }
     /** Whether the node has all of `cid` already: it looks nowhere else for it. */
     async has(cid: string): Promise<boolean> {
@@ -61,18 +65,25 @@ function node(timeout?: string): Node {
 const known = new Map<string, Package>();
 const notPackages = new Set<string>();
 
-/** A package's own Unilog files and its dependencies, read from the node: unpacked into a temporary folder. */
+/** What Kubo says of a pin that can't hold a dpm.json at all: a file, a picture, or data that isn't files. */
+const NOT_A_FOLDER = /wrong kind|key not found|is a directory|invalid segment/i;
+
+/** A package's own Unilog files and its dependencies, read from the node: written to a temporary folder. */
 async function packageOf(kubo: Kubo, cid: string): Promise<Package> {
     const got = known.get(cid);
     if (got) return got;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-pkg-'));
+    // Its dpm.json first: a CID can be anything, of any size, and only a package is worth reading whole.
+    await depsOf(kubo, cid);
+    await kubo.fetch(cid);
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-pkg-'));
     try {
-        await unpack(dir, cid, kubo);
+        const dir = path.join(tmp, cid);
+        await kubo.exportTo(cid, dir);
         const p = { cid, deps: [...readManifest(dir).deps], files: unilogFiles(dir) };
         known.set(cid, p);
         return p;
     } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        fs.rmSync(tmp, { recursive: true, force: true });
     }
 }
 
@@ -102,39 +113,69 @@ export async function ping(): Promise<NodeLink> {
     return reach(node());
 }
 
+/** How many packages are read from the node at a time. */
+const AT_ONCE = 8;
+/** Does `act` for each of `list`, AT_ONCE at a time. The list may grow meanwhile. `act` never fails. */
+async function forEach<T>(list: T[], act: (item: T) => Promise<void>): Promise<void> {
+    const going = new Set<Promise<void>>();
+    for (let next = 0; next < list.length || going.size;) {
+        if (next < list.length && going.size < AT_ONCE) {
+            const one = act(list[next++]!).finally(() => going.delete(one));
+            going.add(one);
+        } else await Promise.race(going);
+    }
+}
+
+/** What the node is being asked for right now: whoever asks meanwhile gets the same answer. */
+let asking: { key: string; answer: Promise<NodeStatus> } | undefined;
+/** Revival changed what the node has: an answer still on its way may lack it, so the next to ask, asks afresh. */
+const nodeChanged = () => (asking = undefined);
+
 /**
  * Whether the node answers, and the DPM packages it keeps: its pins, and what they depend on where the node has that
  * too (`dpm pack` pins a package, not its dependencies). Nothing is fetched from the network.
  */
 export async function status(): Promise<NodeStatus> {
     const kubo = node('20s');
+    const key = kubo.key();
+    if (asking?.key === key) return asking.answer;
+    const mine = { key, answer: holds(kubo) };
+    asking = mine;
+    try {
+        return await mine.answer;
+    } finally {
+        if (asking === mine) asking = undefined;
+    }
+}
+async function holds(kubo: Node): Promise<NodeStatus> {
     const link = await reach(kubo);
     if (link.error) return { ...link, packages: [] };
-    const packages: Package[] = [];
-    for (const cid of await kubo.pins()) {
-        if (!isCid(cid) || notPackages.has(cid)) continue;
+    const pins = new Set(await kubo.pins());
+    const list = [...pins].filter((cid) => isCid(cid) && !notPackages.has(cid));
+    const listed = new Set(list);
+    const found = new Map<string, NodePackage>();
+    const unread: { cid: string; error: string }[] = [];
+    await forEach(list, async (cid) => {
+        const kept = pins.has(cid);
         try {
-            // Its dpm.json first: a pin can be anything, of any size, and only a package is worth reading whole.
-            if (!known.has(cid)) await depsOf(kubo, cid);
-            packages.push(await packageOf(kubo, cid));
-        } catch (e) {
-            // Pinned, but not a DPM package: not Revival's business. Any other failure is tried again next time.
-            if (e instanceof ManifestError) notPackages.add(cid);
-        }
-    }
-    const seen = new Set(packages.map((p) => p.cid));
-    for (const p of packages)
-        // grows as it goes: dependencies have dependencies
-        for (const dep of p.deps) {
-            if (seen.has(dep)) continue;
-            seen.add(dep);
-            try {
-                if (known.has(dep) || (await kubo.has(dep))) packages.push(await packageOf(kubo, dep));
-            } catch {
-                // It can't be read now. The page shows it as missing.
+            // Revival may have read a dependency from somewhere else: that the node has it, only the node can say.
+            // If it can't be found there, the page shows it as missing.
+            if (!kept && !(await kubo.has(cid))) return;
+            const p = await packageOf(kubo, cid);
+            found.set(cid, { ...p, kept });
+            for (const dep of p.deps) {
+                if (listed.has(dep)) continue;
+                listed.add(dep);
+                list.push(dep);
             }
+        } catch (e) {
+            const error = (e as Error).message;
+            // Kept, but not a DPM package: not Revival's business. Any other failure is said, and tried again next time.
+            if (e instanceof ManifestError || NOT_A_FOLDER.test(error)) notPackages.add(cid);
+            else unread.push({ cid, error });
         }
-    return { ...link, packages };
+    });
+    return { ...link, packages: list.flatMap((cid) => found.get(cid) ?? []), unread };
 }
 
 /**
@@ -334,6 +375,7 @@ export async function packDraft(dir: string): Promise<Package> {
         const cid = await node().addFolder(entries); // what DPM's pack does, with the files read above
         const p = { cid, deps, files };
         known.set(cid, p);
+        nodeChanged();
         return p;
     });
 }
@@ -399,6 +441,7 @@ export async function rebase(root: string, from: string, to: string, say: (e: Re
                 return;
             }
             const now = await pack(dir, kubo);
+            nodeChanged();
             known.set(now, { cid: now, deps, files: own });
             made.set(cid, now);
             say({ k: 'made', cid, made: now });

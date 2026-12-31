@@ -59,10 +59,21 @@ export interface Got {
     missing: string[];
 }
 
+/** A package the IPFS node has. */
+export interface NodePackage extends Package {
+    /**
+     * Whether the node keeps it (pins it). One it doesn't keep is there because a kept one depends on it: the node may
+     * throw it away when it makes room (its garbage collection).
+     */
+    kept: boolean;
+}
+
 /** The IPFS node, and what it holds. */
 export interface NodeStatus extends NodeLink {
-    /** Every DPM package it keeps (pins), and what they depend on, as far as the node has it. */
-    packages: Package[];
+    /** Every DPM package it keeps, and what they depend on, as far as the node has it. */
+    packages: NodePackage[];
+    /** Those it has that couldn't be read this time, and why. What is kept but isn't a DPM package isn't listed. */
+    unread?: { cid: string; error: string }[];
 }
 
 /** What a rebase says as it goes. */
