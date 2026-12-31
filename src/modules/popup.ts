@@ -20,12 +20,12 @@ export interface ModuleRef {
     pkg: PackageRef;
 }
 
-/** What an import names, looked for where Unilog looks: in the module's own package, then in what that depends on. */
+/** What an import names, looked for where Unilog looks: in the whole open tree, a package and all it depends on. */
 export type ModuleImport =
     | { k: 'found'; module: ModuleRef }
     /** Several packages in the tree hold a module of that name, so Unilog can't tell which is meant. */
     | { k: 'ambiguous'; name: string; in: PackageRef[] }
-    /** Only packages that this one doesn't depend on hold it. */
+    /** Only packages outside the tree hold it. */
     | { k: 'elsewhere'; name: string; in: PackageRef[] }
     /** No package on this computer holds it. */
     | { k: 'missing'; name: string };
@@ -37,6 +37,14 @@ export type ModuleReading =
     | { k: 'getting'; needs: string[] }
     /** They aren't on this computer; `why` when fetching them failed. */
     | { k: 'needs'; needs: string[]; why?: string }
+    /** It imports `name`, which nothing in the tree holds, and no package is missing that might. */
+    | { k: 'lacks'; name: string }
+    /** Several packages in the tree hold a module called `name`: this one, or one it imports. */
+    | { k: 'ambiguous'; name: string; in: PackageRef[] }
+    /** A module it imports, directly or not, couldn't be read. Nothing is wrong with this one. */
+    | { k: 'blocked'; by: ModuleRef }
+    /** Its file's path can't be a module's name. */
+    | { k: 'misnamed'; message: string }
     /** It doesn't check. `file` is as the person knows it: a path in the package. */
     | { k: 'broken'; file?: string; line?: number; message: string };
 
@@ -111,6 +119,15 @@ function readingLine(m: ModuleView): string {
         const where = `${esc(r.file ?? m.file)}${r.line ? `, line ${r.line}` : ''}`;
         return `<div class="mod-reading bad" role="status"><b>Doesn't check</b> <code>${where}</code><pre>${esc(r.message)}</pre></div>`;
     }
+    const cant = (why: string) => `<div class="mod-reading wait" role="status"><b>Can't be read</b>: ${why}</div>`;
+    if (r.k === 'lacks') return cant(`it imports <code>${esc(r.name)}</code>, which nothing it can use holds.`);
+    if (r.k === 'ambiguous')
+        return cant(
+            `${r.in.length} packages hold a module named <code>${esc(r.name)}</code>: ${list(r.in.map(pkgLink))}.`,
+        );
+    if (r.k === 'blocked') return cant(`it depends on ${chip(r.by)}, which can't be read. Nothing is wrong here.`);
+    if (r.k === 'misnamed')
+        return `<div class="mod-reading bad" role="status"><b>Can't be a module</b><pre>${esc(r.message)}</pre></div>`;
     const needs = list(r.needs.map((n) => `<code>${esc(n)}</code>`));
     if (r.k === 'getting') return `<p class="mod-reading wait" role="status">Getting what it needs: ${needs}…</p>`;
     return (
@@ -148,7 +165,7 @@ export function modulePopup(m: ModuleView): string {
         (m.reading.k === 'read' && !m.showing && m.reading.axioms + m.reading.inferences > 0
             ? `<button type="button" class="primary" data-act="mod-theorems" data-id="${esc(m.id)}">Show its theorems</button>`
             : '') +
-        (m.draft
+        (m.draft && m.reading.k !== 'misnamed'
             ? `<button type="button" class="ghost" data-act="new-in" data-name="${esc(m.name)}">+ New theorem here</button>`
             : '');
     return (

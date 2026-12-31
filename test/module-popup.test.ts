@@ -42,6 +42,10 @@ describe('the module pop-up', () => {
             { k: 'needs', needs: ['…b'] },
             { k: 'getting', needs: ['…b'] },
             { k: 'broken', message: 'No' },
+            { k: 'lacks', name: 'M' },
+            { k: 'ambiguous', name: 'M', in: [pkg('x'), pkg('y')] },
+            { k: 'blocked', by: beliefs },
+            { k: 'misnamed', message: 'No' },
         ];
         for (const reading of unread) {
             const html = modulePopup(view({ reading }));
@@ -58,6 +62,18 @@ describe('the module pop-up', () => {
         );
         expect(html).toContain('Ethics/Kant.ul, line 7');
         expect(html).toContain('expected &lt;name&gt;');
+    });
+
+    it('puts what is wrong where it is: in another module, or in a name', () => {
+        const blocked = modulePopup(view({ reading: { k: 'blocked', by: beliefs } }));
+        expect(plain(blocked)).toContain("it depends on Beliefs, which can't be read. Nothing is wrong here.");
+        expect(blocked).toContain('data-act="mod" data-id="d::Beliefs"');
+        expect(plain(blocked)).not.toContain("Doesn't check");
+        expect(text(view({ reading: { k: 'ambiguous', name: 'M', in: [pkg('x'), pkg('y')] } }))).toContain(
+            '2 packages hold a module named M: …x and …y.',
+        );
+        expect(text(view({ reading: { k: 'lacks', name: 'M' } }))).toContain('it imports M, which nothing');
+        expect(text(view({ reading: { k: 'misnamed', message: 'my-notes' } }))).toContain("Can't be a module");
     });
 
     it('tells apart the ways an import can go wrong', () => {
