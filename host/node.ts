@@ -12,6 +12,7 @@ import {
     DEPS,
     depsOf,
     type Entry,
+    type FetchOptions,
     fetchTree,
     install,
     isCid,
@@ -127,6 +128,18 @@ class Node extends Kubo {
     /** Which node it is, and as whom Revival asks it. */
     key(): string {
         return JSON.stringify([this.api, this['authorization'] as string | undefined]);
+    }
+    /** As DPM's own, saying plainly why there is no package. */
+    override async fetch(cid: string): Promise<void> {
+        try {
+            await super.fetch(cid);
+        } catch (e) {
+            const { message } = e as Error;
+            if (/not found locally/.test(message)) throw new KuboError("the node doesn't have it, and is offline");
+            if (/deadline exceeded/.test(message))
+                throw new KuboError(`the node doesn't have it, and found nobody who does in ${this.timeout}`);
+            throw e;
+        }
     }
     /** Whether the node has all of `cid` already: it looks nowhere else for it. */
     async has(cid: string): Promise<boolean> {
@@ -308,38 +321,41 @@ export async function getTree(cid: string, bundled: Map<string, Package>, signal
     return { packages, missing };
 }
 
+/** Copies of packages on this computer: each one's folder, by CID. */
+export type Copies = ReadonlyMap<string, string>;
+
+/** The packages installed in a draft, in its deps/<cid>/. */
+export function installedIn(dir: string): Map<string, string> {
+    const deps = path.join(dir, DEPS);
+    const names = fs.existsSync(deps) ? fs.readdirSync(deps).filter(isCid) : [];
+    return new Map(names.map((cid) => [cid, path.join(deps, cid)]));
+}
+
+/**
+ * For DPM's fetchTree and install: before a package is fetched, one the node lacks is put in it from its copy on this
+ * computer, not pinned, as if it had been fetched. Only when it is the very same package: the same files have the
+ * same CID. Otherwise the node looks for it on the network, as ever.
+ */
+const fromCopies = (kubo: Node, copies: Copies): FetchOptions => ({
+    async before(cid) {
+        const from = copies.get(cid);
+        if (!from || !fs.existsSync(from) || (await kubo.has(cid))) return;
+        const entries = readPackageFolder(from);
+        if ((await kubo.addLoose(entries, { 'only-hash': 'true' })) === cid) await kubo.addLoose(entries);
+    },
+});
+
 /**
  * Keeps a package, with everything it depends on: the node pins them, so its garbage collection leaves them. Gives
- * their CIDs. What the node lacks is fetched first, or, when it ships with Revival, added from there: `shipped` says
- * in which folder each such package is. If any of them can't be had, nothing is pinned.
+ * their CIDs. What the node lacks is fetched first, or taken from `copies`. If any of them can't be had, nothing is
+ * pinned.
  */
-export async function keep(
-    cid: string,
-    shipped: ReadonlyMap<string, string> = new Map(),
-    signal?: AbortSignal,
-): Promise<string[]> {
-    if (!isCid(cid)) throw new Error(`Not a CID: '${cid}'`);
+export async function keep(cid: string, copies: Copies = new Map(), signal?: AbortSignal): Promise<string[]> {
     const kubo = node(signal);
-    const tree = new Set([cid]);
-    const toAdd: Entry[][] = [];
-    // It grows as it goes: dependencies have dependencies.
-    for (const c of tree) {
-        const from = shipped.get(c);
-        const entries = from && !(await kubo.has(c)) ? readPackageFolder(from) : undefined;
-        // Only the very same package will do: the same files have the same CID.
-        if (from && entries && (await kubo.addLoose(entries, { 'only-hash': 'true' })) === c) {
-            toAdd.push(entries);
-            readManifest(from).deps.forEach((d) => tree.add(d));
-        } else {
-            const deps = await depsOf(kubo, c);
-            await kubo.fetch(c);
-            deps.forEach((d) => tree.add(d));
-        }
-    }
-    for (const entries of toAdd) await kubo.addLoose(entries);
-    await kubo.pin([...tree]);
+    const tree = Object.keys((await fetchTree(kubo, [cid], fromCopies(kubo, copies))).packages);
+    await kubo.pin(tree);
     nodeChanged();
-    return [...tree];
+    return tree;
 }
 
 /**
@@ -374,10 +390,68 @@ async function inTurn<T>(dir: string, signal: AbortSignal | undefined, change: (
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
+/** What a folder that a draft is being made in says of itself: where it was made, and by which process. */
+interface Making {
+    at: string;
+    pid: number;
+    /** Which computer, and which set of process numbers on it (a container has its own). */
+    on: string;
+}
+const MAKING = 'revival.json';
+const here = (): string => {
+    let numbers = '';
+    try {
+        numbers = fs.readlinkSync('/proc/self/ns/pid');
+    } catch {
+        // Not Linux: a computer has only one.
+    }
+    return `${os.hostname()} ${numbers}`;
+};
+/** The folders this Revival is making drafts in right now. */
+const making = new Set<string>();
+
+/** Whether a process is running. If it can't be told, it is. */
+function running(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (e) {
+        return (e as NodeJS.ErrnoException).code !== 'ESRCH';
+    }
+}
+
+/**
+ * Deletes what is left in `area` of drafts that a Revival was making when it was killed. Only a folder that says it is
+ * that, in that very place, with nothing in it but that, and whose Revival ran on this computer and is gone.
+ */
+export function clearLeftovers(area: string): void {
+    const parent = path.resolve(area);
+    let entries: fs.Dirent[];
+    try {
+        entries = fs.readdirSync(parent, { withFileTypes: true });
+    } catch {
+        return; // no such folder yet
+    }
+    for (const e of entries) {
+        const at = path.join(parent, e.name);
+        if (!e.isDirectory() || !e.name.startsWith('.') || making.has(at)) continue;
+        try {
+            if (fs.readdirSync(at).some((n) => n !== MAKING && n !== 'draft')) continue;
+            const m = JSON.parse(fs.readFileSync(path.join(at, MAKING), 'utf8')) as Partial<Making> | null;
+            if (m?.at !== at || m.on !== here() || !Number.isInteger(m.pid)) continue;
+            // This Revival's own number, on a folder it isn't making: one before it had the same number.
+            if (m.pid !== process.pid && running(m.pid!)) continue;
+            fs.rmSync(at, { recursive: true, force: true });
+        } catch {
+            // It doesn't say, or can't be read: it stays.
+        }
+    }
+}
+
 /**
  * A new draft's folder, named `name` in `area`: it appears whole, or not at all. What it needs is fetched (`fetch`),
- * then it is made (`fill`) in a hidden folder beside its place, which then takes its name. A folder that is already
- * there, even one made in the meantime, is never written to or deleted.
+ * then it is made (`fill`) in a hidden folder beside its place, and moved there. A folder that is already there, even
+ * one made in the meantime, is never written to or deleted.
  */
 async function newDraft(
     area: string,
@@ -393,10 +467,16 @@ async function newDraft(
     return inTurn(dir, signal, async () => {
         if (fs.existsSync(dir)) throw taken();
         await fetch();
+        clearLeftovers(area);
         const tmp = path.join(path.dirname(dir), `.${name}-${randomUUID()}`);
-        fs.mkdirSync(tmp, { recursive: true });
+        const draft = path.join(tmp, 'draft');
+        making.add(tmp);
         try {
-            await fill(tmp);
+            fs.mkdirSync(tmp, { recursive: true });
+            const m: Making = { at: tmp, pid: process.pid, on: here() };
+            fs.writeFileSync(path.join(tmp, MAKING), JSON.stringify(m));
+            fs.mkdirSync(draft);
+            await fill(draft);
             signal?.throwIfAborted();
             // A rename may replace an empty folder. Making the folder first can't: it fails if anything is there.
             // (Windows never renames onto a folder, so there the rename itself says so.)
@@ -407,14 +487,15 @@ async function newDraft(
                 throw (e as NodeJS.ErrnoException).code === 'EEXIST' ? taken() : e;
             }
             try {
-                fs.renameSync(tmp, dir);
+                fs.renameSync(draft, dir);
             } catch (e) {
                 if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw taken();
                 if (reserve) fs.rmdirSync(dir); // the empty one just made: rmdir takes no other
                 throw e;
             }
         } finally {
-            fs.rmSync(tmp, { recursive: true, force: true }); // gone already, when it took its place
+            fs.rmSync(tmp, { recursive: true, force: true });
+            making.delete(tmp);
         }
         return dir;
     });
@@ -425,13 +506,20 @@ async function newDraft(
  * for the unilog command. What it depends on is fetched before the folder is made, then installed in it. A draft
  * without dependencies needs no node.
  */
-export async function createDraft(area: string, name: string, deps: string[], signal?: AbortSignal): Promise<string> {
+export async function createDraft(
+    area: string,
+    name: string,
+    deps: string[],
+    signal?: AbortSignal,
+    copies: Copies = new Map(),
+): Promise<string> {
     const kubo = node(signal);
+    const opts = fromCopies(kubo, copies);
     return newDraft(
         area,
         name,
         signal,
-        () => fetchTree(kubo, deps),
+        () => fetchTree(kubo, deps, opts),
         async (dir) => {
             writeManifest(dir, { deps });
             // For the unilog command, as in the samples: where modules are (the draft, and what is installed), and
@@ -440,7 +528,7 @@ export async function createDraft(area: string, name: string, deps: string[], si
                 path.join(dir, 'unilog.json'),
                 JSON.stringify({ roots: ['.', 'deps/*'], check: [] }, null, 4) + '\n',
             );
-            await install(dir, kubo);
+            await install(dir, kubo, opts);
         },
     );
 }
@@ -449,18 +537,24 @@ export async function createDraft(area: string, name: string, deps: string[], si
  * Sets what a draft depends on: fetched first, then written to its dpm.json and installed (dpm dep add/rm, install).
  * If it can't be installed, the draft is put back as it was.
  */
-export async function setDeps(dir: string, deps: string[], signal?: AbortSignal): Promise<void> {
+export async function setDeps(
+    dir: string,
+    deps: string[],
+    signal?: AbortSignal,
+    copies: Copies = new Map(),
+): Promise<void> {
     return inTurn(dir, signal, async () => {
         readManifest(dir); // only in a DPM project
         const kubo = node(signal);
-        await fetchTree(kubo, deps);
+        const opts = fromCopies(kubo, new Map([...copies, ...installedIn(dir)]));
+        await fetchTree(kubo, deps, opts);
         const manifest = path.join(dir, MANIFEST);
         const installed = path.join(dir, DEPS);
         const was = fs.readFileSync(manifest);
         const had = fs.existsSync(installed) ? new Set(fs.readdirSync(installed)) : undefined;
         try {
             writeManifest(dir, { deps });
-            await install(dir, kubo);
+            await install(dir, kubo, opts);
         } catch (e) {
             fs.writeFileSync(manifest, was);
             // `dpm install` takes old packages out last, so they are still there: only what it added goes.
@@ -541,16 +635,23 @@ export async function packDraft(dir: string, signal?: AbortSignal): Promise<Pack
  * A new draft made from a package (dpm unpack, then dpm install), in the drafts folder: its whole tree is fetched
  * before the folder is made.
  */
-export async function unpackDraft(cid: string, area: string, name: string, signal?: AbortSignal): Promise<string> {
+export async function unpackDraft(
+    cid: string,
+    area: string,
+    name: string,
+    signal?: AbortSignal,
+    copies: Copies = new Map(),
+): Promise<string> {
     const kubo = node(signal);
+    const opts = fromCopies(kubo, copies);
     return newDraft(
         area,
         name,
         signal,
-        () => fetchTree(kubo, [cid]),
+        () => fetchTree(kubo, [cid], opts),
         async (dir) => {
             await unpack(dir, cid, kubo);
-            await install(dir, kubo);
+            await install(dir, kubo, opts);
         },
     );
 }
@@ -559,7 +660,8 @@ export async function unpackDraft(cid: string, area: string, name: string, signa
  * Rebases `root` from one package to another: every package in root's tree that depends on `from`, directly or
  * not, is rebuilt with `from` swapped for `to`, and each that uses a rebuilt one is rebuilt in turn, up to root
  * itself. Bottom up, each is checked with Unilog in its new tree before it is packed; the first that doesn't check
- * stops the rebase. What was packed before it stays in the node: those packages are good ones.
+ * stops the rebase. What was packed before it stays in the node: those packages are good ones. `from` itself needn't
+ * be anywhere any more, unless `to` depends on it.
  */
 export async function rebase(
     root: string,
@@ -567,24 +669,38 @@ export async function rebase(
     to: string,
     say: (e: RebaseEvent) => void,
     signal?: AbortSignal,
+    copies: Copies = new Map(),
 ): Promise<void> {
     for (const c of [root, from, to]) if (!isCid(c)) throw new Error(`Not a CID: '${c}'`);
     if (from === to) throw new Error('Swap a package for a different one.');
     if (from === root) throw new Error("The package to swap out is in the root's tree, not the root itself.");
     const kubo = node(signal);
-    const graph = await fetchTree(kubo, [root, to]);
-    const depsOf = (c: string) => known.get(c)?.deps ?? graph.packages[c]?.deps ?? [];
+    const opts = fromCopies(kubo, copies);
+    const graph = { ...(await fetchTree(kubo, [to], opts)).packages };
+    // Then root's tree, but not the package going out, nor what only it needs: perhaps nobody has them any more.
+    const rest = new Set([root]);
+    for (const c of rest) {
+        if (c === from || graph[c]) continue;
+        await opts.before!(c);
+        await kubo.fetch(c).catch((e: Error) => {
+            throw new KuboError(`Could not fetch ${c}: ${e.message}`);
+        });
+        const deps = await depsOf(kubo, c);
+        graph[c] = { deps };
+        deps.forEach((d) => rest.add(d));
+    }
+    const uses = (c: string) => graph[c]?.deps ?? [];
     const reaches = new Map<string, boolean>();
     const reachesFrom = (c: string): boolean => {
         if (c === from) return true;
-        if (!reaches.has(c)) reaches.set(c, depsOf(c).some(reachesFrom));
+        if (!reaches.has(c)) reaches.set(c, uses(c).some(reachesFrom));
         return reaches.get(c)!;
     };
     if (!reachesFrom(root)) throw new Error(`${shortCid(root)} doesn't depend on ${shortCid(from)}, directly or not.`);
     const order: string[] = [];
     const visit = (c: string) => {
         if (order.includes(c)) return;
-        for (const d of depsOf(c)) if (d !== from && reachesFrom(d)) visit(d);
+        for (const d of uses(c)) if (d !== from && reachesFrom(d)) visit(d);
         order.push(c);
     };
     visit(root);
@@ -594,7 +710,7 @@ export async function rebase(
     for (const cid of order) {
         signal?.throwIfAborted();
         say({ k: 'check', cid });
-        const deps = [...new Set(depsOf(cid).map((d) => made.get(d) ?? d))];
+        const deps = [...new Set(uses(cid).map((d) => made.get(d) ?? d))];
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-rebase-'));
         try {
             await unpack(dir, cid, kubo);
