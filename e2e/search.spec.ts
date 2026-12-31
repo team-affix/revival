@@ -101,3 +101,26 @@ fresh("says that a node which won't list its packages isn't searched", async ({ 
     await expect(page.locator('#results')).toContainText("so those packages aren't searched");
     await expect(page.locator('#results')).not.toContainText('keeps no packages');
 });
+
+fresh('a pasted CID that Revival does not have can be got, and looked at', async ({ page }) => {
+    const [pkg] = packages;
+    await nodeIs(page, { api, version: '1.2.3', packages: [] });
+    let found = false;
+    await page.route('**/@revival/get', (r) =>
+        r.fulfill({ json: found ? { packages, missing: [] } : { packages: [], missing: [pkg!.cid] } }),
+    );
+    const get = page.locator('#results [data-act="get-cid"]');
+    await page.fill('#q', pkg!.cid);
+    await get.click();
+    await expect(page.locator('#results .bad')).toContainText('not a package that your IPFS node can find');
+    found = true;
+    await page.fill('#q', pkg!.cid);
+    await page.locator('#q').press('Enter');
+    await expect(page.locator('#results')).toBeHidden();
+    await expect(page.locator('#scopes [data-act="pkg-of"]')).toHaveAttribute('data-pkg', pkg!.cid);
+    await expect(page.locator('#stage .node').first()).toBeVisible();
+    // Now it is here, its CID finds it as any other.
+    await page.fill('#q', pkg!.cid);
+    await expect(page.locator('#results [data-act="pkg-of"]')).toHaveCount(1);
+    await expect(get).toHaveCount(0);
+});

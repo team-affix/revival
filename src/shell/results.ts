@@ -1,20 +1,31 @@
 // The search's results, under its box. What there is to find is the session's (src/session/search.ts).
+import { shortCid } from '../model/packages';
 import type { Theorem } from '../model/source';
-import { createSearch } from '../session/search';
+import { createSearch, type Found } from '../session/search';
 import { pkgOf } from '../session/session';
-import { $, esc } from '../ui/html';
+import { $, esc, field } from '../ui/html';
 import { reading } from '../ui/words';
-import type { App } from './page';
+import type { Acts, App } from './page';
 import type { StartDraft } from './start';
+
+/** A whole CID, as one is pasted. */
+const CID = /^(b[a-z2-7]{50,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
 
 /**
  * `writing`: whether a theorem is being written, when only what its proof can use is searched. `inFolder`: the drafts in
  * the drafts folder.
  */
-export function createResults({ session, parts }: App, writing: () => boolean, inFolder: () => StartDraft[]) {
-    const { holderOf, isLocal, titleOf } = session;
-    const { dot, pkgName, unread } = parts;
-    const { find } = createSearch(session);
+export function createResults(
+    { session, nav, parts, packages }: App,
+    writing: () => boolean,
+    inFolder: () => StartDraft[],
+) {
+    const { isLocal, known, titleOf } = session;
+    const { dot, pkgName } = parts;
+    const { start, warm } = createSearch(session);
+
+    let current = false; // whether what is shown is what the search box says now, not what it said before
+    let entered = false; // Enter was pressed before there was anything to go to
 
     // The result the arrow keys are at. The keyboard stays in the search box, so typing goes on refining it.
     let at = -1;
@@ -34,6 +45,7 @@ export function createResults({ session, parts }: App, writing: () => boolean, i
     }
     /** A key pressed in the search box: up and down go through the results, Enter goes to one. Whether it was used. */
     function key(e: KeyboardEvent): boolean {
+        if (e.key === 'Enter' && !current && field('q').value.trim()) return (entered = true);
         if ($('results').hidden) return false;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
@@ -41,18 +53,32 @@ export function createResults({ session, parts }: App, writing: () => boolean, i
             return true;
         }
         if (e.key !== 'Enter') return false;
-        found()[Math.max(at, 0)]?.click();
+        const to = found()[Math.max(at, 0)];
+        entered = !to;
+        to?.click();
         return true;
     }
 
     function search(input: string) {
         const q = input.trim();
-        const box = $('results');
+        current = entered = false;
+        at = -1; // none yet: Enter goes to the first
+        $('q').removeAttribute('aria-activedescendant');
         if (!q) {
-            box.hidden = true;
+            $('results').hidden = true;
             return;
         }
-        const { all, groups } = find(q, writing());
+        // It may take a while, and shows what it has now and then. Put away meanwhile, it stays so.
+        let over = false;
+        start(q, writing(), (f) => {
+            if (field('q').value.trim() !== q || (current && $('results').hidden)) over = true;
+            if (over) return;
+            draw(q, f);
+        });
+    }
+
+    function draw(q: string, { all, groups, unread, done }: Found) {
+        const box = $('results');
         const lower = q.toLowerCase();
         const most = 12;
         const from = (d: Theorem) => (pkgOf(d) === session.mine ? '' : ` · ${titleOf(pkgOf(d))}`);
@@ -75,7 +101,12 @@ export function createResults({ session, parts }: App, writing: () => boolean, i
                       .filter((d) => !paths.has(d.path))
                       .map((d) => ({ ...d, act: `data-act="open-draft" data-path="${esc(d.path)}"` })),
               ].filter((d) => d.name.toLowerCase().includes(lower));
-        const partly = writing() ? [] : session.packages.map((p) => p.cid).filter((p) => !holderOf(p) && unread(p));
+        // A package's CID that Revival doesn't have: to get, and look at.
+        const cid = !writing() && CID.test(q) && !known(q) ? q : '';
+        const names = (us: Found['unread']) => us.map((u) => `<code>${esc(titleOf(u.pkg))}</code>`).join(', ');
+        const lacking = unread.filter((u) => u.missing.length);
+        const broken = unread.filter((u) => !u.missing.length);
+        const was = at < 0 ? '' : JSON.stringify(found()[at]?.dataset);
         const heading = (h: string, n: number) =>
             `<h4>${esc(h)}${n > most ? ` <span>the first ${most} of ${n}</span>` : ''}</h4>`;
         // What wasn't searched, and why: the node's packages, when it hasn't said what it keeps.
@@ -122,21 +153,58 @@ export function createResults({ session, parts }: App, writing: () => boolean, i
                       )
                       .join('')
                 : '') +
-            (groups.length || pkgs.length || drafts.length
-                ? ''
-                : all.length
-                  ? `<p>Nothing matches, in ${all.length} theorem${all.length === 1 ? '' : 's'}. Try a name, a symbol such as <code>lies</code>, or a pattern such as <code>wrong X</code>.</p>`
-                  : n && !n.error && !unlisted
-                    ? `<p>There are no theorems to search yet: your IPFS node keeps no packages with any that check, and nothing is open.</p>`
-                    : '') +
-            (partly.length
-                ? `<p>Not all of ${partly.map((p) => `<code>${esc(titleOf(p))}</code>`).join(', ')} is searched: something it depends on isn't here. Look at the package to get it.</p>`
+            (cid
+                ? heading('A package', 1) +
+                  `<button type="button" data-act="get-cid" data-pkg="${esc(cid)}"><span>Get <code>${esc(shortCid(cid))}</code><small>Looks for it through your IPFS node</small></span></button>`
                 : '') +
+            (groups.length || pkgs.length || drafts.length || cid
+                ? ''
+                : !done
+                  ? '<p>Searching…</p>'
+                  : all.length
+                    ? `<p>Nothing matches, in ${all.length} theorem${all.length === 1 ? '' : 's'}. Try a name, a symbol such as <code>lies</code>, or a pattern such as <code>wrong X</code>.</p>`
+                    : n && !n.error && !unlisted
+                      ? `<p>There are no theorems to search yet: your IPFS node keeps no packages with any that check, and nothing is open.</p>`
+                      : '') +
+            (lacking.length
+                ? `<p>Not all of ${names(lacking)} is searched: something it depends on isn't here. Look at the package to get it.</p>`
+                : '') +
+            (broken.length ? `<p>Not all of ${names(broken)} is searched: some of it doesn't check.</p>` : '') +
             (writing() ? '' : unasked);
         box.hidden = false;
-        at = -1; // none yet: Enter goes to the first
-        $('q').removeAttribute('aria-activedescendant');
+        current = true;
+        // More was found: the arrow keys are still at the same result.
+        const same = was ? found().findIndex((b) => JSON.stringify(b.dataset) === was) : -1;
+        at = -1;
+        if (same >= 0) moveTo(same);
+        if (entered) found()[0]?.click();
     }
-    return { search, key };
+
+    /** Gets a package by its CID, then goes to its theorems, unless this was put away meanwhile. */
+    async function getCid(cid: string) {
+        const box = $('results');
+        const say = (html: string) => {
+            box.innerHTML = html;
+            box.hidden = false;
+        };
+        const name = `<code>${esc(shortCid(cid))}</code>`;
+        const stop = `<button type="button" data-act="stop-cid" data-pkg="${esc(cid)}">Cancel</button>`;
+        say(`<p id="r-getting">Getting ${name}…</p>${stop}`);
+        const waiting = () => !box.hidden && !!document.getElementById('r-getting');
+        try {
+            await packages.openCid(cid);
+        } catch (e) {
+            if (waiting()) say(`<p class="bad">Couldn't get ${name}: ${esc((e as Error).message)}</p>`);
+            return;
+        }
+        if (!waiting()) return;
+        box.hidden = true;
+        nav.go({ view: 'theorems', pkg: cid });
+    }
+    const acts: Acts = {
+        'get-cid': (el) => void getCid(el.dataset.pkg ?? ''),
+        'stop-cid': (el) => packages.cancel(el.dataset.pkg ?? ''),
+    };
+    return { search, key, warm, acts };
 }
 export type Search = ReturnType<typeof createResults>;
