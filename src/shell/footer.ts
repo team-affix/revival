@@ -6,10 +6,10 @@ import type { App } from './page';
 export function createFooter({ session, nav, parts, packages }: App, results: Search) {
     /** Asks the node what it keeps. Then draws Revival again if that changed anything, unless `draw` is false. */
     async function askNode(draw = true) {
-        const changed = await session.askNode();
+        const changed = await session.askNode(packages.onScreen);
         if (!$('results').hidden) results.search(field('q').value); // there may be more to find
         for (const el of document.querySelectorAll('.node-line')) el.outerHTML = parts.nodeLine();
-        if (changed && !session.node?.error) packages.notFound.clear(); // it may be able to get them now
+        if (changed && !session.node?.error) packages.mayFindNow();
         if (draw && changed) nav.redraw();
     }
 

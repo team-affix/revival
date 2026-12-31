@@ -3,14 +3,17 @@ import { $, esc } from '../ui/html';
 import type { Acts, App } from './page';
 import type { Picker } from './picker';
 
-export function createOpen({ host, session, state, nav, parts }: App, picker: Picker) {
+/** `write`: starts a theorem in the set being worked in. */
+export function createOpen({ host, session, state, nav, parts }: App, picker: Picker, write: () => void) {
     const { addPackages, refresh, takeIn, titleOf } = session;
     const { dot, nodeLine } = parts;
 
+    /** Says how opening goes: in the Open or create panel, or on the first screen. */
     const openStatus = (text: string, bad = false) => {
-        const el = document.getElementById('o-status');
+        const panel = document.getElementById('o-status');
+        const el = panel ?? document.getElementById('start-status');
         if (!el) return;
-        el.className = `status${bad ? ' bad' : ''}`;
+        el.className = `${panel ? 'status' : 'start-note'}${bad ? ' bad' : ''}`;
         el.textContent = text;
     };
     /** Opens folders, each as a belief set beside the others, and works in the first. */
@@ -24,6 +27,8 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
         state.modSel = null;
         if (state.view !== 'beliefs') nav.setView('beliefs', true);
         else nav.render(true);
+        // A draft with nothing in it, as a new one is: there is one thing to do there.
+        if (names.length === 1 && session.editable() && !Object.keys(session.files).length) write();
     }
     async function openPath(path: string) {
         openStatus('Opening…');
@@ -83,6 +88,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
     const acts: Acts = {
         'open-ws': openOpenPanel,
         'open-samples': () => void openSamples(),
+        'open-draft': (el) => void openPath(el.dataset.path ?? ''),
         'pick-open': () => void pickAndOpen(),
         'close-ws': (el) => closeSet(el.dataset.ws ?? ''),
         'open-pkg': (el) => {

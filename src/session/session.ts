@@ -3,7 +3,7 @@
 // here changes it.
 import type { Files, Folder, Host, NodeLink, NodeStatus, Opened, Package } from '../model/packages';
 import { shortCid, WriteConflict } from '../model/packages';
-import { moduleOfPath, spanOf, type Theorem } from '../model/source';
+import { moduleOfPath, theoremOf, type Theorem } from '../model/source';
 import { causedBy, problemText } from '../model/problems';
 import * as Unilog from '../unilog';
 
@@ -39,7 +39,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     // Revival keeps nothing between runs. It starts with nothing open; what is opened lives here, in memory, until
     // it is closed or Revival is.
     const session = {
-        packages: [] as Package[], // every published package found so far, installed in an opened folder or pinned
+        packages: [] as Package[], // every published package there is: in the node, in an opened folder, or looked at
         // Package folders on this computer, each as it was last read from disk: the drafts Revival opens, each as a
         // belief set, and writes to. Every one is opened the same way: Revival doesn't know whose is whose. What they
         // depend on is fixed by its CID. Nothing here is ever changed in place: a change is written to disk, and the
@@ -57,12 +57,22 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         packed: new Map<string, string>(), // folder -> the CID it was packed as, until it changes
     };
     const byName = new Map<string, Package>();
-    const addPackages = (ps: Package[]) => {
-        for (const p of ps)
-            if (!byName.has(p.cid)) {
-                byName.set(p.cid, p);
-                session.packages.push(p);
-            }
+    const staying = new Set<string>(); // those that aren't the node's: its answers don't take them away
+    const number = new Map<string, number>(); // each package's number, in the order they were found: for its colour
+    /** Takes in packages. Those that are `passing` go when the node no longer has them, unless something needs them. */
+    const addPackages = (ps: Package[], passing = false) => {
+        if (!passing) for (const p of ps) staying.add(p.cid);
+        const found = ps.filter((p) => !byName.has(p.cid));
+        if (!found.length) return;
+        const lacked = new Set(session.open.flatMap(treeOf).flatMap(wants));
+        for (const p of found) {
+            if (byName.has(p.cid)) continue; // twice in `ps`
+            byName.set(p.cid, p);
+            session.packages.push(p);
+            if (!number.has(p.cid)) number.set(p.cid, number.size);
+        }
+        session.browse.clear();
+        if (found.some((p) => lacked.has(p.cid))) refresh(); // an open set can be read further now
     };
     const isLocal = (n: string) => session.locals.has(n);
     const local = (n: string): Folder => {
@@ -125,8 +135,8 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         name === session.first
             ? -1
             : isLocal(name)
-              ? session.packages.length + [...session.locals.keys()].filter((n) => n !== session.first).indexOf(name)
-              : session.packages.findIndex((p) => p.cid === name);
+              ? number.size + [...session.locals.keys()].filter((n) => n !== session.first).indexOf(name)
+              : (number.get(name) ?? 0);
     const colorOf = (name: string): string =>
         name === session.first ? 'var(--accent)' : PALETTE[colorIndex(name) % PALETTE.length]!;
 
@@ -144,7 +154,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
                 if (instead[`${base(n)}/${f}`] !== null) files[`${base(n)}/${f}`] = t;
         for (const [f, t] of Object.entries(instead)) if (t !== null) files[f] = t;
         const loaded = Unilog.load(files, names.map(base));
-        const decls: Theorem[] = loaded.decls.map((d) => ({ ...d, ...spanOf(files[d.file] ?? '', d) }));
+        const decls: Theorem[] = loaded.decls.map((d) => theoremOf(files[d.file] ?? '', d));
         const usedBy = new Map<string, string[]>();
         for (const d of decls) for (const u of d.uses) (usedBy.get(u) || usedBy.set(u, []).get(u)!).push(d.key);
         return { ...loaded, decls, files, names, byKey: new Map(decls.map((d) => [d.key, d])), usedBy };
@@ -314,20 +324,44 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
 
     // ---------- The IPFS node ----------
 
-    /** Asks the node what it keeps: its packages join the others. Whether that changed anything. */
-    async function askNode(): Promise<boolean> {
-        const was = session.node;
-        const held = session.packages.length;
+    let asks = 0;
+    let heard = 0;
+    /**
+     * Asks the node what it keeps. Its packages take the place of those it had before: one it no longer has goes, unless
+     * it is in an opened folder, came with the samples, or is being looked at (`looking`), with what they depend on.
+     * When the node can't say, nothing goes. Whether anything changed.
+     */
+    async function askNode(looking: () => string[] = () => []): Promise<boolean> {
+        const ask = ++asks;
+        let node: NodeStatus;
         try {
-            session.node = await host.node();
+            node = await host.node();
         } catch (e) {
-            session.node = { api: '', error: (e as Error).message, packages: [] };
+            node = { api: '', error: (e as Error).message, packages: [] };
         }
-        addPackages(session.node.packages);
-        if (session.packages.length !== held) session.browse.clear();
-        const { api, error } = session.node;
-        return !(was && session.packages.length === held && was.api === api && !was.error === !error);
+        if (ask < heard) return false; // a later question was answered first
+        heard = ask;
+        const was = session.node && said(session.node);
+        const had = session.packages.length;
+        session.node = node;
+        addPackages(node.packages, true);
+        let changed = was !== said(node) || session.packages.length !== had;
+        if (!node.error && !node.unlisted) {
+            const roots = [...session.locals.keys(), ...session.open, ...staying, ...looking()].filter(known);
+            const stay = new Set([...node.packages.map((p) => p.cid), ...roots.flatMap(treeOf)]);
+            const gone = session.packages.filter((p) => !stay.has(p.cid));
+            for (const p of gone) byName.delete(p.cid);
+            if (gone.length) {
+                session.packages = session.packages.filter((p) => stay.has(p.cid));
+                session.browse.clear();
+                changed = true;
+            }
+        }
+        return changed;
     }
+    /** What a node said, to tell whether it says something else. */
+    const said = (n: NodeStatus) =>
+        JSON.stringify([n.api, !n.error, n.unlisted, n.unread, n.packages.map((p) => [p.cid, p.kept])]);
     /** Whether the node answers now. Whether that changed since it was last asked. */
     async function ping(): Promise<boolean> {
         const was = session.link;
