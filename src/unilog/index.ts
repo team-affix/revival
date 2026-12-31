@@ -59,17 +59,22 @@ export interface Problem {
     message: string;
 }
 
+/** Which declarations a query looks at. */
+export type Among = (d: Decl) => boolean;
+
 export interface Loaded {
     decls: Decl[];
     problems: Problem[];
     /** Each file that isn't loaded, and why: its own problem, or that of a module it imports. */
     failed: Map<string, Problem>;
+    // Each query looks at every declaration, or only at those `among` says: trees that share packages can then be
+    // asked about each of them once.
     /** Declarations that prove the query (the same or more general): Unilog's `find`. */
-    provesQuery(query: string): string[];
+    provesQuery(query: string, among?: Among): string[];
     /** Declarations that are special cases of the query: `find` the other way round. */
-    matchQuery(query: string): string[];
+    matchQuery(query: string, among?: Among): string[];
     /** Rules whose conclusion is a special case of the query, whatever their premises. */
-    concludesQuery(query: string): string[];
+    concludesQuery(query: string, among?: Among): string[];
 }
 
 /** Variables used in a proposition but bound by no "for every", in order of first use. */
@@ -123,6 +128,16 @@ const problemOf = (e: UnilogError, file: string): Problem => ({
 });
 
 /**
+ * The last check of each file. A module says the same as long as its text and what it imports do, so typing in one
+ * checks again only that one and what imports it, and a package many others depend on is checked once.
+ */
+const checked = new Map<string, { name: string; text: string; module: Module; imported: Module[] }>();
+/** What `declsOf` made of a module, for as long as it is used. */
+const shown = new WeakMap<Module, Decl[]>();
+/** What each declaration concludes, once a query asks: null when it can't be worked out. */
+const concluded = new WeakMap<Declaration, Term | null>();
+
+/**
  * Unilog's Workspace, where any error becomes a problem of the module it happened in. A package can come from anyone:
  * one that Unilog can't get through must not take the others with it.
  */
@@ -140,13 +155,40 @@ class Tree extends Workspace {
     override load(name: string, from?: Loc): Module {
         const known = this.broken.get(name);
         if (known) throw known;
+        const again = this.reuse(name);
+        if (again) return again;
         try {
-            return super.load(name, from);
+            const m = super.load(name, from);
+            const text = this.files[m.file]!;
+            if (checked.get(m.file)?.module !== m)
+                checked.set(m.file, { name, text, module: m, imported: m.imports.map((i) => this.load(i)) });
+            return m;
         } catch (e) {
             if (e instanceof UnilogError) throw e;
             const err = new ModuleError(reasonOf(e), this.locate(name) ?? name, `in ${name}`);
             this.broken.set(name, err);
             throw err;
+        }
+    }
+
+    /** A module as an earlier load checked it, if its file and all it imports are still the same. */
+    private reuse(name: string): Module | undefined {
+        // Workspace keeps these to itself: what it has loaded, and what it is in the middle of loading. This goes on
+        // the second as Workspace's own loading does, so that what it says of a cycle is right.
+        const { modules, loading } = this as unknown as { modules: Map<string, Module>; loading: string[] };
+        if (modules.has(name) || loading.includes(name)) return undefined;
+        loading.push(name);
+        try {
+            const file = this.locate(name);
+            const was = file === undefined ? undefined : checked.get(file);
+            if (!was || was.name !== name || was.text !== this.files[file!]) return undefined;
+            if (!was.module.imports.every((i, n) => this.load(i) === was.imported[n])) return undefined;
+            modules.set(name, was.module);
+            return was.module;
+        } catch {
+            return undefined; // Workspace loads it, and says what is wrong
+        } finally {
+            loading.pop();
         }
     }
 
@@ -163,7 +205,9 @@ class Tree extends Workspace {
 
 /** What Revival shows of a module's declarations. */
 function declsOf(ws: Workspace, m: Module): Decl[] {
-    return [...m.decls.values()].map((d) => {
+    const was = shown.get(m);
+    if (was) return was;
+    const decls = [...m.decls.values()].map((d) => {
         resetFills(); // Unilog's limit on work is for one declaration, not for all that are shown
         return {
             key: keyOf(d),
@@ -180,6 +224,8 @@ function declsOf(ws: Workspace, m: Module): Decl[] {
             proof: d.proof && tree(d.proof, new Printer()),
         };
     });
+    shown.set(m, decls);
+    return decls;
 }
 
 /**
@@ -224,35 +270,52 @@ export function load(files: Record<string, string>, roots: string[]): Loaded {
             fail(m.file, p);
         }
     }
-    const search = (query: string, test: (d: Declaration, q: Term) => boolean): string[] => {
+    const search = (query: string, among: Among | undefined, test: (d: Declaration, q: Term) => boolean): string[] => {
         let q: Term;
         try {
             q = term(query);
         } catch {
             return [];
         }
-        return all
-            .filter((d) => {
+        return decls
+            .filter((shown, i) => {
+                if (among && !among(shown)) return false;
                 resetFills();
                 try {
-                    return test(d, q);
+                    return test(all[i]!, q);
                 } catch {
                     return false; // too large to compare: it isn't found, and the others are
                 }
             })
-            .map(keyOf);
+            .map((d) => d.key);
     };
     return {
         decls,
         problems,
         failed,
-        provesQuery: (query) => search(query, (d, q) => proves(d.prop, q)),
-        matchQuery: (query) => search(query, (d, q) => proves(q, d.prop)),
-        concludesQuery: (query) =>
-            search(query, (d, q) =>
-                proves(q, term(showProp(conclusion(parseProposition(new Printer().print(d.prop)))))),
-            ),
+        provesQuery: (query, among) => search(query, among, (d, q) => proves(d.prop, q)),
+        matchQuery: (query, among) => search(query, among, (d, q) => proves(q, d.prop)),
+        concludesQuery: (query, among) =>
+            search(query, among, (d, q) => {
+                const c = conclusionOf(d);
+                return !!c && proves(q, c);
+            }),
     };
+}
+
+/** What a declaration concludes, whatever its premises: worked out the first time it is asked. */
+function conclusionOf(d: Declaration): Term | null {
+    let c = concluded.get(d);
+    if (c === undefined) {
+        try {
+            c = term(showProp(conclusion(parseProposition(new Printer().print(d.prop)))));
+        } catch {
+            c = null;
+        }
+        concluded.set(d, c);
+        resetFills();
+    }
+    return c;
 }
 
 /** Whether a query parses as a proposition (so search can try formal matches). */
