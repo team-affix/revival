@@ -66,6 +66,31 @@ fresh('a new draft has no modules: its first theorem asks for one, which unilog.
     expect(check()).toEqual(['Ethics/Stances.ul']);
 });
 
+fresh('a packed draft is in the Packages view, and its theorems are found, without the samples', async ({ page }) => {
+    await needsNode(page);
+    const theorem = `kept_${Date.now()}`;
+    await page.locator('#scopes [data-act="open-ws"]').click();
+    await page.locator('#side [data-act="new-pkg"]').click();
+    await page.fill('#k-name', 'mine');
+    const area = drafts();
+    await chooseArea(page, area);
+    await page.locator('#k-add').click();
+    await expect(page.locator('#scopes .ws.cur')).toContainText('mine');
+    fs.writeFileSync(path.join(area, 'mine', 'Mine.ul'), `${theorem} : \\X. a X => b X;\n`);
+    await expect(page.locator('#scopes .ws.cur')).toHaveText(/mine\s*1/);
+    const cid = await pack(page);
+    const node = page.locator(`#pstage .node[data-id="${cid}"]`);
+    await page.locator('#v-packages').click();
+    await expect(node).toBeVisible();
+    // Opened again, with nothing open: it is still there, and so are its theorems.
+    await page.reload();
+    await page.locator('#v-packages').click();
+    await expect(node).toBeVisible();
+    await page.fill('#q', theorem);
+    await page.locator('#results button').first().click();
+    await expect(page.locator('#stage .node text.label')).toHaveText([theorem]);
+});
+
 fresh('starts a draft from a package in the node, which packs back to the same package', async ({ page }) => {
     await needsNode(page);
     const area = drafts();

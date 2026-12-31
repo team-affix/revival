@@ -54,7 +54,7 @@ export interface NodeLink {
 
 /** The IPFS node, and what it holds. */
 export interface NodeStatus extends NodeLink {
-    /** Every DPM package it keeps (pins). */
+    /** Every DPM package it keeps (pins), and what they depend on, as far as the node has it. */
     packages: Package[];
 }
 

@@ -10,24 +10,32 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 </head>
 <body>
+<div id="app">
+<div id="rail">
+  <div class="rail-head">
+    <div class="brand"><img class="mark" src="/logo.svg" alt="">Revival</div>
+    <nav class="views" aria-label="View">
+      <button id="v-beliefs" class="on" type="button">Theorems</button>
+      <button id="v-modules" type="button">Modules</button>
+      <button id="v-packages" type="button">Packages</button>
+    </nav>
+    <button id="new-btn" class="primary" type="button">+ New theorem</button>
+  </div>
+  <aside id="scopes" aria-label="What to show"></aside>
+</div>
+<div id="main">
 <header class="top">
-  <div class="brand"><img class="mark" src="/logo.svg" alt="">Revival</div>
-  <nav class="views" aria-label="View">
-    <button id="v-beliefs" class="on" type="button">Theorems</button>
-    <button id="v-modules" type="button">Modules</button>
-    <button id="v-packages" type="button">Packages</button>
-  </nav>
-  <div class="search">
-    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search names, symbols or propositions" aria-label="Search">
+  <div class="search" role="search">
+    <svg class="glass" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>
+    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search every theorem: a name, a symbol, or a pattern like wrong X" aria-label="Search every theorem">
+    <kbd aria-hidden="true">Ctrl K</kbd>
     <div id="results" hidden></div>
   </div>
-  <button id="new-btn" class="primary" type="button">+ New theorem</button>
 </header>
 
 <div id="banner" role="alert" hidden></div>
 
 <main id="beliefs" class="view">
-  <aside id="scopes" aria-label="What to show"></aside>
   <section id="canvas">
     <div class="canvas-head">
       <div class="filters" id="kinds"></div>
@@ -55,6 +63,8 @@
   </section>
   <aside id="pside"></aside>
 </main>
+</div>
+</div>
 
 <footer id="foot"><span id="link" role="status" data-state="asking">Checking the IPFS node…</span></footer>
 

@@ -13,7 +13,8 @@ What version 1 does is in [the design](docs/design/revival-v1.md).
 Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser for now:
 
 - **The viewer.** Belief sets side by side as a live graph of theorems, in module circles inside package boxes: each open set's draft (its editable folder) is a dashed box, with arrows to the boxes of the packages it depends on, each drawn once, or as cards; the modules graph (what each module imports) and the packages graph (what each package
-  depends on); search by name, symbol or pattern.
+  depends on); one search over everything, by name,
+  symbol or pattern: the open sets, and every package your IPFS node keeps, with nothing open too.
 - **Reading.** A click on a theorem shows its proposition, proof and name exactly as Unilog has them; under
   More, the proposition laid out as a rule, one antecedent per line, and the proof step by step. Shift (or ctrl,
   or cmd) and a click, or shift and a drag to draw a box, selects several theorems at once, each with its own pop-up. Each view keeps where

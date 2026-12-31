@@ -151,7 +151,7 @@ So the files are the only record. If you edit `Stances.ul` by hand, or write a m
 
 ### The main window
 
-Revival has three views, switched at the top of the window: **Beliefs**, the statements themselves (below);
+Revival has three views, switched at the top of the left column: **Beliefs**, the statements themselves (below);
 **Modules**, the modules that hold them and what each imports ([below](#modules)); and **Packages**, the
 packages that hold the modules and what each depends on ([below](#packages)).
 
@@ -357,8 +357,12 @@ unless something uses it. The panel also opens prefilled from **Disagree, and sa
 
 ### Search
 
-One search box, at the top of the window (also **Ctrl+K**), over everything loaded: your package and its
-dependencies, and any package you're browsing. Choosing a result selects its card. Results are grouped by how
+The top of the window is one search box and nothing else (also **Ctrl+K**), ready to type in when Revival opens: the
+logo, the views and **+ New theorem** are in the left column. It searches everything on this computer that Revival
+knows: every open set and its dependencies, and every package your IPFS node keeps, **with nothing open too**.
+Choosing a result (**Enter** takes the first) goes to it: in the open set that has it, or else in its package, looked
+at on its own. While a theorem is being written, it searches only what the proof can use, and a result is put in the
+proof. When the node doesn't answer, the results say that its packages weren't searched. Results are grouped by how
 they matched:
 
 - **Names:** declarations whose name contains the words (`lying` finds `lying_is_wrong`), and modules and

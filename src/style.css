@@ -99,14 +99,39 @@ input,
     vertical-align: 1px;
 }
 
-/* Top bar */
+/* The window: the left column, and beside it the search and the view it finds things in. */
+#app {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+#rail,
+#main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+#rail {
+    border-right: 1px solid var(--line);
+}
+.rail-head {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    /* The logo lines up with what is under it (it has 2px of space of its own). */
+    padding: 17px 10px 4px;
+}
+.rail-head .brand {
+    padding-left: 6px;
+}
+
+/* The top is the search's alone. */
 .top {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    /* On the left, the logo lines up with the left column under it (it has 2px of space of its own). */
-    padding: 10px max(16px, 2vw) 10px 16px;
+    justify-content: center;
+    padding: 12px max(16px, 2vw);
     border-bottom: 1px solid var(--line);
     background: var(--bg);
 }
@@ -124,39 +149,77 @@ input,
 }
 .views {
     display: flex;
-    background: var(--panel);
-    border-radius: 10px;
-    padding: 3px;
+    flex-direction: column;
+    gap: 2px;
 }
 .views button {
     border: 0;
     background: none;
-    padding: 7px 14px;
+    padding: 7px 8px;
     border-radius: 8px;
     min-height: 36px;
+    text-align: left;
     color: var(--soft);
     font-weight: 500;
 }
-.views button.on {
-    background: var(--bg);
+.views button:hover {
     color: var(--ink);
-    box-shadow: 0 1px 2px #0002;
+}
+.views button.on {
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 600;
 }
 .search {
     position: relative;
-    flex: 1 1 240px;
+    flex: 0 1 820px;
 }
 .search input {
     width: 100%;
-    min-height: 40px;
-    padding: 8px 12px;
+    min-height: 48px;
+    padding: 10px 76px 10px 46px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 14px;
     background: var(--panel);
+    text-overflow: ellipsis;
     font:
-        16px Inter,
+        17px Inter,
         system-ui,
         sans-serif;
+}
+.search input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.search .glass {
+    position: absolute;
+    top: 14px;
+    left: 15px;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: var(--soft);
+    stroke-width: 2;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+.search kbd {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    padding: 1px 7px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--soft);
+    font: 12px/20px var(--mono);
+    pointer-events: none;
+}
+.search input:not(:placeholder-shown) {
+    padding-right: 14px;
+}
+.search input:not(:placeholder-shown) + kbd {
+    display: none;
 }
 .primary,
 .ghost {
@@ -237,6 +300,9 @@ input,
     font-family: var(--mono);
     font-size: 12px;
 }
+#results h4 span {
+    font-weight: 400;
+}
 #results p {
     margin: 8px;
     color: var(--soft);
@@ -261,16 +327,13 @@ input,
     min-height: 0;
     position: relative;
 }
-#beliefs {
-    grid-template-columns: 220px minmax(0, 1fr);
-}
-#packages,
-#modules {
+.view {
     grid-template-columns: minmax(0, 1fr);
 }
 #scopes {
-    border-right: 1px solid var(--line);
-    padding: 14px 10px;
+    flex: 1;
+    min-height: 0;
+    padding: 0 10px 14px;
     overflow: auto;
 }
 #scopes h3 {
@@ -1456,14 +1519,44 @@ details.gen summary {
     background: var(--bad);
 }
 
-@media (max-width: 1100px) {
-    #beliefs {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr);
+@media (max-width: 860px) {
+    /* No room for a column: it is two rows, under the search. */
+    #app {
+        display: flex;
+        flex-direction: column;
+    }
+    #rail,
+    #main {
+        display: contents;
+    }
+    .top {
+        order: -2;
+    }
+    .rail-head,
+    #scopes {
+        order: -1;
+    }
+    .rail-head {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        padding: 8px;
+    }
+    .search kbd {
+        display: none;
+    }
+    .search input {
+        padding-right: 14px;
+    }
+    .views {
+        flex-direction: row;
+    }
+    #new-btn {
+        margin-left: auto;
     }
     #scopes {
-        grid-column: 1 / -1;
-        border-right: 0;
+        flex: none;
         border-bottom: 1px solid var(--line);
         display: flex;
         gap: 4px;

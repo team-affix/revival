@@ -105,7 +105,7 @@ test('Escape puts the pop-up away, and so does a click on the background', async
 });
 
 test('the header, the left column and the footer start at the same left edge', async ({ page }) => {
-    test.skip(page.viewportSize()!.width <= 1100, 'On narrower windows the left column is a row.');
+    test.skip(page.viewportSize()!.width <= 860, 'On narrower windows the left column is a row.');
     await page.setViewportSize({ width: 1900, height: 1000 }); // wide, where they would drift apart
     const left = async (what: string) => (await page.locator(what).first().boundingBox())!.x;
     const column = await left('#scopes button.ws .dot');

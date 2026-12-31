@@ -164,7 +164,10 @@ export function startApp(host: Host): void {
 
     // ---------- Packages and loading ----------
 
-    const depsOf = (n: string) => (isLocal(n) ? local(n).deps : published(n).deps);
+    /** What a package's dpm.json says it depends on, whether or not Revival has it. */
+    const wants = (n: string) => (isLocal(n) ? local(n).deps : published(n).deps);
+    /** What it depends on, of the packages Revival has: a node can keep a package without what it depends on. */
+    const depsOf = (n: string) => wants(n).filter(known);
     /** The packages in a tree: the package and everything it depends on, transitively. */
     function treeOf(root: string): string[] {
         const seen: string[] = [];
@@ -327,9 +330,15 @@ export function startApp(host: Host): void {
                 )
                 .join('') +
             `<button type="button" class="add" data-act="open-ws">+ Open or create</button>`;
-        if (!MINE) return void ($('scopes').innerHTML = sets);
+        // A package looked at on its own, from a search or the Packages view: no open set has it.
+        const looking =
+            s.kind === 'browse'
+                ? `<h3>Looking at</h3><button type="button" class="on" data-act="pkg-of" data-pkg="${esc(s.name)}" title="${esc(cidOf(s.name))}">${dot(s.name)}${pkgName(s.name)}</button>`
+                : '';
+        if (!MINE) return void ($('scopes').innerHTML = sets + looking);
         $('scopes').innerHTML =
             sets +
+            looking +
             `<h3>Modules</h3>` +
             mineMods
                 .map(
@@ -1912,7 +1921,8 @@ export function startApp(host: Host): void {
             state.node = { api: '', error: (e as Error).message, packages: [] };
         }
         addPackages(state.node.packages);
-        state.browse.clear();
+        if (packages.length !== held) state.browse.clear();
+        if (!$('results').hidden) search(field('q').value); // there may be more to find
         for (const el of document.querySelectorAll('.node-line')) el.outerHTML = nodeLine();
         const { api, error } = state.node;
         const same = was && packages.length === held && was.api === api && !was.error === !error;
@@ -2393,7 +2403,9 @@ export function startApp(host: Host): void {
 
     /** A package to click, in a side panel: its short CID (or folder name), and the modules it holds. */
     const pkgChip = (n: string) =>
-        `<button type="button" class="chip" data-act="pkg-of" data-pkg="${esc(n)}" title="${esc(isLocal(n) ? n : cidOf(n))}: ${esc(holds(n, 99))}">${dot(n)}${esc(titleOf(n))}</button>`;
+        !known(n)
+            ? `<span class="chip missing" title="${esc(n)}: not on this computer, so modules that import from it can't be read">${esc(shortCid(n))} (missing)</span>`
+            : `<button type="button" class="chip" data-act="pkg-of" data-pkg="${esc(n)}" title="${esc(isLocal(n) ? n : cidOf(n))}: ${esc(holds(n, 99))}">${dot(n)}${esc(titleOf(n))}</button>`;
 
     function renderPkgSide() {
         const n = state.pkgSel;
@@ -2431,7 +2443,7 @@ export function startApp(host: Host): void {
                 `<dl class="facts">${isLocal(n) ? `<dt>Folder</dt><dd><code>${esc(local(n).path)}</code></dd>` : `<dt>CID</dt><dd>${wholeCid(cidOf(n))} <button type="button" class="ghost small" data-copy="${esc(cidOf(n))}">Copy</button></dd>`}` +
                     `<dt>Axioms</dt><dd>${ax}</dd><dt>Inferences</dt><dd>${decls.length - ax}</dd>` +
                     `<dt>Modules</dt><dd>${mods.length ? `<div class="chips">${mods.map((m) => `<button type="button" class="chip" data-act="mod" data-id="${esc(modId(n, m))}">${esc(m)}</button>`).join('')}</div>` : 'none'}</dd>` +
-                    `<dt>Depends on</dt><dd>${depsOf(n).length ? `<div class="chips">${depsOf(n).map(pkgChip).join('')}</div>` : 'nothing'}</dd>` +
+                    `<dt>Depends on</dt><dd>${wants(n).length ? `<div class="chips">${wants(n).map(pkgChip).join('')}</div>` : 'nothing'}</dd>` +
                     (users.length
                         ? `<dt>Used by</dt><dd><div class="chips">${users.map(pkgChip).join('')}</div></dd>`
                         : '') +
@@ -2589,6 +2601,33 @@ export function startApp(host: Host): void {
 
     // ---------- Search ----------
 
+    /**
+     * Everything there is to search: the set being worked in, the other open sets, then the packages no open set
+     * has, such as those only the IPFS node keeps. Each theorem is in it once, with the load that Unilog's own
+     * queries can find it in. While a theorem is written, only what its proof can use.
+     */
+    function searchable(): { L: Load; mine: Set<string> }[] {
+        const out: { L: Load; mine: Set<string> }[] = [];
+        const done = new Set<string>();
+        const add = (L: Load, names: string[]) => {
+            const mine = new Set(names.filter((n) => !done.has(n)));
+            mine.forEach((n) => done.add(n));
+            if (mine.size) out.push({ L, mine });
+        };
+        if (MINE) add(state.loaded, state.loaded.names);
+        if (writing()) return out;
+        for (const r of state.open) if (r !== MINE) add(loadOf(r), loadOf(r).names);
+        // A package others depend on is in their trees: starting from the others, each is loaded once.
+        const used = new Set(packages.flatMap((p) => p.deps));
+        for (const p of [...packages].sort((a, b) => Number(used.has(a.cid)) - Number(used.has(b.cid)))) {
+            if (done.has(p.cid)) continue;
+            const L = browseLoad(p.cid);
+            // If something in its tree doesn't check, the others in it get a load of their own.
+            add(L, L.problems.length ? [p.cid] : L.names);
+        }
+        return out;
+    }
+
     function search(input: string) {
         const q = input.trim();
         const box = $('results');
@@ -2596,8 +2635,8 @@ export function startApp(host: Host): void {
             box.hidden = true;
             return;
         }
-        const L = state.loaded;
-        const all = L.decls;
+        const places = searchable();
+        const all = places.flatMap(({ L, mine }) => L.decls.filter((d) => mine.has(pkgOf(d))));
         const lower = q.toLowerCase();
         const groups: [string, Theorem[]][] = [];
         const named = all.filter((d) => d.name.toLowerCase().includes(lower) || d.module.toLowerCase().includes(lower));
@@ -2608,10 +2647,15 @@ export function startApp(host: Host): void {
             if (sym.length) groups.push([`Using the symbol ${q}`, sym]);
         }
         if (/[\s\\=]/.test(q) && Unilog.isProposition(q)) {
-            const get = (keys: string[]) => keys.map((k) => L.byKey.get(k)).filter((d): d is Theorem => !!d);
-            const proves = get(L.provesQuery(q));
-            const match = get(L.matchQuery(q)).filter((d) => !proves.includes(d));
-            const concl = get(L.concludesQuery(q)).filter((d) => !proves.includes(d) && !match.includes(d));
+            const get = (query: (L: Load) => string[]) =>
+                places.flatMap(({ L, mine }) =>
+                    query(L)
+                        .map((k) => L.byKey.get(k))
+                        .filter((d): d is Theorem => !!d && mine.has(pkgOf(d))),
+                );
+            const proves = get((L) => L.provesQuery(q));
+            const match = get((L) => L.matchQuery(q)).filter((d) => !proves.includes(d));
+            const concl = get((L) => L.concludesQuery(q)).filter((d) => !proves.includes(d) && !match.includes(d));
             if (proves.length) groups.push(['Proves this', proves]);
             if (match.length) groups.push(['Matches this pattern', match]);
             if (concl.length) groups.push(['Concludes this', concl]);
@@ -2620,22 +2664,75 @@ export function startApp(host: Host): void {
             (d) => !groups.some(([, ds]) => ds.includes(d)) && `${d.desc} ${d.src}`.toLowerCase().includes(lower),
         );
         if (text.length) groups.push(['In the text', text]);
-        box.innerHTML = groups.length
-            ? groups
-                  .map(
-                      ([h, ds]) =>
-                          `<h4>${esc(h)}</h4>` +
-                          ds
-                              .slice(0, 12)
-                              .map(
-                                  (d) =>
-                                      `<button type="button" data-key="${esc(d.key)}">${dot(pkgOf(d))}<span>${reading(d.view || d.prop)}<small>${esc(d.key)}</small></span></button>`,
-                              )
-                              .join(''),
-                  )
-                  .join('')
-            : `<p>No theorem matches. Try a name, a symbol such as <code>lies</code>, or a pattern such as <code>wrong X</code>.</p>`;
+        const most = 12;
+        const from = (d: Theorem) => (pkgOf(d) === MINE ? '' : ` · ${titleOf(pkgOf(d))}`);
+        const pkgs = writing()
+            ? []
+            : [...state.open.filter(isLocal), ...packages.map((p) => p.cid)].filter((n) =>
+                  isLocal(n)
+                      ? n.toLowerCase().includes(lower)
+                      : lower.length > 3 && n.includes(lower.replace(/^…/, '')),
+              );
+        const heading = (h: string, n: number) =>
+            `<h4>${esc(h)}${n > most ? ` <span>the first ${most} of ${n}</span>` : ''}</h4>`;
+        // What wasn't searched, and why: the node's packages, when it hasn't said what it keeps.
+        const n = state.node;
+        const unasked = !n
+            ? `<p>Still looking in your IPFS node…</p>`
+            : n.error
+              ? `<p>${n.api ? `No IPFS node answers at <code>${esc(n.api)}</code>` : "Your IPFS node can't be asked"}, so the packages it keeps aren't searched.</p>`
+              : '';
+        box.innerHTML =
+            groups
+                .map(
+                    ([h, ds]) =>
+                        heading(h, ds.length) +
+                        ds
+                            .slice(0, most)
+                            .map(
+                                (d) =>
+                                    `<button type="button" data-pkg="${esc(pkgOf(d))}" data-key="${esc(d.key)}">${dot(pkgOf(d))}<span>${reading(d.view || d.prop)}<small>${esc(d.key + from(d))}</small></span></button>`,
+                            )
+                            .join(''),
+                )
+                .join('') +
+            (pkgs.length
+                ? heading('Packages', pkgs.length) +
+                  pkgs
+                      .slice(0, most)
+                      .map(
+                          (p) =>
+                              `<button type="button" data-act="pkg-of" data-pkg="${esc(p)}">${dot(p)}${pkgName(p)}</button>`,
+                      )
+                      .join('')
+                : '') +
+            (groups.length || pkgs.length
+                ? ''
+                : all.length
+                  ? `<p>Nothing matches, in ${all.length} theorem${all.length === 1 ? '' : 's'}. Try a name, a symbol such as <code>lies</code>, or a pattern such as <code>wrong X</code>.</p>`
+                  : n && !n.error
+                    ? `<p>There are no theorems to search yet: your IPFS node keeps no packages with any that check, and nothing is open.</p>`
+                    : '') +
+            (writing() ? '' : unasked);
         box.hidden = false;
+    }
+
+    /** Goes to a theorem a search found: in the open set that has it, or in its package, looked at on its own. */
+    function found(pkg: string, key: string) {
+        if (writing()) return pick(key);
+        if (state.form) closeForm();
+        const set = MINE ? setHolding(pkg) : undefined;
+        const was = state.scope;
+        if (set) {
+            if (set !== MINE) activate(set);
+            const d = state.loaded.byKey.get(key);
+            if (was.kind === 'browse' || !d || !inScope(d)) state.scope = { kind: 'all' };
+        } else state.scope = { kind: 'browse', name: pkg };
+        state.sel = null;
+        state.modSel = null;
+        state.setSel = false;
+        setView('beliefs', state.scope !== was);
+        select(key);
     }
 
     // ---------- Wiring ----------
@@ -2649,7 +2746,7 @@ export function startApp(host: Host): void {
         $('v-beliefs').classList.toggle('on', v === 'beliefs');
         $('v-modules').classList.toggle('on', v === 'modules');
         $('v-packages').classList.toggle('on', v === 'packages');
-        $('beliefs').hidden = v !== 'beliefs';
+        $('beliefs').hidden = $('scopes').hidden = v !== 'beliefs';
         $('modules').hidden = v !== 'modules';
         $('packages').hidden = v !== 'packages';
         $('tip').hidden = true;
@@ -2850,6 +2947,11 @@ export function startApp(host: Host): void {
             );
             return;
         }
+        if (t.closest('#results')) {
+            $('results').hidden = true;
+            field('q').value = '';
+            if (data.key) return found(data.pkg ?? '', data.key);
+        }
         // A button in the pop-up of one of several theorems acts on that theorem: it becomes the one clicked last.
         const of = t.closest<HTMLElement>('.also-pop')?.dataset.key;
         if (of && data.act && data.act !== 'unchoose') setChosen([...chosen().filter((k) => k !== of), of]);
@@ -2864,13 +2966,6 @@ export function startApp(host: Host): void {
             const whole = state.scope.kind !== 'all';
             state.scope = { kind: 'all' };
             return render(whole);
-        }
-        if (t.closest('#results')) {
-            $('results').hidden = true;
-            field('q').value = '';
-            if (state.form) return pick(data.key ?? '');
-            state.sel = null;
-            return select(data.key ?? null);
         }
         if (data.key && t.classList.contains('card') && adding(e) && !state.form) return toggleChosen(data.key);
         if (data.key) return pick(data.key);
@@ -2917,6 +3012,7 @@ export function startApp(host: Host): void {
             if (state.form.mode === 'module') void addModule();
             else if (writing()) void saveForm();
         }
+        if (e.key === 'Enter' && e.target === $('q')) $('results').querySelector('button')?.click();
         if (e.key === 'Escape') {
             $('results').hidden = true;
             $('tip').hidden = true;
@@ -3148,4 +3244,6 @@ export function startApp(host: Host): void {
     state.loaded = nothing();
     setView(state.view);
     void watchNode();
+    // Ready to search. Not on a phone, where it would bring the keyboard up.
+    if (!phone.matches) field('q').focus();
 }

@@ -21,6 +21,19 @@ class Node extends Kubo {
             (await this.json<{ Keys?: Record<string, unknown> }>('pin/ls', { type: 'recursive' })).Keys ?? {},
         );
     }
+    /** Whether the node has all of `cid` already: it looks nowhere else for it. */
+    async has(cid: string): Promise<boolean> {
+        try {
+            const res = await this.call('refs', { arg: cid, recursive: 'true', offline: 'true', timeout: '5s' });
+            // What is missing is said in the stream, not in the status.
+            return (await res.text())
+                .split('\n')
+                .filter(Boolean)
+                .every((line) => !(JSON.parse(line) as { Err?: string }).Err);
+        } catch {
+            return false;
+        }
+    }
 }
 
 /** The node dpm talks to, with its secret if it has one: made by DPM's own client config, so it is the same one. */
@@ -74,7 +87,10 @@ export async function ping(): Promise<NodeLink> {
     return reach(node());
 }
 
-/** Whether the node answers, and the DPM packages it keeps. */
+/**
+ * Whether the node answers, and the DPM packages it keeps: its pins, and what they depend on where the node has that
+ * too (`dpm pack` pins a package, not its dependencies). Nothing is fetched from the network.
+ */
 export async function status(): Promise<NodeStatus> {
     const kubo = node('20s');
     const link = await reach(kubo);
@@ -91,6 +107,18 @@ export async function status(): Promise<NodeStatus> {
             if (e instanceof ManifestError) notPackages.add(cid);
         }
     }
+    const seen = new Set(packages.map((p) => p.cid));
+    for (const p of packages)
+        // grows as it goes: dependencies have dependencies
+        for (const dep of p.deps) {
+            if (seen.has(dep)) continue;
+            seen.add(dep);
+            try {
+                if (known.has(dep) || (await kubo.has(dep))) packages.push(await packageOf(kubo, dep));
+            } catch {
+                // It can't be read now. The page shows it as missing.
+            }
+        }
     return { ...link, packages };
 }
 
