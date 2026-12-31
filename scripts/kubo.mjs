@@ -8,12 +8,13 @@ import path from 'node:path';
 
 export const IPFS = process.env.IPFS_BIN ?? 'ipfs';
 
-/** Whether Kubo is installed. */
+/** Whether Kubo is installed. In CI it has to be: a test that needs it would be skipped, and nobody would know. */
 export function hasKubo() {
     try {
         execFileSync(IPFS, ['version'], { stdio: 'ignore' });
         return true;
-    } catch {
+    } catch (e) {
+        if (process.env.CI) throw new Error(`CI needs Kubo, and can't run '${IPFS}'`, { cause: e });
         return false;
     }
 }

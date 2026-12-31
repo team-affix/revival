@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -19,6 +20,8 @@ import {
     status,
     stopKeeping,
     unpackDraft,
+    clearLeftovers,
+    installedIn,
 } from '../host/node';
 // @ts-expect-error a script, without types
 import * as script from '../scripts/kubo.mjs';
@@ -431,4 +434,107 @@ describe.runIf(hasKubo())('with a real node', () => {
             expect(pins()).toEqual(expect.arrayContaining(kept));
         });
     });
+
+    describe('packages that are on this computer, but not in the node', () => {
+        /** A draft with a package and what that depends on installed, and neither in the node any more. */
+        async function gone(name: string): Promise<{ dir: string; low: string; high: string }> {
+            const low = await make({ [`${name}Low.ul`]: 'l : good ex;\n' });
+            const high = await make({ [`${name}High.ul`]: `import ${name}Low;\nh : good why;\n` }, [low]);
+            const dir = await createDraft(area, name.toLowerCase(), [high]);
+            for (const cid of [low, high]) {
+                real.ipfs('pin', 'rm', cid);
+                real.ipfs('block', 'rm', cid);
+            }
+            return { dir, low, high };
+        }
+        const pins = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n').sort();
+
+        it('are installed from their copies, and nothing is pinned', async () => {
+            const { dir, low, high } = await gone('Disk');
+            const before = pins();
+            await expect(unpackDraft(high, area, 'from-disk')).rejects.toThrow("the node doesn't have it");
+            const made = await unpackDraft(high, area, 'from-disk', undefined, installedIn(dir));
+            expect(readFolder(made).folder.files).toHaveProperty(['DiskHigh.ul']);
+            expect(readFolder(made).packages.map((p) => p.cid)).toEqual([low]);
+            expect(pins()).toEqual(before);
+        });
+
+        it("don't stop a draft that has them from depending on more", async () => {
+            const { dir, low, high } = await gone('Own');
+            await setDeps(dir, [high, base]);
+            expect(
+                readFolder(dir)
+                    .packages.map((p) => p.cid)
+                    .sort(),
+            ).toEqual([low, high, base].sort());
+        });
+
+        it("aren't taken from a copy that was changed", async () => {
+            const { dir, high } = await gone('Changed');
+            fs.appendFileSync(path.join(dir, 'deps', high, 'ChangedHigh.ul'), '# more\n');
+            await expect(createDraft(area, 'fooled', [high], undefined, installedIn(dir))).rejects.toThrow(
+                'Could not fetch',
+            );
+        });
+    });
+
+    it('rebases away from a package nobody has', async () => {
+        const nowhere = `bafybei${'a'.repeat(52)}`;
+        const old = await make({ 'Uses.ul': 'import Base;\nu : good why;\n' }, [nowhere]);
+        const root = await make({ 'Root.ul': 'import Uses;\nr : good zed;\n' }, [old]);
+        const said: unknown[] = [];
+        await rebase(root, nowhere, base, (e) => said.push(e));
+        expect(said.at(-1)).toMatchObject({ k: 'done' });
+        const { root: now } = said.at(-1) as { root: string };
+        expect((await getTree(now, new Map())).missing).toEqual([]);
+        // Not when another is missing too.
+        const other = `bafybei${'b'.repeat(52)}`;
+        const two = await make({ 'Two.ul': 't : good why;\n' }, [nowhere, other]);
+        await expect(rebase(two, nowhere, base, () => undefined)).rejects.toThrow("the node doesn't have it");
+    });
+
+    it('clears away what a Revival that was killed left half made, and nothing else', async () => {
+        // Another Revival, stopped by the node while it installs what its draft depends on.
+        between = (command) => (command === 'get' ? new Promise(() => undefined) : undefined);
+        const code =
+            `import { createServer } from 'vite';` +
+            `const vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, ws: false } });` +
+            `const { createDraft } = await vite.ssrLoadModule('/host/node.ts');` +
+            `await createDraft(${JSON.stringify(area)}, 'left', ['${base}']);`;
+        const other = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'inherit' });
+        const dead = new Promise((resolve) => other.once('exit', resolve));
+        try {
+            await vi.waitFor(() => expect(asked).toContain(`get ${base}`), { timeout: 15_000 });
+            const [left] = fs.readdirSync(area);
+            expect(left).toMatch(/^\.left-/);
+            clearLeftovers(area); // still at work
+            expect(fs.readdirSync(area)).toEqual([left]);
+            other.kill('SIGKILL');
+            await dead;
+            // Folders that look like it, but aren't certain to be: named so, moved, on another computer, or added to.
+            const like = (name: string, change: (making: Record<string, unknown>) => void, more?: string) => {
+                const at = path.join(area, name);
+                fs.cpSync(path.join(area, left!), at, { recursive: true });
+                const file = path.join(at, 'revival.json');
+                const making = { ...(JSON.parse(fs.readFileSync(file, 'utf8')) as object), at };
+                change(making);
+                fs.writeFileSync(file, JSON.stringify(making));
+                if (more) fs.writeFileSync(path.join(at, more), 'mine');
+                return name;
+            };
+            const named = `.draft-${'0'.repeat(8)}`;
+            fs.mkdirSync(path.join(area, named));
+            const stay = [
+                named,
+                like('.moved', (m) => (m.at = path.join(area, left!))),
+                like('.elsewhere', (m) => (m.on = 'another computer')),
+                like('.added', () => undefined, 'notes.txt'),
+            ];
+            between = () => undefined;
+            await createDraft(area, 'next', []);
+            expect(fs.readdirSync(area).sort()).toEqual([...stay, 'next'].sort());
+        } finally {
+            other.kill('SIGKILL');
+        }
+    }, 30_000);
 });
