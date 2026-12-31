@@ -3,7 +3,7 @@ import { esc } from '../ui/html';
 
 export interface NothingToDraw {
     /** The IPFS node: null until it has been asked. */
-    node: { api: string; error?: string; /** It answers, but won't say what it keeps. */ unlisted?: boolean } | null;
+    node: { api: string; error?: string; /** It answers, but won't say what it keeps. */ unlisted?: string } | null;
     /** How many packages Revival knows of, all with no modules. */
     packages: number;
     /** The draft being worked in, if one is open: it has no modules yet. */
