@@ -80,6 +80,31 @@ export type RebaseEvent =
     /** It couldn't start, or the node failed. */
     | { k: 'error'; message: string };
 
+/** A draft in the drafts folder, as listed without opening it. */
+export interface Draft {
+    /** Its folder's name. */
+    name: string;
+    path: string;
+    /** What its dpm.json says it depends on, installed or not. */
+    deps: string[];
+    /** Its own modules' names. */
+    modules: string[];
+    /** Why it can't be read, or not all of it: a dpm.json that isn't valid, say. */
+    error?: string;
+}
+
+/** A file wasn't written, because it doesn't hold what the write expected to replace: someone changed it meanwhile. */
+export class WriteConflict extends Error {
+    constructor(
+        readonly file: string,
+        /** What the file holds now, or null when there is no such file. */
+        readonly now: string | null,
+    ) {
+        super(now === null ? `${file} isn't there any more.` : `${file} was changed outside Revival.`);
+        this.name = 'WriteConflict';
+    }
+}
+
 /**
  * The part of Revival that can touch the disk and the IPFS node: in Node, outside the page (for now the dev server;
  * later the desktop app's main process). Every change is made there; the page then reads the folder again, so what
@@ -104,8 +129,12 @@ export interface Host {
     samples(): Promise<{ folders: Opened[]; pinned: Package[] }>;
     /** Calls `changed` with a folder's path whenever a file in it changes on disk. */
     watch(changed: (path: string) => void): void;
-    /** Writes one module file of an open folder (`file` relative to it), or deletes it (`text` null). */
-    write(folder: string, file: string, text: string | null): Promise<void>;
+    /**
+     * Writes one module file of an open folder (`file` relative to it), or deletes it (`text` null). `was` is the
+     * text it is expected to replace, or null when there should be no such file yet: if that isn't so, nothing is
+     * written, and it fails with a WriteConflict. Left out, it writes whatever the file holds.
+     */
+    write(folder: string, file: string, text: string | null, was?: string | null): Promise<void>;
     /** Whether the IPFS node answers, and nothing more: quick, so it can be asked again and again. */
     ping(): Promise<NodeLink>;
     /** Whether the IPFS node answers, and the DPM packages it keeps. */
@@ -122,6 +151,8 @@ export interface Host {
     unpack(cid: string, area: string, name: string): Promise<Opened>;
     /** The folders in a folder (the home folder when none is given), for the folder picker. */
     folders(path?: string): Promise<FolderList>;
+    /** The drafts in the drafts folder `area`, without opening them. */
+    drafts(area: string): Promise<Draft[]>;
     /** Makes a new, empty folder named `name` in `parent`: its path. */
     makeFolder(parent: string, name: string): Promise<string>;
     /** Rebases the package `root` from `from` to `to`, saying what it does as it goes. */
