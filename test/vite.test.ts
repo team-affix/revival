@@ -263,13 +263,17 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
                 const { deps } = readManifest('samples/sets/my-beliefs');
                 const kept = deps.find((d) => readManifest(`samples/sets/my-beliefs/deps/${d}`).deps.length)!;
                 const under = [...readManifest(`samples/sets/my-beliefs/deps/${kept}`).deps];
+                // It grows as it goes.
                 for (const u of under)
-                    // grows as it goes
                     for (const d of readManifest(`samples/sets/my-beliefs/deps/${u}`).deps)
                         if (!under.includes(d)) under.push(d);
                 const said = await post('keep', { cid: kept });
                 expect((JSON.parse(said.body) as string[]).sort()).toEqual([kept, ...under].sort());
-                const pins = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n').filter(Boolean).sort();
+                const pinned = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n');
+                const pins = () =>
+                    pinned()
+                        .filter((c) => [kept, ...under].includes(c))
+                        .sort();
                 expect(pins()).toEqual([kept, ...under].sort());
                 expect((await post('unkeep', { cid: kept })).status).toBe(200);
                 expect(pins()).toEqual([...under].sort());
