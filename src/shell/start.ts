@@ -37,14 +37,17 @@ const MOST = 6;
 const row = (act: string, title: string, name: string, about: string, bad = false) =>
     `<li><button type="button" ${act} title="${esc(title)}">${name}<span class="start-about${bad ? ' bad' : ''}">${esc(about)}</span></button></li>`;
 
-const draftRow = (d: StartDraft) =>
-    row(
+const draftRow = (d: StartDraft) => {
+    // The whole path is in the tooltip: the row names files as they are in the draft.
+    const why = d.error?.replaceAll(`${d.path}/`, '');
+    return row(
         `data-act="open-draft" data-path="${esc(d.path)}"`,
-        d.error ? `${d.path}: ${d.error}` : d.path,
+        d.path,
         `<b>${esc(d.name)}</b>`,
-        d.error ? `Can't be read: ${d.error}` : d.modules.join(', ') || 'no modules yet',
-        !!d.error,
+        why ? `Can't be read: ${why}` : d.modules.join(', ') || 'no modules yet',
+        !!why,
     );
+};
 const packageRow = (p: StartPackage) =>
     row(
         `data-act="show-pkg" data-pkg="${esc(p.cid)}"`,

@@ -59,7 +59,7 @@ describe('the first screen', () => {
 
     it('keeps a broken draft in the list, and says why; and why the drafts folder could not be read', () => {
         const html = screen({
-            drafts: [draft('ok'), draft('old', { modules: [], error: 'dpm.json <isn\'t> "valid"' })],
+            drafts: [draft('ok'), draft('old', { modules: [], error: '/drafts/old/dpm.json <isn\'t> "valid"' })],
         });
         expect(html).toContain('data-path="/drafts/old"');
         expect(html).toContain('Can&#39;t be read: dpm.json &lt;isn&#39;t&gt; &quot;valid&quot;');
