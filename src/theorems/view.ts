@@ -469,6 +469,7 @@ export function createTheoremsView(
     return {
         tgraph,
         render,
+        renderScopes,
         renderHead,
         renderCards,
         highlightGraph,

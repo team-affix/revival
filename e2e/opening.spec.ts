@@ -172,3 +172,20 @@ test('shows a change made on disk, in a folder that is open', async ({ page }) =
     fs.appendFileSync(path.join(dir, 'Beliefs.ul'), '\nsaved_in_an_editor : \\X. lies X => wrong X;\n');
     await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*37/]);
 });
+
+test('search finds a draft that is not open by its name, and opens it', async ({ page }) => {
+    const area = path.dirname(sampleInHome('my-beliefs'));
+    fs.mkdirSync(path.join(area, 'broken'));
+    fs.writeFileSync(path.join(area, 'broken', 'dpm.json'), '{');
+    await page.locator('#new-btn').click();
+    await chooseArea(page, area);
+    await page.locator('#form [data-act="cancel"]').first().click();
+    await expect(page.locator('#start [data-act="open-draft"]')).toHaveCount(2);
+    await page.fill('#q', 'my-bel');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#scopes .ws')).toHaveText([/my-beliefs\s*36/]);
+    // With a set open there is no first screen: why another won't open is said under the search.
+    await page.fill('#q', 'broken');
+    await page.locator('#results [data-act="open-draft"]').click();
+    await expect(page.locator('#results .bad')).toContainText('dpm.json');
+});

@@ -112,3 +112,46 @@ test('the header, the left column and the footer start at the same left edge', a
     expect(Math.abs((await left('.brand .mark')) + 2 - column)).toBeLessThanOrEqual(1);
     expect(Math.abs((await left('#link')) - column)).toBeLessThanOrEqual(1);
 });
+
+test('the left column is the same on every page, and goes to what is clicked in it', async ({ page }) => {
+    const set = page.locator('#scopes .ws', { hasText: 'kant-vs-mill' });
+    await page.locator('#v-packages').click();
+    await set.click();
+    await expect(page.locator('#beliefs')).toBeVisible();
+    await expect(set).toHaveClass(/cur/);
+    await page.locator('#v-modules').click();
+    await page.locator('#scopes [data-scope="module"]', { hasText: 'Debate.Clash' }).click();
+    await expect(page.locator('#modules')).toBeVisible();
+    await expect(page.locator('#mside h2')).toHaveText('Debate.Clash');
+});
+
+test('the arrow keys go through what a search finds; Enter goes into its pop-up, and Escape back out', async ({
+    page,
+}) => {
+    const found = page.locator('#results button');
+    await page.locator('#q').click();
+    await page.fill('#q', 'lie');
+    await page.keyboard.press('ArrowDown');
+    await expect(found.nth(0)).toHaveClass(/at/);
+    await page.keyboard.press('ArrowDown');
+    await expect(found.nth(1)).toHaveClass(/at/);
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await expect(found.last()).toHaveClass(/at/);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    const key = (await found.nth(1).getAttribute('data-key'))!;
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#side')).toBeFocused();
+    await expect(page.locator('#side')).toContainText(key.split('.').pop()!);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#side')).toBeHidden();
+    await expect(page.locator('#q')).toBeFocused();
+    // From the graph too.
+    const node = page.locator('#stage .node').first();
+    await node.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#side')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(node).toBeFocused();
+});
