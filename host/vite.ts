@@ -34,6 +34,24 @@ export interface Samples {
     pinned: string;
 }
 
+/**
+ * Whether a request comes from another site's page. Revival's routes read and write the user's files, and any page
+ * open in their browser can send requests here, one their own IPFS node serves (http://<cid>.ipfs.localhost:8080)
+ * included. A browser says which page is asking, and a page can't change what it says. A program that isn't a
+ * browser says neither: it runs as the user already, and can touch their files without Revival.
+ */
+function foreign(req: IncomingMessage): boolean {
+    const site = req.headers['sec-fetch-site'];
+    if (site !== undefined && site !== 'same-origin') return true;
+    const origin = req.headers.origin;
+    if (origin === undefined) return false;
+    try {
+        return new URL(origin).host !== req.headers.host;
+    } catch {
+        return true; // "null": a page with no site of its own, such as a file or a sandboxed frame
+    }
+}
+
 export function host(samples: Samples): Plugin {
     // The packages Revival ships with, by CID. They may be nowhere on the network.
     let shipped: Map<string, Package> | undefined;
@@ -92,6 +110,11 @@ export function host(samples: Samples): Plugin {
     function answer(req: IncomingMessage, res: ServerResponse, next: () => void) {
         const url = (req.url ?? '').split('?')[0]!;
         if (!url.startsWith('/@revival/')) return next();
+        if (foreign(req)) {
+            res.statusCode = 403;
+            res.setHeader('content-type', 'application/json');
+            return res.end(JSON.stringify({ error: 'Only Revival itself can ask this.' }));
+        }
         if (url === '/@revival/events' && req.method === 'GET') {
             res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
             res.write(': listening\n\n');
@@ -99,7 +122,8 @@ export function host(samples: Samples): Plugin {
             req.on('close', () => listeners.delete(res));
             return;
         }
-        // Only JSON posts: a page from another site can't send one without asking first, and it isn't let.
+        // Only JSON posts. A form or a plain-text post is what another site's page can send without the browser asking
+        // first (a CORS preflight): those are never answered, even if a browser didn't say where they come from.
         if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json') {
             res.statusCode = 405;
             return res.end();
@@ -197,6 +221,9 @@ export function host(samples: Samples): Plugin {
 
     return {
         name: 'revival-host',
+        // Vite lets any page on localhost or *.localhost read its answers, which is every page the user's IPFS node
+        // serves. Revival's own page needs no such permission.
+        config: () => ({ server: { cors: false }, preview: { cors: false } }),
         configureServer: (server) => void server.middlewares.use(answer),
         configurePreviewServer: (server) => void server.middlewares.use(answer),
     };
