@@ -1,0 +1,268 @@
+/* The pop-up: what was clicked, beside it, and the parts it is made of. */
+code.cid {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+    color: var(--soft);
+}
+code.cid b {
+    color: var(--ink);
+}
+.chip.missing {
+    color: var(--soft);
+    border-style: dashed;
+    cursor: default;
+}
+/* The pop-up: what was clicked, beside it, with what can be done with it. It also holds the forms. Revival
+   places it (src/shell/popups.ts: place); it is hidden while it has nothing in it. */
+#side,
+.also-pop,
+#pside,
+#mside {
+    position: absolute;
+    z-index: 30;
+    left: 0;
+    top: 0;
+    width: min(360px, calc(100% - 16px));
+    max-height: calc(100% - 16px);
+    overflow: auto;
+    padding: 12px 16px 16px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 14px 40px rgb(0 0 0 / 0.28);
+}
+#side h2,
+.also-pop h2,
+#pside h2,
+#mside h2 {
+    font-size: 20px;
+    line-height: 1.3;
+    margin: 8px 0 10px;
+    letter-spacing: -0.01em;
+}
+.side-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.side-head h2 {
+    margin: 0 !important;
+}
+.side-head .grow {
+    flex: 1;
+}
+.x {
+    border: 0;
+    background: none;
+    font-size: 24px;
+    line-height: 1;
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 8px;
+    color: var(--soft);
+}
+.x:hover {
+    background: var(--bg);
+}
+.x.small {
+    font-size: 18px;
+    min-width: 28px;
+    min-height: 28px;
+}
+.badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 99px;
+}
+.badge.ax,
+.badge.tree {
+    background: var(--c);
+    color: var(--on);
+}
+.badge.inf {
+    border: 2px solid var(--c);
+    color: var(--c);
+}
+.badge.browse {
+    border: 2px dashed var(--soft);
+    color: var(--soft);
+}
+.badge.root {
+    background: var(--accent);
+    color: var(--on);
+}
+.badge.mod {
+    border: 2px solid var(--ink);
+    color: var(--ink);
+}
+code.modname {
+    font-size: 19px;
+    overflow-wrap: anywhere;
+}
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.chip {
+    border: 1px solid var(--line);
+    background: var(--bg);
+    border-radius: 99px;
+    padding: 3px 11px;
+    min-height: 32px;
+    font: 13px var(--mono);
+}
+.chip:hover {
+    border-color: var(--ink);
+}
+p.desc {
+    white-space: pre-line;
+    margin: -4px 0 12px;
+    font-size: 15px;
+    color: var(--ink);
+    border-left: 3px solid var(--line);
+    padding-left: 10px;
+}
+.formal {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin: 0 0 12px;
+}
+.formal code {
+    flex: 1;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+.formal button {
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 13px;
+    padding: 0 4px;
+    min-height: 28px;
+}
+dl.facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    font-size: 14px;
+    margin: 0 0 12px;
+}
+dl.facts dt {
+    color: var(--soft);
+}
+dl.facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+#side h3,
+.also-pop h3,
+#pside h3,
+#mside h3 {
+    font-size: 13px;
+    color: var(--soft);
+    margin: 18px 0 6px;
+    font-weight: 600;
+}
+/* A theorem's first fields: close together, under its badge. */
+:is(#side, .also-pop) .fields h3 {
+    margin: 10px 0 4px;
+}
+:is(#side, .also-pop) .fields .formal {
+    margin-bottom: 4px;
+}
+:is(#side, .also-pop) .laid-out h2 {
+    font-size: 16px;
+    margin: 0 0 12px;
+}
+:is(#side, .also-pop) details.more > h3:first-of-type {
+    margin-top: 10px;
+}
+.links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.links button {
+    display: flex;
+    align-items: baseline;
+    width: 100%;
+    text-align: left;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    min-height: 40px;
+    font-size: 14px;
+}
+.note {
+    font-size: 13px;
+    color: var(--soft);
+}
+.btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+.badge.contra {
+    background: var(--bad);
+    color: var(--on);
+}
+.contra-note {
+    border-left: 4px solid var(--bad);
+    padding-left: 10px;
+}
+/* More: what a click shows first is short, and the rest is a click away */
+details.more {
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+}
+details.more > summary {
+    display: inline-flex;
+    gap: 6px;
+    padding: 10px 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--soft);
+    cursor: pointer;
+    list-style: none;
+}
+details.more > summary::-webkit-details-marker {
+    display: none;
+}
+details.more > summary::after {
+    content: '▸';
+}
+details.more[open] > summary::after {
+    content: '▾';
+}
+details.more > summary:hover {
+    color: var(--ink);
+}
+@media (max-width: 720px) {
+    /* On a phone the pop-up is a sheet along the bottom of the screen. */
+    .also-pop {
+        display: none;
+    }
+    #side,
+    #pside,
+    #mside {
+        position: fixed;
+        inset: auto 0 0 0 !important;
+        width: auto;
+        max-height: 62vh;
+        border-radius: 16px 16px 0 0;
+    }
+}
