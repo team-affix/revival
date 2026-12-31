@@ -75,6 +75,27 @@ test('shift and a click selects several theorems, each with its own pop-up besid
     await expect.poll(popNames(page)).toEqual(['harm_is_wrong', 'honesty_matters', 'lie_harms', 'lie_is_wrong'].sort());
 });
 
+test('the window stays where it is when a pop-up there is no room for takes the keyboard', async ({ page }) => {
+    await page.evaluate(() => {
+        document.addEventListener('scroll', () => (document.body.dataset.scrolled = 'yes'), true);
+    });
+    await settle(page, 'harm_is_wrong');
+    for (const [i, name] of ['harm_is_wrong', 'lie_is_wrong', 'honesty_matters'].entries()) {
+        await nodeOf(page, name).focus();
+        await page.keyboard.press(i ? 'Shift+Enter' : 'Enter');
+        // The last chosen's pop-up has the keyboard before the next is chosen.
+        await expect(side(page)).toBeFocused();
+        await expect(popups(page)).toHaveCount(i + 1);
+    }
+    // The third is lower than the window: else this shows nothing.
+    const bottom = await side(page).evaluate((el) => el.getBoundingClientRect().bottom - innerHeight);
+    expect(bottom).toBeGreaterThan(0);
+    // Two frames: a scroll is told of in the next.
+    await page.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))));
+    await expect(page.locator('body')).not.toHaveAttribute('data-scrolled');
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
 test('the pop-ups stand beside their own theorems, cover none of one another, and follow the graph', async ({
     page,
 }) => {

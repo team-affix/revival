@@ -444,3 +444,8 @@
     font-size: 12px;
     font-weight: 400;
 }
+/* With several theorems selected there may be no room for all their pop-ups, and one goes below the window. Nothing
+   there makes the window scroll: focusing it would move the whole page, and what was about to be clicked with it. */
+#beliefs {
+    overflow: clip;
+}
