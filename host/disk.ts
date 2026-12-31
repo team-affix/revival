@@ -34,6 +34,16 @@ const subfolders = (dir: string): string[] =>
               .sort()
         : [];
 
+/** Where a folder's unilog.json tells the unilog command to look for modules, if it says, and can be read. */
+function rootsOf(dir: string): string[] | undefined {
+    try {
+        const { roots } = JSON.parse(fs.readFileSync(path.join(dir, 'unilog.json'), 'utf8')) as { roots?: unknown };
+        return Array.isArray(roots) && roots.every((r) => typeof r === 'string') ? roots : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 /**
  * Reads one package folder: a DPM project, with its dependencies installed in deps/. Gives its own files, and every
  * package installed in it. A folder that isn't a DPM project, or whose dependencies aren't all installed, is an
@@ -50,7 +60,8 @@ export function readFolder(dir: string): Opened {
     }));
     const name = path.basename(at);
     const files = unilogFiles(at);
-    return { folder: { name, path: at, deps: [...tree.root], files }, packages };
+    const roots = rootsOf(at);
+    return { folder: { name, path: at, deps: [...tree.root], files, ...(roots && { roots }) }, packages };
 }
 
 /** Reads a folder of published packages, each in a folder named by its CID: they stand in for an IPFS node's pins. */

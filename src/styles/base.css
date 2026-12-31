@@ -1,0 +1,147 @@
+/* The colours, the page, its controls: what every other file builds on. */
+:root {
+    color-scheme: light dark;
+    --bg: light-dark(#ffffff, #111318);
+    --panel: light-dark(#f3f4f7, #191c23);
+    --line: light-dark(#dfe1e8, #2b2f3a);
+    --edge: light-dark(#b9bdc9, #4a5060);
+    --ink: light-dark(#15171c, #e9eaef);
+    --soft: light-dark(#5d6270, #9aa0ae);
+    --ax: light-dark(#2f3ca8, #6b7be0);
+    --accent: light-dark(#0066ff, #1fb2ff);
+    --accent-soft: light-dark(#eaf3ff, #0d2a42);
+    /* Text on a fill of any of these colours. */
+    --on: light-dark(#ffffff, #0b1016);
+    --ok: light-dark(#1d7a46, #5fd193);
+    --bad: light-dark(#b3261e, #ff8a80);
+    /* One colour per package. The first open folder is always --accent, so none of these is a blue. */
+    --p1: light-dark(#8a4b36, #c99a80);
+    --p2: light-dark(#007d78, #35cfb0);
+    --p3: light-dark(#927000, #ecd54a);
+    --p4: light-dark(#c22f6e, #f277a8);
+    --p5: light-dark(#5b6678, #a7b1c4);
+    --p6: light-dark(#4c8500, #8fd13f);
+    --p7: light-dark(#8a3fb8, #c08ae8);
+    --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme='light'] {
+    color-scheme: light;
+}
+:root[data-theme='dark'] {
+    color-scheme: dark;
+}
+* {
+    box-sizing: border-box;
+    min-width: 0;
+}
+[hidden] {
+    display: none !important;
+}
+html,
+body {
+    height: 100%;
+}
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font:
+        15px/1.5 Inter,
+        system-ui,
+        -apple-system,
+        'Segoe UI',
+        sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+button {
+    cursor: pointer;
+}
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+code,
+textarea,
+input {
+    font-family: var(--mono);
+}
+/* Unilog's syntax as it is typed: => stays two characters, never drawn as one arrow. */
+code,
+textarea,
+input,
+.links small,
+.mod-head span,
+.checks small,
+.premises small,
+.node-packages small,
+.stage text {
+    font-variant-ligatures: none;
+    font-feature-settings:
+        'calt' 0,
+        'liga' 0;
+}
+.dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--c, var(--soft));
+    margin-right: 8px;
+    flex: none;
+    vertical-align: 1px;
+}
+.primary,
+.ghost {
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+.primary {
+    background: var(--accent);
+    color: var(--on);
+    border: 0;
+}
+.primary:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+.ghost {
+    background: var(--bg);
+    border: 1px solid var(--line);
+}
+.ghost.small {
+    min-height: 34px;
+    padding: 4px 12px;
+    font-size: 14px;
+}
+.ghost.danger {
+    color: var(--bad);
+}
+.linkish {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    text-decoration: underline;
+    font-size: inherit;
+}
+@media (max-width: 720px) {
+    body {
+        height: auto;
+        overflow: auto;
+    }
+    #pcanvas,
+    #mcanvas {
+        height: 72vh;
+    }
+}

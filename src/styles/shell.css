@@ -1,0 +1,406 @@
+/* The window round the pages: the left column, the search, the banner, the footer. */
+/* The window: the left column, and beside it the search and the view it finds things in. */
+#app {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+#rail,
+#main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+#rail {
+    border-right: 1px solid var(--line);
+}
+.rail-head {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    /* The logo lines up with what is under it (it has 2px of space of its own). */
+    padding: 17px 10px 4px;
+}
+.rail-head .brand {
+    padding-left: 6px;
+}
+/* The top is the search's alone. */
+.top {
+    display: flex;
+    justify-content: center;
+    padding: 12px max(16px, 2vw);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+}
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+}
+.mark {
+    width: 26px;
+    height: 26px;
+}
+.views {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.views button {
+    border: 0;
+    background: none;
+    padding: 7px 8px;
+    border-radius: 8px;
+    min-height: 36px;
+    text-align: left;
+    color: var(--soft);
+    font-weight: 500;
+}
+.views button:hover {
+    color: var(--ink);
+}
+.views button.on {
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 600;
+}
+.search {
+    position: relative;
+    flex: 0 1 820px;
+}
+.search input {
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 76px 10px 46px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    text-overflow: ellipsis;
+    font:
+        17px Inter,
+        system-ui,
+        sans-serif;
+}
+.search input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.search .glass {
+    position: absolute;
+    top: 14px;
+    left: 15px;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: var(--soft);
+    stroke-width: 2;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+.search kbd {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    padding: 1px 7px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--soft);
+    font: 12px/20px var(--mono);
+    pointer-events: none;
+}
+.search input:not(:placeholder-shown) {
+    padding-right: 14px;
+}
+.search input:not(:placeholder-shown) + kbd {
+    display: none;
+}
+#results {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    max-height: 70vh;
+    overflow: auto;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px #0003;
+    padding: 6px;
+}
+#results h4 {
+    margin: 8px 8px 4px;
+    font-size: 13px;
+    color: var(--soft);
+    font-weight: 600;
+}
+#results button {
+    display: flex;
+    align-items: baseline;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: none;
+    padding: 8px;
+    border-radius: 8px;
+    min-height: 44px;
+}
+#results button:hover,
+#results button:focus-visible {
+    background: var(--panel);
+}
+#results small,
+.links small {
+    display: block;
+    color: var(--soft);
+    font-family: var(--mono);
+    font-size: 12px;
+}
+#results h4 span {
+    font-weight: 400;
+}
+#results p {
+    margin: 8px;
+    color: var(--soft);
+}
+#banner {
+    background: var(--accent-soft);
+    color: var(--ink);
+    border-bottom: 1px solid var(--accent);
+    padding: 10px max(16px, 2vw);
+    white-space: pre-wrap;
+    font-size: 14px;
+}
+#banner b {
+    color: var(--accent);
+}
+/* Layout */
+.view {
+    flex: 1;
+    display: grid;
+    min-height: 0;
+    position: relative;
+}
+.view {
+    grid-template-columns: minmax(0, 1fr);
+}
+#scopes {
+    flex: 1;
+    min-height: 0;
+    padding: 0 10px 14px;
+    overflow: auto;
+}
+#scopes h3 {
+    font-size: 12px;
+    color: var(--soft);
+    font-weight: 600;
+    margin: 16px 8px 4px;
+}
+#scopes button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: none;
+    padding: 8px;
+    border-radius: 8px;
+    min-height: 40px;
+}
+#scopes button span {
+    margin-left: auto;
+    padding-left: 8px;
+    color: var(--soft);
+    font-size: 13px;
+}
+/* What a set depends on: folded away until asked for */
+#scopes details.deps > summary {
+    display: flex;
+    font-size: 12px;
+    color: var(--soft);
+    font-weight: 600;
+    margin: 16px 8px 4px;
+    cursor: pointer;
+    list-style: none;
+}
+#scopes details.deps > summary::-webkit-details-marker {
+    display: none;
+}
+#scopes details.deps > summary::after {
+    content: '▸';
+    margin-left: 6px;
+}
+#scopes details.deps[open] > summary::after {
+    content: '▾';
+}
+#scopes details.deps > summary span {
+    margin-left: 6px;
+    font-weight: 400;
+}
+#scopes button.on {
+    background: var(--panel);
+    font-weight: 600;
+}
+#scopes button.browse {
+    color: var(--soft);
+}
+/* A package: its short CID, and under it the modules it holds */
+.pk {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-style: normal;
+}
+.pk code {
+    font-size: 13px;
+}
+.pk small {
+    color: var(--soft);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#scopes button.add {
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 14px;
+}
+#canvas,
+#pcanvas,
+#mcanvas {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    position: relative;
+}
+.sym {
+    font-weight: 600;
+}
+.var {
+    font-style: italic;
+}
+.kw {
+    opacity: 0.8;
+}
+.empty {
+    color: var(--soft);
+    padding: 30px 0;
+}
+/* Nothing open: the window is the same, with nothing in it, and nothing to write in */
+#new-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+/* The footer: whether the IPFS node answers. */
+#foot {
+    flex: none;
+    display: flex;
+    padding: 2px 18px;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--soft);
+    font-size: 11px;
+}
+#link {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#link::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--edge);
+}
+#link[data-state='ok']::before {
+    background: var(--ok);
+}
+#link[data-state='bad']::before {
+    background: var(--bad);
+}
+#scopes button.ws {
+    font-weight: 500;
+}
+#scopes button.ws.cur {
+    background: var(--panel);
+    font-weight: 700;
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+#scopes button.ws span {
+    font-weight: 400;
+}
+@media (max-width: 860px) {
+    /* No room for a column: it is two rows, under the search. */
+    #app {
+        display: flex;
+        flex-direction: column;
+    }
+    #rail,
+    #main {
+        display: contents;
+    }
+    .top {
+        order: -2;
+    }
+    .rail-head,
+    #scopes {
+        order: -1;
+    }
+    .rail-head {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        padding: 8px;
+    }
+    .search kbd {
+        display: none;
+    }
+    .search input {
+        padding-right: 14px;
+    }
+    .views {
+        flex-direction: row;
+    }
+    #new-btn {
+        margin-left: auto;
+    }
+    #scopes {
+        flex: none;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        gap: 4px;
+        overflow-x: auto;
+        padding: 6px 8px;
+    }
+    #scopes h3 {
+        display: none;
+    }
+    #scopes button {
+        width: auto;
+        flex: none;
+        white-space: nowrap;
+        min-height: 36px;
+    }
+}
+@media (max-width: 720px) {
+    .view {
+        display: block;
+    }
+    /* The page scrolls here: the footer stays in sight. */
+    #foot {
+        position: sticky;
+        bottom: 0;
+        z-index: 10;
+    }
+}
