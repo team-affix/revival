@@ -32,6 +32,12 @@ describe('the module pop-up', () => {
         expect(html).toContain('data-id="d::Beliefs"');
     });
 
+    it('offers a first theorem before anything else in an empty module', () => {
+        const none = { k: 'read', axioms: 0, inferences: 0 } as const;
+        expect(modulePopup(view({ draft: {}, reading: none }))).toContain('class="primary" data-act="new-in"');
+        expect(modulePopup(view({ draft: {} }))).toContain('class="ghost" data-act="new-in"');
+    });
+
     it('says where a file is in its package, not in a deps folder it may not be in', () => {
         expect(modulePopup(view())).toContain('<code>Ethics/Kant.ul</code>');
         expect(modulePopup(view())).not.toContain('deps/');
@@ -42,7 +48,7 @@ describe('the module pop-up', () => {
             { k: 'needs', needs: ['…b'] },
             { k: 'getting', needs: ['…b'] },
             { k: 'broken', message: 'No' },
-            { k: 'lacks', name: 'M' },
+            { k: 'lacks' },
             { k: 'ambiguous', name: 'M', in: [pkg('x'), pkg('y')] },
             { k: 'blocked', by: beliefs },
             { k: 'misnamed', message: 'No' },
@@ -74,10 +80,11 @@ describe('the module pop-up', () => {
         expect(plain(blocked)).toContain("it depends on Beliefs, which can't be read. Nothing is wrong here.");
         expect(blocked).toContain('data-act="mod" data-id="d::Beliefs"');
         expect(plain(blocked)).not.toContain("Doesn't check");
-        expect(text(view({ reading: { k: 'ambiguous', name: 'M', in: [pkg('x'), pkg('y')] } }))).toContain(
+        expect(text(view({ name: 'M', reading: { k: 'ambiguous', name: 'M', in: [pkg('x'), pkg('y')] } }))).toContain(
             '2 packages hold a module named M: …x and …y.',
         );
-        expect(text(view({ reading: { k: 'lacks', name: 'M' } }))).toContain('it imports M, which nothing');
+        expect(text(view({ reading: { k: 'ambiguous', name: 'M', in: [] } }))).toContain('is in more than one package');
+        expect(text(view({ reading: { k: 'lacks' } }))).toContain('an import is missing');
         expect(text(view({ reading: { k: 'misnamed', message: 'my-notes' } }))).toContain("Can't be a module");
     });
 
@@ -113,7 +120,7 @@ describe('a Modules page with nothing in it', () => {
         expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain(node.api);
         expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain('data-act="node"');
         expect(noModules({ node: { ...node, error: 'x', unlisted: true }, packages: 0 })).toContain(
-            "answers, but doesn't let dpm list",
+            "answers, but doesn't let Revival list",
         );
         expect(noModules({ node, packages: 0 })).toContain('keeps no packages yet');
         expect(noModules({ node, packages: 1 })).toContain('The only package here holds no modules');

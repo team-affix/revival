@@ -37,8 +37,8 @@ export type ModuleReading =
     | { k: 'getting'; needs: string[]; cancel?: boolean }
     /** They aren't here. `why` is what came of fetching them; without it, that hasn't been tried, or was cancelled. */
     | { k: 'needs'; needs: string[]; why?: 'not-found' | 'no-node' }
-    /** It imports `name`, which nothing in the tree holds, and no package is missing that might. */
-    | { k: 'lacks'; name: string }
+    /** Nothing in the tree holds one of its imports, and no package is missing that might: `imports` says which. */
+    | { k: 'lacks' }
     /** Several packages in the tree hold a module called `name`: this one, or one it imports. */
     | { k: 'ambiguous'; name: string; in: PackageRef[] }
     /** A module it imports, directly or not, couldn't be read. Nothing is wrong with this one. */
@@ -120,7 +120,9 @@ function readingLine(m: ModuleView): string {
         return `<div class="mod-reading bad" role="status"><b>Doesn't check</b>: <code>${where}</code>.<pre>${esc(r.message)}</pre></div>`;
     }
     const cant = (why: string) => `<div class="mod-reading wait" role="status"><b>Can't be read</b>: ${why}</div>`;
-    if (r.k === 'lacks') return cant(`it imports <code>${esc(r.name)}</code>, which nothing it can use holds.`);
+    if (r.k === 'lacks') return cant('an import is missing.');
+    // Which import, and why, is under Imports: only the module's own name needs saying here.
+    if (r.k === 'ambiguous' && r.name !== m.name) return cant('an import is in more than one package.');
     if (r.k === 'ambiguous')
         return cant(
             `${r.in.length} packages hold a module named <code>${esc(r.name)}</code>: ${list(r.in.map(pkgLink))}.`,
@@ -168,12 +170,13 @@ function deleting(m: ModuleView): string {
 /** One module: whether it could be read, what it imports and what imports it, then the rest behind More. */
 export function modulePopup(m: ModuleView): string {
     const theorems = m.theorems ?? [];
+    const empty = m.reading.k === 'read' && !m.reading.axioms && !m.reading.inferences;
     const actions =
-        (m.reading.k === 'read' && !m.showing && m.reading.axioms + m.reading.inferences > 0
+        (m.reading.k === 'read' && !m.showing && !empty
             ? `<button type="button" class="primary" data-act="mod-theorems" data-id="${esc(m.id)}">Show its theorems</button>`
             : '') +
         (m.draft && m.reading.k !== 'misnamed'
-            ? `<button type="button" class="ghost" data-act="new-in" data-name="${esc(m.name)}">+ New theorem here</button>`
+            ? `<button type="button" class="${empty ? 'primary' : 'ghost'}" data-act="new-in" data-name="${esc(m.name)}">+ New theorem here</button>`
             : '');
     return (
         `<div class="side-head"><span class="badge mod">Module</span><span class="grow"></span>` +
@@ -182,11 +185,11 @@ export function modulePopup(m: ModuleView): string {
         (m.about ? `<p class="desc">${esc(m.about)}</p>` : '') +
         readingLine(m) +
         (actions ? `<div class="btn-row">${actions}</div>` : '') +
-        `<dl class="facts mod-links"><dt>Imports</dt><dd>${imports(m)}</dd>` +
+        `<dl class="facts mod-links"><dt>Package</dt><dd>${pkgLink(m.pkg)}</dd>` +
+        `<dt>Imports</dt><dd>${imports(m)}</dd>` +
         `<dt>Imported by</dt><dd>${m.importedBy.length ? `<div class="chips">${m.importedBy.map(chip).join('')}</div>` : 'nothing'}</dd></dl>` +
         `<details class="more" data-more="module"${m.more ? ' open' : ''}><summary>More</summary>` +
-        `<dl class="facts"><dt>Package</dt><dd>${pkgLink(m.pkg)}</dd>` +
-        `<dt>File</dt><dd><code>${esc(m.file)}</code></dd></dl>` +
+        `<dl class="facts"><dt>File</dt><dd><code>${esc(m.file)}</code></dd></dl>` +
         (theorems.length
             ? `<h3>${count(theorems.length, 'theorem')}</h3><ul class="links">${theorems
                   .map(

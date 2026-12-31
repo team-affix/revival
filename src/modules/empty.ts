@@ -23,7 +23,7 @@ export function noModules({ node, packages, draft }: NothingToDraw): string {
     if (!node) return `<p>Looking in your IPFS node…</p>`;
     if (node.unlisted)
         return (
-            `<p>Your IPFS node answers, but doesn't let dpm list what it keeps. The modules of a draft show here too: open or make one.</p>` +
+            `<p>Your IPFS node answers, but doesn't let Revival list what it keeps. The modules of a draft show here too: open or make one.</p>` +
             `<div class="btn-row">${open}${button('node', 'Try again', 'ghost')}</div>`
         );
     if (node.error)
