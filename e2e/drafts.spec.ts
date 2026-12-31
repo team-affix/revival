@@ -42,7 +42,7 @@ fresh('makes a new draft in the drafts folder, with what it depends on installed
     expect(await pack(page)).toMatch(/^bafy/);
 });
 
-fresh('a new draft has no modules: its first theorem asks for one, which unilog.json then lists', async ({ page }) => {
+fresh('a new draft has no modules: its first theorem makes one, which unilog.json then lists', async ({ page }) => {
     await page.locator('#scopes [data-act="open-ws"]').click();
     const area = drafts();
     await page.locator('#side [data-act="new-pkg"]').click();
@@ -56,12 +56,16 @@ fresh('a new draft has no modules: its first theorem asks for one, which unilog.
         (JSON.parse(fs.readFileSync(path.join(dir, 'unilog.json'), 'utf8')) as { check: string[] }).check;
     expect(fs.readdirSync(dir).filter((f) => f.endsWith('.ul'))).toEqual([]);
     expect(check()).toEqual([]);
-    await expect(page.locator('#form h2')).toHaveText('New module in notes');
-    await expect(page.locator('#m-status')).toHaveText('Give it a name.');
-    await page.fill('#m-name', 'Ethics.Stances');
-    await page.locator('#m-add').click();
+    await expect(page.locator('#form h2')).toHaveText('New theorem in notes');
+    await expect(page.locator('#f-module')).toHaveValue('Notes');
+    await page.fill('#f-name', 'harm_is_wrong');
+    await page.fill('#f-prop', '\\X. harms X => wrong X');
+    await page.fill('#f-module', 'Ethics..Stances');
+    await expect(page.locator('#f-add')).toBeDisabled();
+    await page.fill('#f-module', 'Ethics.Stances');
+    await page.locator('#f-add').click();
     await expect(page.locator('#scopes')).toContainText('Ethics.Stances');
-    expect(fs.existsSync(path.join(dir, 'Ethics', 'Stances.ul'))).toBe(true);
+    expect(fs.readFileSync(path.join(dir, 'Ethics', 'Stances.ul'), 'utf8')).toContain('harm_is_wrong');
     expect(check()).toEqual(['Ethics/Stances.ul']);
 });
 
@@ -156,7 +160,8 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
 
     const rebase = async (to: string) => {
         await page.locator('#pack-status [data-act="pkg-of"]').click();
-        await page.locator(`#pstage .node[data-id="${root}"] .body`).click({ force: true });
+        // Not forced: the graph may still be gliding to where it goes, and a forced click lands where the node was.
+        await page.locator(`#pstage .node[data-id="${root}"] .body`).click();
         await page.locator('#pside [data-act="rebase"]').click();
         await page.locator(`#r-from input[value="${ETHICS_CORE}"]`).check();
         await page.locator(`#r-to input[value="${to}"]`).check();

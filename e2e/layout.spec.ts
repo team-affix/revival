@@ -40,7 +40,8 @@ async function settled(page: Page, name: string): Promise<number[]> {
     let last: number[] = [];
     await expect
         .poll(async () => {
-            const b = (await node.first().boundingBox())!;
+            // The theorem's own mark: its name may show, or change sides, when it is clicked.
+            const b = (await node.first().locator('.body').boundingBox())!;
             const now = [Math.round(b.x), Math.round(b.y)];
             const same = now.join() === last.join();
             last = now;
@@ -62,6 +63,8 @@ test('clicking a theorem leaves the graph where it is', async ({ page }) => {
 
 test('the pop-up follows what it is about when the graph moves', async ({ page }) => {
     test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
+    // All of the graph, so that there is room beside the theorem on a narrow window too.
+    await page.locator('#stage').dblclick({ position: { x: 5, y: 5 } });
     await settled(page, 'lie_is_wrong');
     await clickTheorem(page, 'lie_is_wrong');
     const pop = page.locator('#side');
@@ -69,16 +72,16 @@ test('the pop-up follows what it is about when the graph moves', async ({ page }
     await settled(page, 'lie_is_wrong');
     const before = (await pop.boundingBox())!;
     const node = (await page.locator('#stage .node.sel').first().boundingBox())!;
-    // Pan the graph by dragging its background, from just above the theorem.
+    // Pan the graph by dragging it, from just above the theorem. Upwards: a tall pop-up has no room to go down.
     await page.mouse.move(node.x + node.width / 2, node.y - 40);
     await page.mouse.down();
-    await page.mouse.move(node.x + node.width / 2 - 60, node.y + 20, { steps: 8 });
+    await page.mouse.move(node.x + node.width / 2 - 60, node.y - 80, { steps: 8 });
     await page.mouse.up();
     await expect
         .poll(async () => {
             const after = (await pop.boundingBox())!;
             // Within a pixel: the pop-up is placed on whole pixels.
-            return Math.abs(after.x - before.x + 60) <= 1 && Math.abs(after.y - before.y - 60) <= 1;
+            return Math.abs(after.x - before.x + 60) <= 1 && Math.abs(after.y - before.y + 40) <= 1;
         })
         .toBe(true);
 });
@@ -154,4 +157,26 @@ test('the arrow keys go through what a search finds; Enter goes into its pop-up,
     await expect(page.locator('#side')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(node).toBeFocused();
+});
+
+test('the pop-up covers less of what a theorem rests on, given room on both sides', async ({ page }) => {
+    test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.locator('#stage').dblclick({ position: { x: 5, y: 5 } });
+    await settled(page, 'lie_is_wrong');
+    await clickTheorem(page, 'lie_is_wrong');
+    await expect(page.locator('#side')).toBeVisible();
+    const [covered, other] = await page.evaluate(() => {
+        const p = document.querySelector('#side')!.getBoundingClientRect();
+        const n = document.querySelector('#stage .node.sel .body')!.getBoundingClientRect();
+        const mirrored = p.left > n.left ? n.left - 14 - p.width : n.right + 14;
+        const at = (left: number) =>
+            Array.from(document.querySelectorAll('#stage .node.hl .body')).filter((e) => {
+                const b = e.getBoundingClientRect();
+                const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+                return x > left && x < left + p.width && y > p.top && y < p.bottom;
+            }).length;
+        return [at(p.left), at(mirrored)];
+    });
+    expect(covered).toBeLessThan(other!);
 });

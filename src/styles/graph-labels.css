@@ -1,0 +1,28 @@
+/* Names in the graphs (src/ui/graph.ts, which imports this). A name keeps its size on screen however far out the graph
+   is zoomed, and is shown when there is room for it: one without room is `crowded`.
+
+   This replaces, in src/style.css, the rule `.stage.far .node:not(.sel):not(.hl):not(:hover) .label`, which hid every
+   name below one zoom. Nothing sets `far` any more, so that rule can go. */
+.stage .hull-label,
+.node .sub {
+    transition: opacity 0.2s;
+}
+/* Wide enough an edge to part a name from the lines behind it. */
+.stage .hull-label,
+.node :is(.label, .sub) {
+    stroke-width: 6px;
+}
+/* What the pointer or the keyboard is on says its name all the same. (Important: src/style.css sets how faint some
+   names are, by the graph they are in.) */
+.stage .node:not(:hover, :focus-visible) text.crowded,
+.stage .hull-label.crowded:not(:focus-visible) {
+    opacity: 0 !important;
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    .stage .hull-label,
+    .node .label,
+    .node .sub {
+        transition: none;
+    }
+}

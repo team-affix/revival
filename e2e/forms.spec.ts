@@ -26,7 +26,9 @@ fresh('only Cancel throws away what was typed', async ({ page }) => {
     await openBeliefs(page);
     await page.locator('#new-btn').click();
     await page.fill('#f-name', 'half_written');
+    await expect(page.locator('#new-btn small')).toHaveCount(0);
     await page.locator('#side .x').click();
+    await expect(page.locator('#new-btn')).toContainText('one is unfinished');
     // Other forms in between, and an edit of its own.
     await edit(page);
     await page.fill('#f-desc', 'Half an edit.');
@@ -37,6 +39,7 @@ fresh('only Cancel throws away what was typed', async ({ page }) => {
     await expect(page.locator('#f-desc')).toHaveValue('Half an edit.');
     await page.locator('#new-btn').click();
     await expect(page.locator('#f-name')).toHaveValue('half_written');
+    await expect(page.locator('#new-btn small')).toHaveCount(0);
     await page.locator('#side .actions [data-act="cancel"]').click();
     await page.locator('#new-btn').click();
     await expect(page.locator('#f-name')).toHaveValue('');
@@ -71,4 +74,23 @@ fresh('an edit of a theorem that has gone can be added as a new one', async ({ p
     await page.locator('#side [data-act="mine"]').click();
     await page.locator('#f-add').click();
     await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('honesty_matters : mine now;');
+});
+
+fresh("a form's message and buttons are always in the window", async ({ page }) => {
+    await openBeliefs(page);
+    for (const size of [
+        { width: 1000, height: 420 },
+        { width: 390, height: 700 },
+    ]) {
+        await page.setViewportSize(size);
+        await page.locator('#new-btn').click();
+        await page.fill('#f-name', 'x');
+        await page.fill('#f-prop', 'nothing_of (');
+        await expect(page.locator('#f-status')).not.toBeEmpty();
+        for (const top of [0, 10000]) {
+            await page.locator('#side').evaluate((el, y) => (el.scrollTop = y), top);
+            for (const at of ['#f-status', '#f-add']) await expect(page.locator(at)).toBeInViewport({ ratio: 1 });
+        }
+        await page.locator('#side .actions [data-act="cancel"]').click();
+    }
 });

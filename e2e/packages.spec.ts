@@ -29,6 +29,7 @@ test('draws each package once, as a box, with an arrow to each package it depend
     // A theorem both sets hold is drawn once.
     await expect(page.locator('#stage .node').filter({ hasText: /^lying_is_wrong$/ })).toHaveCount(1);
     const cid = depsOf('my-beliefs')[0]!;
+    await page.locator('#stage').dblclick({ position: { x: 5, y: 5 } }); // all of it, not just the draft
     await page.locator('#stage .hull-label.pkg', { hasText: short(cid) }).click();
     await expect(page.locator('#v-packages')).toHaveClass(/on/);
     await expect(page.locator('#pside code.cid')).toHaveText(cid);
@@ -38,9 +39,13 @@ test("works in another draft from its box's name, and in a dependency only it ho
     page,
 }) => {
     await expect(page.locator('#scopes .ws.cur')).toContainText('my-beliefs');
+    // Opened on my-beliefs: a double click on the background shows the rest.
+    await page.locator('#stage').dblclick({ position: { x: 5, y: 5 } });
     await page.locator('#stage .hull-label.box-label', { hasText: 'kant-vs-mill' }).click();
     await expect(page.locator('#scopes .ws.cur')).toContainText('kant-vs-mill');
+    await page.locator('#stage').dblclick({ position: { x: 5, y: 5 } });
     await page.locator('#stage .hull-label.box-label', { hasText: 'my-beliefs' }).click();
+    await page.locator('#stage').dblclick({ position: { x: 5, y: 5 } });
     // Ethics.Mill is only in kant-vs-mill's set: choosing one of its theorems works there.
     await page
         .locator('#stage .node')

@@ -62,13 +62,14 @@ test('+ New theorem with nothing open starts a draft, keeps what was typed, and 
     await expect(page.locator('#k-name')).toHaveValue('first-thoughts');
     await chooseArea(page, area);
     await page.locator('#k-add').click();
-    // It has no modules yet, and a theorem needs one to go in.
-    await expect(page.locator('#form h2')).toHaveText('New module in first-thoughts');
+    // It has no modules yet: the first theorem makes one, named after the draft unless it is changed.
+    await expect(page.locator('#form h2')).toHaveText('New theorem in first-thoughts');
+    await expect(page.locator('#f-module')).toHaveValue('FirstThoughts');
     // Something typed is kept: the set's name does nothing. Nothing typed, and it shows the set.
-    await page.fill('#m-name', 'Notes');
+    await page.fill('#f-name', 'notes');
     await setPanel(page);
-    await expect(page.locator('#m-name')).toHaveValue('Notes');
-    await page.fill('#m-name', '');
+    await expect(page.locator('#f-name')).toHaveValue('notes');
+    await page.fill('#f-name', '');
     await setPanel(page);
     await expect(page.locator('#side [data-act="pack"]')).toBeVisible();
 });
