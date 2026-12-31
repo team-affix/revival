@@ -13,6 +13,7 @@ import type {
     Package,
     RebaseEvent,
 } from '../model/packages';
+import { CID_END, shortCid } from '../model/packages';
 import {
     appendDecl,
     declText,
@@ -94,7 +95,7 @@ export function startApp(host: Host): void {
     // depend on is fixed by its CID. Nothing here is ever changed in place: a change is written to disk, and the
     // folder is read again.
     const locals = new Map<string, Folder>();
-    let FIRST = ''; // the first folder opened, which gets the fire colour
+    let FIRST = ''; // the first folder opened, which gets the accent colour
     let MINE = ''; // the root of the belief set being worked in: one of the open ones, or none while none is open
     const isLocal = (n: string) => locals.has(n);
     const local = (n: string): Folder => {
@@ -189,13 +190,14 @@ export function startApp(host: Host): void {
               : `deps/${cidOf(name)}/${localPath(file)}`;
     };
     // A package has no name of its own, only its CID, so Revival shows it by its CID, with the modules it holds
-    // beside it. An open folder isn't published, so it has no CID yet: its folder name stands for it. Every CID
-    // DPM makes starts with "bafybei", so a short CID shows its end.
+    // beside it. An open folder isn't published, so it has no CID yet: its folder name stands for it.
     const modulesOf = (name: string) => Object.keys(filesOf(name)).map(moduleOfPath).sort();
-    const cidTag = (cid: string) => `${cid.slice(0, 4)}…${cid.slice(-6)}`;
+    /** A whole CID, with the end that its short form shows standing out. */
+    const wholeCid = (cid: string) =>
+        `<code class="cid">${esc(cid.slice(0, -CID_END))}<b>${esc(cid.slice(-CID_END))}</b></code>`;
     // An open folder is a draft: a package that can still be edited, and has no CID until it is published.
-    const shortCid = (name: string) => (isLocal(name) ? 'draft' : cidTag(cidOf(name)));
-    const titleOf = (name: string) => (isLocal(name) ? name : shortCid(name));
+    const tagOf = (name: string) => (isLocal(name) ? 'draft' : shortCid(cidOf(name)));
+    const titleOf = (name: string) => (isLocal(name) ? name : tagOf(name));
     /** The modules a package holds itself, not those of the packages it depends on. */
     const holds = (name: string, most = 3) => {
         const ms = modulesOf(name);
@@ -210,7 +212,7 @@ export function startApp(host: Host): void {
               ? packages.length + [...locals.keys()].filter((n) => n !== FIRST).indexOf(name)
               : packages.findIndex((p) => p.cid === name);
     const colorOf = (name: string): string =>
-        name === FIRST ? 'var(--fire)' : PALETTE[colorIndex(name) % PALETTE.length]!;
+        name === FIRST ? 'var(--accent)' : PALETTE[colorIndex(name) % PALETTE.length]!;
 
     /** Loads a tree with Unilog: every module in every package of it is held, not only what is imported. */
     function loadTree(root: string, mine: Files = state.files): Load {
@@ -860,7 +862,7 @@ export function startApp(host: Host): void {
                 .map((m) => {
                     const ds = groups.get(m)!;
                     const pkg = pkgOf(ds[0]!);
-                    const where = pkg === MINE ? MINE : `${browse ? 'pinned' : 'deps'}/${shortCid(pkg)}`;
+                    const where = pkg === MINE ? MINE : `${browse ? 'pinned' : 'deps'}/${tagOf(pkg)}`;
                     return (
                         `<section class="mod"><div class="mod-head">${dot(pkg)}<b>${esc(m)}</b><span>${esc(where)}</span></div><div class="grid">` +
                         ds.map((d) => card(d, browse, rel)).join('') +
@@ -907,7 +909,7 @@ export function startApp(host: Host): void {
         const pkgs = decls.length ? [...new Set(decls.map(pkgOf))] : [MINE];
         const ax = decls.filter((d) => d.kind === 'axiom').length;
         const pkgLine = (p: string) =>
-            `${dot(p)}${p === MINE ? `${esc(titleOf(MINE))} (this draft)` : isLocal(p) ? esc(p) : `<code>${esc(shortCid(p))}</code>`}`;
+            `${dot(p)}${p === MINE ? `${esc(titleOf(MINE))} (this draft)` : isLocal(p) ? esc(p) : `<code>${esc(tagOf(p))}</code>`}`;
         const link = (d: Theorem) =>
             `<li><button type="button" data-key="${esc(d.key)}">${dot(pkgOf(d))}<span>${reading(d.view || d.prop)}<small>${esc(d.name)}${d.kind === 'axiom' ? '' : ' · ∴'}</small></span></button></li>`;
         const mineModule =
@@ -1158,7 +1160,7 @@ export function startApp(host: Host): void {
                         ? `<h3>Proof, step by step</h3><div class="steps">${steps(d.proof, (k) => L.byKey.get(k))}</div>`
                         : '') +
                     `<dl class="facts"><dt>Module</dt><dd>${esc(d.module)}</dd>` +
-                    `<dt>Package</dt><dd>${dot(pkg)}${isLocal(pkg) ? `${esc(pkg)}${mine ? ' (this draft)' : ''}` : `<code>${esc(shortCid(pkg))}</code>`}</dd><dt>File</dt><dd><code>${esc(relFile(d.file))}:${d.line}</code></dd></dl>` +
+                    `<dt>Package</dt><dd>${dot(pkg)}${isLocal(pkg) ? `${esc(pkg)}${mine ? ' (this draft)' : ''}` : `<code>${esc(tagOf(pkg))}</code>`}</dd><dt>File</dt><dd><code>${esc(relFile(d.file))}:${d.line}</code></dd></dl>` +
                     (d.kind === 'axiom'
                         ? ''
                         : `<h3>Rests on ${rests.length} axiom${rests.length === 1 ? '' : 's'}</h3><ul class="links">${rests.map(link).join('')}</ul>`) +
@@ -2087,7 +2089,7 @@ export function startApp(host: Host): void {
     const packedLine = (r: string) => {
         const cid = state.packed.get(r);
         return cid
-            ? `<p class="status ok" id="pack-status">Packed as <code class="cid">${esc(cid)}</code> <button type="button" class="ghost small" data-act="pkg-of" data-pkg="${esc(cid)}">Show it</button><button type="button" class="ghost small" data-copy="${esc(cid)}">Copy CID</button></p>`
+            ? `<p class="status ok" id="pack-status">Packed as ${wholeCid(cid)} <button type="button" class="ghost small" data-act="pkg-of" data-pkg="${esc(cid)}">Show it</button><button type="button" class="ghost small" data-copy="${esc(cid)}">Copy CID</button></p>`
             : `<p class="status" id="pack-status" aria-live="polite"></p>`;
     };
 
@@ -2194,7 +2196,7 @@ export function startApp(host: Host): void {
             if (e.k === 'made' && li) {
                 done++;
                 li.className = 'ok';
-                li.querySelector('span')!.innerHTML = `checks: now <code class="cid">${esc(cidTag(e.made))}</code>`;
+                li.querySelector('span')!.innerHTML = `checks: now <code class="cid">${esc(shortCid(e.made))}</code>`;
                 progress();
             }
             if (e.k === 'failed' && li) {
@@ -2211,7 +2213,7 @@ export function startApp(host: Host): void {
                 formStatus(
                     'r-status',
                     'ok',
-                    `Done: ${total} package${total === 1 ? '' : 's'} rebuilt. The new ${titleOf(root)} is ${cidTag(e.root)}.`,
+                    `Done: ${total} package${total === 1 ? '' : 's'} rebuilt. The new ${titleOf(root)} is ${shortCid(e.root)}.`,
                 );
                 steps.insertAdjacentHTML(
                     'afterend',
@@ -2400,7 +2402,7 @@ export function startApp(host: Host): void {
             `</div>` +
             more(
                 'package',
-                `<dl class="facts">${isLocal(n) ? `<dt>Folder</dt><dd><code>${esc(local(n).path)}</code></dd>` : `<dt>CID</dt><dd><code class="cid">${esc(cidOf(n))}</code> <button type="button" class="ghost small" data-copy="${esc(cidOf(n))}">Copy</button></dd>`}` +
+                `<dl class="facts">${isLocal(n) ? `<dt>Folder</dt><dd><code>${esc(local(n).path)}</code></dd>` : `<dt>CID</dt><dd>${wholeCid(cidOf(n))} <button type="button" class="ghost small" data-copy="${esc(cidOf(n))}">Copy</button></dd>`}` +
                     `<dt>Axioms</dt><dd>${ax}</dd><dt>Inferences</dt><dd>${decls.length - ax}</dd>` +
                     `<dt>Modules</dt><dd>${mods.length ? `<div class="chips">${mods.map((m) => `<button type="button" class="chip" data-act="mod" data-id="${esc(modId(n, m))}">${esc(m)}</button>`).join('')}</div>` : 'none'}</dd>` +
                     `<dt>Depends on</dt><dd>${depsOf(n).length ? `<div class="chips">${depsOf(n).map(pkgChip).join('')}</div>` : 'nothing'}</dd>` +

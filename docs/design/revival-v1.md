@@ -512,8 +512,8 @@ right from the open package, and pinned packages outside the tree float in a ban
 
 - **Names.** A package has no name of its own: it is its CID. So Revival shows a package by its CID, with the
   modules it holds itself under it (`Ethics.Kant`): not those of the packages it depends on, which have nodes
-  of their own. Every CID DPM makes starts with `bafybei`, so the short form shows its end (`bafy…k5uqru`);
-  the full CID is in the package's details. An open folder isn't published, so it has no CID yet: it is
+  of their own. Every CID DPM makes starts with `bafybei`, so the short form leaves the start out and shows its
+  end (`…srk5uqru`); the full CID is in the package's details, with that end standing out. An open folder isn't published, so it has no CID yet: it is
   named by its folder.
 - **Your tree.** The open package is the root, and every package it depends on is a node, with arrows from
   each package to what it depends on. Every node in the tree is believed. A node's size shows how many

@@ -12,6 +12,14 @@ export interface Package {
     files: Files;
 }
 
+/** How many characters a CID's short form shows. */
+export const CID_END = 8;
+/**
+ * A CID, short: its end. Every CID DPM makes starts with "bafybei", which only says how the CID is written (its
+ * version, and the kind and length of its hash), so the start tells no two packages apart.
+ */
+export const shortCid = (cid: string): string => `…${cid.slice(-CID_END)}`;
+
 /** A package folder on this computer, opened as a belief set. It isn't published, so its folder name stands for it. */
 export interface Folder {
     name: string;

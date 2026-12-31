@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fetchTree, install, isCid, Kubo, readManifest, writeManifest } from '@team-affix/dpm';
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
 import type { Files, NodeLink, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
+import { shortCid } from '../src/model/packages';
 import { load } from '../src/unilog';
 import { unilogFiles } from './disk';
 
@@ -26,8 +27,6 @@ class Node extends Kubo {
 function node(timeout?: string): Node {
     return Object.setPrototypeOf(ClientConfig.load().kubo(timeout), Node.prototype) as Node;
 }
-
-const short = (cid: string) => `${cid.slice(0, 4)}…${cid.slice(-6)}`;
 
 // A CID's content never changes, so a package read once is kept for as long as Revival runs. So is the fact that a
 // pin isn't a DPM package.
@@ -178,7 +177,7 @@ export async function rebase(root: string, from: string, to: string, say: (e: Re
         if (!reaches.has(c)) reaches.set(c, depsOf(c).some(reachesFrom));
         return reaches.get(c)!;
     };
-    if (!reachesFrom(root)) throw new Error(`${short(root)} doesn't depend on ${short(from)}, directly or not.`);
+    if (!reachesFrom(root)) throw new Error(`${shortCid(root)} doesn't depend on ${shortCid(from)}, directly or not.`);
     const order: string[] = [];
     const visit = (c: string) => {
         if (order.includes(c)) return;
@@ -216,7 +215,7 @@ export async function rebase(root: string, from: string, to: string, say: (e: Re
             if (problem) {
                 const where = problem.file?.replace(
                     /^\/p\/([^/]+)\//,
-                    (_m, n: string) => `${short(n === 'new' ? cid : n)}/`,
+                    (_m, n: string) => `${shortCid(n === 'new' ? cid : n)}/`,
                 );
                 const message = problem.message.replace(/^\/p\/[^:]+:\d+:\d+: /, '');
                 say({

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { shortCid as short } from '../src/model/packages';
 import { expect, more, test } from './fixtures';
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) <= 720, 'Checked on wide windows; layout.spec checks phones.');
@@ -6,7 +7,6 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) <= 720, 'Checked on wide wind
 /** What samples/sets/<set>/dpm.json says the folder depends on: the real CIDs, read from disk. */
 const depsOf = (set: string) =>
     (JSON.parse(fs.readFileSync(`samples/sets/${set}/dpm.json`, 'utf8')) as { deps: string[] }).deps;
-const short = (cid: string) => `${cid.slice(0, 4)}…${cid.slice(-6)}`;
 
 test('shows each dependency by the CID in dpm.json, with the modules it holds', async ({ page }) => {
     const deps = page.locator('#scopes button[data-scope="package"]');
@@ -14,6 +14,7 @@ test('shows each dependency by the CID in dpm.json, with the modules it holds', 
     const cids = await deps.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-name')));
     for (const cid of depsOf('my-beliefs')) expect(cids).toContain(cid);
     const kant = deps.filter({ hasText: 'Ethics.Kant' });
+    await expect(kant.locator('code')).toHaveText('…srk5uqru');
     await expect(kant.locator('code')).toHaveText(short((await kant.getAttribute('data-name'))!));
 });
 

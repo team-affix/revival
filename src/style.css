@@ -7,18 +7,20 @@
     --ink: light-dark(#15171c, #e9eaef);
     --soft: light-dark(#5d6270, #9aa0ae);
     --ax: light-dark(#2f3ca8, #6b7be0);
-    --fire: light-dark(#e8461b, #ff6a3d);
-    --fire-soft: light-dark(#fff0ea, #3a1f17);
+    --accent: light-dark(#0066ff, #1fb2ff);
+    --accent-soft: light-dark(#eaf3ff, #0d2a42);
+    /* Text on a fill of any of these colours. */
+    --on: light-dark(#ffffff, #0b1016);
     --ok: light-dark(#1d7a46, #5fd193);
     --bad: light-dark(#b3261e, #ff8a80);
-    /* One colour per package. This package is always --fire. */
-    --p1: light-dark(#3d4bc4, #7b88f0);
-    --p2: light-dark(#0f8a7e, #3cc9b6);
-    --p3: light-dark(#8a3fb8, #c08ae8);
-    --p4: light-dark(#a86a12, #e0a84a);
-    --p5: light-dark(#1f6fb7, #5aa7ec);
-    --p6: light-dark(#b83f6a, #ec7aa3);
-    --p7: light-dark(#4f7a1f, #9ccf5f);
+    /* One colour per package. The first open folder is always --accent, so none of these is a blue. */
+    --p1: light-dark(#8a3fb8, #c08ae8);
+    --p2: light-dark(#007d78, #35cfb0);
+    --p3: light-dark(#927000, #ecd54a);
+    --p4: light-dark(#c22f6e, #f277a8);
+    --p5: light-dark(#5b6678, #a7b1c4);
+    --p6: light-dark(#4c8500, #8fd13f);
+    --p7: light-dark(#8a4b36, #c99a80);
     --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 }
 :root[data-theme='light'] {
@@ -63,7 +65,7 @@ button {
     cursor: pointer;
 }
 :focus-visible {
-    outline: 2px solid var(--fire);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
 code,
@@ -119,7 +121,7 @@ input,
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #ffb38f, var(--fire) 60%, #a32a0b);
+    background: radial-gradient(circle at 35% 35%, #b8ecff, var(--accent) 60%, #0038a8);
 }
 .views {
     display: flex;
@@ -165,8 +167,8 @@ input,
     font-weight: 600;
 }
 .primary {
-    background: var(--fire);
-    color: #fff;
+    background: var(--accent);
+    color: var(--on);
     border: 0;
 }
 .primary:disabled {
@@ -189,7 +191,7 @@ input,
     border: 0;
     background: none;
     padding: 0;
-    color: var(--fire);
+    color: var(--accent);
     text-decoration: underline;
     font-size: inherit;
 }
@@ -242,15 +244,15 @@ input,
 }
 
 #banner {
-    background: var(--fire-soft);
+    background: var(--accent-soft);
     color: var(--ink);
-    border-bottom: 1px solid var(--fire);
+    border-bottom: 1px solid var(--accent);
     padding: 10px max(16px, 2vw);
     white-space: pre-wrap;
     font-size: 14px;
 }
 #banner b {
-    color: var(--fire);
+    color: var(--accent);
 }
 
 /* Layout */
@@ -344,7 +346,7 @@ input,
     white-space: nowrap;
 }
 #scopes button.add {
-    color: var(--fire);
+    color: var(--accent);
     font-weight: 600;
     font-size: 14px;
 }
@@ -405,8 +407,8 @@ input,
 }
 /* The box drawn with shift and a drag, to select the theorems in it. */
 .select-box {
-    fill: color-mix(in srgb, var(--fire) 10%, transparent);
-    stroke: var(--fire);
+    fill: color-mix(in srgb, var(--accent) 10%, transparent);
+    stroke: var(--accent);
     stroke-width: 1;
     stroke-dasharray: 4 3;
 }
@@ -417,7 +419,7 @@ input,
     transition: opacity 0.2s;
 }
 .stage .link.hl {
-    stroke: var(--fire);
+    stroke: var(--accent);
     stroke-width: 2.2;
 }
 .stage .link.dim {
@@ -431,7 +433,7 @@ input,
     fill: var(--edge);
 }
 .arrowhead.hl {
-    fill: var(--fire);
+    fill: var(--accent);
 }
 .hull circle {
     fill: var(--c);
@@ -502,6 +504,9 @@ code.cid {
     font-size: 11px;
     overflow-wrap: anywhere;
     color: var(--soft);
+}
+code.cid b {
+    color: var(--ink);
 }
 .chip.missing {
     color: var(--soft);
@@ -629,7 +634,7 @@ body.composing #stage .node {
     stroke-width: 3;
 }
 .node.p.root .body {
-    fill: var(--fire);
+    fill: var(--accent);
 }
 .node.p.tree .body {
     fill: var(--c);
@@ -645,7 +650,7 @@ body.composing #stage .node {
     stroke-dasharray: none;
 }
 .node.p .count {
-    fill: #fff;
+    fill: var(--on);
     font:
         700 13px Inter,
         system-ui,
@@ -707,7 +712,7 @@ body.composing #stage .node {
     margin-top: 4px;
     font-style: normal;
     font-weight: 600;
-    color: light-dark(#ffb38f, #c2410c);
+    color: light-dark(#7cc8ff, #0057d9);
 }
 
 /* Cards */
@@ -779,7 +784,7 @@ body.composing #stage .node {
 }
 .card.ax {
     background: var(--c);
-    color: #fff;
+    color: var(--on);
     border: 0;
     border-radius: 26px;
 }
@@ -817,8 +822,8 @@ body.composing #stage .node {
     left: 14px;
     font-size: 11px;
     font-weight: 600;
-    background: var(--fire);
-    color: #fff;
+    background: var(--accent);
+    color: var(--on);
     padding: 0 7px;
     border-radius: 99px;
 }
@@ -827,7 +832,7 @@ body.composing #stage .node {
 }
 @keyframes flash {
     from {
-        box-shadow: 0 0 0 10px var(--fire);
+        box-shadow: 0 0 0 10px var(--accent);
     }
     to {
         box-shadow: 0 0 0 0 transparent;
@@ -915,7 +920,7 @@ body.composing #stage .node {
 .badge.ax,
 .badge.tree {
     background: var(--c);
-    color: #fff;
+    color: var(--on);
 }
 .badge.inf {
     border: 2px solid var(--c);
@@ -926,8 +931,8 @@ body.composing #stage .node {
     color: var(--soft);
 }
 .badge.root {
-    background: var(--fire);
-    color: #fff;
+    background: var(--accent);
+    color: var(--on);
 }
 .badge.mod {
     border: 2px solid var(--ink);
@@ -980,7 +985,7 @@ p.desc {
 .formal button {
     border: 0;
     background: none;
-    color: var(--fire);
+    color: var(--accent);
     font-weight: 600;
     font-size: 13px;
     padding: 0 4px;
@@ -1137,7 +1142,7 @@ pre.src {
     margin: 10px 0 0;
     padding: 8px 10px;
     border-radius: 10px;
-    background: var(--fire-soft);
+    background: var(--accent-soft);
     font-size: 13px;
 }
 p.fixed {
@@ -1188,7 +1193,7 @@ p.fixed span {
     border-left: 4px solid var(--ok);
 }
 .imp {
-    border-left: 4px solid var(--fire);
+    border-left: 4px solid var(--accent);
 }
 .infer > span {
     font-size: 13px;
@@ -1221,8 +1226,8 @@ p.fixed span {
     border: 1px solid var(--line);
 }
 #f-symbols span.new {
-    border-color: var(--fire);
-    color: var(--fire);
+    border-color: var(--accent);
+    color: var(--accent);
 }
 .status {
     margin: 12px 0 0;
@@ -1330,7 +1335,7 @@ details.gen summary {
     background: var(--panel);
 }
 .picker .crumbs .home {
-    color: var(--fire);
+    color: var(--accent);
     font-weight: 600;
     margin-right: 6px;
 }
@@ -1408,8 +1413,8 @@ details.gen summary {
     font-weight: 600;
     padding: 1px 8px;
     border-radius: 99px;
-    color: var(--fire);
-    background: var(--fire-soft);
+    color: var(--accent);
+    background: var(--accent-soft);
 }
 
 /* The footer: whether the IPFS node answers. */
@@ -1555,7 +1560,7 @@ details.gen summary {
 #scopes button.ws.cur {
     background: var(--panel);
     font-weight: 700;
-    box-shadow: inset 3px 0 0 var(--fire);
+    box-shadow: inset 3px 0 0 var(--accent);
 }
 #scopes button.ws span {
     font-weight: 400;
@@ -1566,7 +1571,7 @@ details.gen summary {
     stroke-width: 2.5;
 }
 .node .falsum {
-    fill: #fff;
+    fill: var(--on);
     font:
         700 13px Inter,
         system-ui,
@@ -1607,11 +1612,11 @@ details.gen summary {
     fill: var(--bad);
 }
 .legend .lg-contra + text {
-    fill: #fff;
+    fill: var(--on);
 }
 .badge.contra {
     background: var(--bad);
-    color: #fff;
+    color: var(--on);
 }
 .contra-note {
     border-left: 4px solid var(--bad);
@@ -1792,7 +1797,7 @@ details.gen summary {
 }
 .st-scope {
     padding-left: 10px;
-    border-left: 2px dashed var(--fire);
+    border-left: 2px dashed var(--accent);
 }
 .st-node .st-scope {
     margin-left: 6px;
@@ -1830,7 +1835,7 @@ details.gen summary {
     background: none;
     padding: 0;
     min-height: 0;
-    color: var(--fire);
+    color: var(--accent);
     font: 500 12.5px var(--mono);
     text-decoration: underline;
     text-underline-offset: 2px;
