@@ -15,6 +15,17 @@ jobs:
                   node-version: ${{ matrix.node }}
                   cache: npm
             - run: npm ci
+            # A real IPFS node, for the tests that need one: they fail in CI if it is missing, and are skipped elsewhere.
+            - name: Install Kubo
+              env:
+                  KUBO: v0.43.0
+                  SHA512: 6af21cd24a307d94326807b3d3827064c74fb7122f83b6940af250e6ae40da250e0ec0e1f3551256b78cd204623ed56c32ce735bbe28bdcc787b36943c52458a
+              run: |
+                  curl -fsSL --retry 3 -o "$RUNNER_TEMP/kubo.tgz" "https://github.com/ipfs/kubo/releases/download/$KUBO/kubo_${KUBO}_linux-amd64.tar.gz"
+                  echo "$SHA512  $RUNNER_TEMP/kubo.tgz" | sha512sum --check --strict
+                  tar -xzf "$RUNNER_TEMP/kubo.tgz" -C "$RUNNER_TEMP"
+                  "$RUNNER_TEMP/kubo/ipfs" version
+                  echo "IPFS_BIN=$RUNNER_TEMP/kubo/ipfs" >> "$GITHUB_ENV"
             - run: npm run typecheck
             - run: npm run lint
             - run: npx prettier --check .
