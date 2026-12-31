@@ -105,7 +105,8 @@ input,
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-    padding: 10px max(16px, 2vw);
+    /* On the left, the logo lines up with the left column under it (it has 2px of space of its own). */
+    padding: 10px max(16px, 2vw) 10px 16px;
     border-bottom: 1px solid var(--line);
     background: var(--bg);
 }
@@ -1419,7 +1420,7 @@ details.gen summary {
 #foot {
     flex: none;
     display: flex;
-    padding: 2px max(16px, 2vw);
+    padding: 2px 18px;
     border-top: 1px solid var(--line);
     background: var(--panel);
     color: var(--soft);
