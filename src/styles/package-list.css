@@ -1,0 +1,223 @@
+/* The list of packages (src/packages/picker.ts): in forms, and as the Packages page itself. */
+.pkg-cid,
+.pkg-more code,
+.pkg-filter {
+    font-family: var(--mono);
+    /* A CID is shown exactly: no two of its characters are ever drawn as another sign. */
+    font-variant-ligatures: none;
+    font-feature-settings:
+        'calt' 0,
+        'liga' 0;
+}
+.pkg-cid {
+    font-size: 0.93em;
+    white-space: nowrap;
+}
+.package-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+/* As strong as a form's own rules for its fields, which are for text and not for these. */
+:is(#form, .package-list) .pkg-filter {
+    flex: none;
+    width: 100%;
+    min-height: 38px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+    font-size: 13px;
+}
+:is(#form, .package-list) .pkg-pick input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    margin: 3px 0 0;
+    accent-color: var(--accent);
+}
+.pkg-rows {
+    overflow: auto;
+    max-height: min(46vh, 420px);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 4px;
+}
+.pkg-rows > .note {
+    margin: 8px;
+}
+.pkg-rows ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+:is(#form, .package-list) .pkg-part > h3,
+.package-list .pkg-group > h4 {
+    margin: 0;
+    padding: 8px 8px 4px;
+    font-size: 13px;
+}
+.package-list .pkg-part > h3 {
+    color: var(--soft);
+    font-weight: 600;
+}
+.pkg-group > h4 {
+    overflow-wrap: anywhere;
+}
+.pkg-group > h4 small {
+    color: var(--soft);
+    font-weight: 400;
+}
+.pkg-group > ul {
+    margin-left: 8px;
+    border-left: 2px solid var(--line);
+    padding-left: 4px;
+}
+:is(#form, .package-list) .pkg-row .pkg-pick {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    width: 100%;
+    margin: 0;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font-size: 14px;
+    font-weight: 400;
+    text-align: left;
+    cursor: pointer;
+}
+.package-list .pkg-row .pkg-pick:hover {
+    background: var(--accent-soft);
+}
+:is(#form, .package-list) .pkg-row .pkg-pick:is(:has(:checked), [aria-current='true']) {
+    background: var(--accent-soft);
+}
+.package-list .pkg-pick:focus-visible {
+    outline-offset: -2px;
+}
+:is(#form, .package-list) .pkg-pick span {
+    font-weight: 400;
+}
+.pkg-what {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+:is(#form, .package-list) .pkg-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    color: var(--ink);
+}
+:is(#form, .package-list) .pkg-main .pkg-title {
+    color: var(--ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.pkg-title ~ .pkg-cid,
+.pkg-nick ~ .pkg-cid {
+    color: var(--soft);
+}
+.pkg-main > :nth-last-child(1 of :not(.pkg-badge)) {
+    margin-right: auto;
+}
+.pkg-badge {
+    color: var(--soft);
+    font-size: 12px;
+}
+.pkg-more,
+.pkg-hit {
+    color: var(--soft);
+    font-size: 12.5px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.pkg-more code {
+    color: var(--ink);
+    font-size: 12px;
+}
+.pkg-hit {
+    color: var(--accent);
+}
+.pkg-chosen {
+    margin: 0;
+    max-height: 4.5em;
+    overflow: auto;
+    color: var(--soft);
+    font-size: 12.5px;
+}
+/* The buttons stay in view at the foot of the pop-up, over its own padding, whatever is scrolled. */
+.pkg-actions {
+    position: sticky;
+    bottom: -16px;
+    z-index: 1;
+    margin: 6px -16px -16px;
+    padding: 10px 16px 16px;
+    background: var(--panel);
+}
+
+/* As the Packages page: the list is the page, so it is as tall as there is room for. */
+.package-list[data-choice='open'] {
+    height: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 12px;
+}
+.package-list[data-choice='open'] .pkg-rows {
+    flex: 1;
+    max-height: none;
+    border: 0;
+    padding: 0;
+}
+@media (max-width: 720px) {
+    /* Room for a finger. */
+    :is(#form, .package-list) .pkg-row .pkg-pick {
+        min-height: 44px;
+    }
+    :is(#form, .package-list) .pkg-filter {
+        /* Smaller than this, iOS zooms the page in on it. */
+        font-size: 16px;
+    }
+}
+
+/* A rebase (src/packages/rebase-view.ts) */
+.rebase h3 {
+    margin: 14px 0 6px;
+    font-size: 14px;
+}
+/* Two lists in one form: each is shorter. */
+.rebase .pkg-rows {
+    max-height: min(26vh, 240px);
+}
+.rebase-of {
+    margin: 4px 0 0;
+    overflow-wrap: anywhere;
+}
+.rebase .note {
+    margin: 8px 0 0;
+    overflow-wrap: anywhere;
+}
+.rebase .status {
+    min-height: 0;
+    overflow-wrap: anywhere;
+}
+.rebase-line {
+    border: 0;
+    background: none;
+    padding: 4px 0;
+    color: var(--soft);
+    font-size: 13px;
+    text-align: left;
+    text-decoration: underline;
+}
+.rebase-line.ok {
+    color: var(--ok);
+}
+.rebase-line.bad {
+    color: var(--bad);
+}
