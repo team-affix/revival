@@ -76,6 +76,7 @@ export function createTheoremsForms(
         moduleDraft = null;
         state.form = null;
         document.body.classList.remove('composing');
+        showWaiting();
     }
     /** Puts away the form that is open, whichever it is: something else is about to be shown in its place. */
     function putAway() {
@@ -86,6 +87,7 @@ export function createTheoremsForms(
     function bringBack(w: Writing) {
         putAway();
         drop(w);
+        showWaiting();
         state.form = w.form;
         if (state.view !== 'beliefs') nav.setView('beliefs');
         $('side').replaceChildren(w.el);
@@ -96,6 +98,15 @@ export function createTheoremsForms(
     }
     /** The last form put away, of those for the draft being worked in that `which` says. */
     const waiting = (which: (w: Writing) => boolean) => aside.findLast((w) => w.root === session.mine && which(w));
+    /** What + New theorem brings back: one put away; or changes to a theorem that has gone, which can be added again. */
+    const waitingNew = () => waiting((w) => w.form.mode === 'new' || (!!w.editing && !nameNow(w.editing)));
+    /** + New theorem says so while it would bring back one that was put away. */
+    function showWaiting() {
+        const btn = $('new-btn');
+        const sign = btn.querySelector('small');
+        if (!waitingNew()) sign?.remove();
+        else if (!sign) btn.insertAdjacentHTML('beforeend', '<small>one is unfinished</small>');
+    }
     /** Checks what is written again: the file it goes in may have changed. */
     function recheck() {
         if (!open) return;
@@ -106,6 +117,7 @@ export function createTheoremsForms(
     /** After the window was drawn again: the form stays, but is checked again if the draft changed on disk. */
     const drawn = () => {
         if (open && open.seen !== session.files) recheck();
+        showWaiting();
     };
     /** Writes what the form that is open says. True once it is on disk and the form is gone; else it says why not. */
     async function write(file: string, change: Change, status: string): Promise<boolean> {
@@ -150,9 +162,9 @@ export function createTheoremsForms(
       <p class="reading" id="m-file"></p>
       <label for="m-desc">Description <span>optional, kept as a comment at the top of the file</span></label>
       <textarea id="m-desc" rows="3" placeholder="What this module is for"></textarea>
-      <p class="status" id="m-status" aria-live="polite"></p>
+      <div class="form-foot"><p class="status" id="m-status" aria-live="polite"></p>
       <div class="actions"><button type="button" class="ghost" data-act="cancel">Cancel</button>
-        <button type="submit" class="primary" id="m-add" disabled>Add module</button></div>
+        <button type="submit" class="primary" id="m-add" disabled>Add module</button></div></div>
     </form>`;
         $('form').addEventListener('input', checkModuleForm);
         $('form').addEventListener('submit', (e) => {
@@ -260,8 +272,7 @@ export function createTheoremsForms(
             nav.activate(t);
             nav.render();
         }
-        // One that was put away; or the changes to a theorem that has gone since, which can be added again.
-        const back = waiting((w) => w.form.mode === 'new' || (!!w.editing && !nameNow(w.editing)));
+        const back = waitingNew();
         if (back) bringBack(back);
         else openForm('new');
     }
@@ -318,11 +329,11 @@ export function createTheoremsForms(
       <label for="f-module">Module</label>
       ${d ? `<p class="fixed" id="f-module" data-value="${esc(d.module)}">${esc(d.module)} <span>${esc(localPath(d.file))}</span></p>` : `<select id="f-module">${mods.map((m) => `<option${m === curMod ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`}
       <div id="f-symbols"></div>
-      <p class="status" id="f-status" aria-live="polite"></p>
       <details class="gen"><summary>Source Revival will write</summary><pre class="src" id="f-src"></pre></details>
+      <div class="form-foot"><p class="status" id="f-status" aria-live="polite"></p>
       <div class="actions">${mode === 'edit' ? '<button type="button" class="ghost danger" data-act="delete">Delete</button><span class="grow"></span>' : ''}
         <button type="button" class="ghost" data-act="cancel">Cancel</button>
-        <button type="submit" class="primary" id="f-add" disabled>${mode === 'new' ? 'Add theorem' : 'Save'}</button></div>
+        <button type="submit" class="primary" id="f-add" disabled>${mode === 'new' ? 'Add theorem' : 'Save'}</button></div></div>
     </form>`;
         if (d?.written) {
             field('f-name').value = d.name;

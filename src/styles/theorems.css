@@ -421,3 +421,26 @@
     padding: 0;
     justify-content: center;
 }
+
+/* A form's message and buttons stay at the bottom of its pop-up, however long the rest is. */
+.form-foot {
+    position: sticky;
+    bottom: -16px;
+    margin: 12px -16px -16px;
+    padding: 1px 16px 16px;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+}
+.form-foot .status {
+    max-height: 22vh;
+    overflow: auto;
+}
+.form-foot .actions {
+    margin-top: 10px;
+}
+/* + New theorem, while one that was put away waits behind it. */
+#new-btn small {
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+}

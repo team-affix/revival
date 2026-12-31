@@ -59,6 +59,8 @@ test('everything is in the window, on a phone too, and a draft always has its na
         await page.setViewportSize(size);
         for (const [view, stage] of VIEWS) {
             await page.locator(`#v-${view}`).click();
+            // On a phone the Packages page is a list, with no graph.
+            if (view === 'packages' && size.width < 720) continue;
             await expect(page.locator(`#${stage} .node`).first()).toBeVisible();
             await page.locator(`#${stage}`).dblclick({ position: { x: 5, y: 5 } });
             const out = () =>
