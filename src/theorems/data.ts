@@ -1,6 +1,6 @@
 // Theorems, for the Theorems page: which are in scope, which are selected, what each rests on, and what an edit
 // would write. No drawing.
-import { appendDecl, importsOf, replaceSpan, type Theorem } from '../model/source';
+import { importsOf, type Theorem } from '../model/source';
 import { pkgOf, type Load, type Session } from '../session/session';
 import type { UiState } from '../shell/state';
 import { atomsOf } from '../ui/words';
@@ -66,16 +66,6 @@ export function createTheoremsData(session: Session, state: UiState) {
 
     // ---------- Writing ----------
 
-    /** The file with the theorem being edited replaced by `text` (or removed, for null), or with `text` added at the end. */
-    function withDecl(file: string, text: string | null): string {
-        const cur = session.files[file] ?? '';
-        if (state.form?.mode === 'edit' && state.form.key) {
-            const d = session.loaded.byKey.get(state.form.key);
-            if (d) return replaceSpan(cur, d, text);
-        }
-        return text === null ? cur : appendDecl(cur, text);
-    }
-
     function knownAtoms() {
         const n = new Map<string, number>();
         for (const d of session.loaded.decls) {
@@ -118,7 +108,6 @@ export function createTheoremsData(session: Session, state: UiState) {
         inScope,
         related,
         regionOf,
-        withDecl,
         knownAtoms,
         wantedImports,
     };

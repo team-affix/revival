@@ -12,7 +12,7 @@ export function createPackagesForms(
     picker: Picker,
     renderPkgGraph: (fit: boolean) => void,
 ) {
-    const { checksWith, depsOf, holds, isLocal, known, loadOf, local, modulesOf, titleOf, treeOf } = session;
+    const { checksWith, depsOf, holds, isLocal, onDisk, known, local, modulesOf, titleOf, treeOf } = session;
     const { dot } = parts;
 
     const depChecks = (deps: string[], on: string[] = []) =>
@@ -20,6 +20,7 @@ export function createPackagesForms(
     const checked = () => [...document.querySelectorAll<HTMLInputElement>('.checks input:checked')].map((i) => i.value);
 
     function openPackageForm(dep?: string) {
+        nav.putFormAway();
         state.form = { mode: 'package' };
         if (state.view !== 'beliefs') nav.setView('beliefs');
         const name = dep ? `critique-of-${(modulesOf(dep)[0] ?? dep).split('.').pop()!.toLowerCase()}` : '';
@@ -82,6 +83,7 @@ export function createPackagesForms(
 
     /** What an open draft depends on: a list of every package Revival knows, to tick. */
     function openDepsForm(r: string) {
+        nav.putFormAway();
         state.form = { mode: 'deps' };
         $('side').innerHTML = `<form id="form" autocomplete="off">
       <div class="side-head"><h2>What ${esc(titleOf(r))} depends on</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
@@ -121,7 +123,7 @@ export function createPackagesForms(
                 out.innerHTML = html;
             }
         };
-        if (loadOf(r).problems.length) return say('bad', "It doesn't check, so it can't be packed: fix it first.");
+        if (onDisk(r).problems.length) return say('bad', "It doesn't check, so it can't be packed: fix it first.");
         (btn as HTMLButtonElement).disabled = true;
         say('', 'Packing…');
         try {

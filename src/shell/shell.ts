@@ -39,6 +39,7 @@ export function startApp(host: Host): void {
         render,
         redraw,
         activate(r) {
+            if (r !== session.mine) nav.putFormAway(); // it writes to the set it was opened in
             if (!session.work(r)) return;
             state.sel = null;
             state.modSel = null;
@@ -47,7 +48,7 @@ export function startApp(host: Host): void {
         },
         show: (names) => opening.show(names),
         askNode: (draw) => footer.askNode(draw),
-        closeForm: () => theorems.forms.closeForm(),
+        putFormAway: () => theorems.forms.putAway(),
     };
     const session = createSession(host, (p) => parts.banner(p));
     const packages = createPackagesData(host, session, state, nav);
