@@ -748,19 +748,25 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     }
 
     resize(): void {
-        this.W = this.svg.clientWidth;
-        this.H = this.svg.clientHeight;
-        if (!this.W) return;
-        this.svg.setAttribute('viewBox', `0 0 ${this.W} ${this.H}`);
-        if (this.autoFit) {
-            this.arrive();
-            this.fit(true);
-        } else if (this.framed) {
-            this.arrive();
-            this.frameGroup(this.framed.id, { on: this.framed.on, now: true });
-        }
+        if (!this.measure()) return;
+        this.arrive();
+        this.frameAgain();
         this.draw();
         this.chooseNames();
+    }
+    /** Takes the size it has in the window now. Says whether that changed, and there is any. */
+    private measure(): boolean {
+        const { clientWidth: W, clientHeight: H } = this.svg;
+        if (W === this.W && H === this.H) return false;
+        [this.W, this.H] = [W, H];
+        if (!W || !H) return false;
+        this.svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        return true;
+    }
+    /** Shows at once, at the size it has now, what the view was framed on. */
+    private frameAgain(): void {
+        if (this.autoFit) this.fit(true);
+        else if (this.framed) this.frameGroup(this.framed.id, { on: this.framed.on, now: true });
     }
 
     /**
@@ -787,7 +793,10 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             this.autoFit = true;
             this.framed = null;
         }
-        if (this.autoFit) this.fit(allNew);
+        // Its page may just have been shown, or the window resized while it was hidden: the ResizeObserver says so only
+        // later, and until then it would be drawn for a size it doesn't have.
+        if (this.measure()) this.frameAgain();
+        else if (this.autoFit) this.fit(allNew);
         // What was there moves to its new place. When everything is new, it spreads out from its anchors.
         if (moved && !still.matches)
             this.moving = {
