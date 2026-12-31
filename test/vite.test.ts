@@ -80,6 +80,8 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
     it("answers Revival's own page, and programs that aren't browsers", async () => {
         expect((await post('folders', { path: home })).status).toBe(200);
         expect((await post('folders', { path: home }, {})).status).toBe(200);
+        const drafts = await post('drafts', { area: home });
+        expect(JSON.parse(drafts.body)).toEqual([{ name: 'draft', path: draft, deps: [], modules: ['A'] }]);
         expect((await ask(port, 'GET', '/@revival/events', own())).body).toContain('listening');
     });
 

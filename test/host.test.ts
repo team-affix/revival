@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { copySamples, listFolders, makeFolder, readFolder, writeModule } from '../host/disk';
+import { copySamples, listDrafts, listFolders, makeFolder, readFolder, writeModule } from '../host/disk';
 import { WriteConflict } from '../src/model/packages';
 
 const made: string[] = [];
@@ -141,5 +141,38 @@ describe('the folder picker', () => {
         expect(() => makeFolder(dir, 'drafts')).toThrow(/already/);
         for (const name of ['', '..', '.git', 'a/b', '../x']) expect(() => makeFolder(dir, name), name).toThrow();
         expect(fs.readdirSync(dir)).toEqual(['drafts']);
+    });
+});
+
+describe('the drafts folder', () => {
+    it('lists the drafts in it by reading alone, broken ones too, and nothing else', () => {
+        const dir = tmp();
+        const put = (file: string, text: string) => {
+            fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+            fs.writeFileSync(path.join(dir, file), text);
+        };
+        const cid = 'bafybeicrykc6zhov5yohr5hdyvb2jsiip46gk3xeuilluqf6ek3pwbxwiy';
+        put('good/dpm.json', JSON.stringify({ deps: [cid] })); // not installed: it is listed all the same
+        put('good/Stances.ul', 'x : ;'); // it doesn't check either
+        put('good/Ethics/Kant.ul', '');
+        put(`good/deps/${cid}/Other.ul`, '');
+        put('good/.git/Hidden.ul', '');
+        put('broken/dpm.json', '{ oops');
+        put('broken/Kept.ul', '');
+        put('.new-1234/dpm.json', '{"deps":[]}'); // a draft still being made
+        put('notes/readme.txt', '');
+        const before = fs.readdirSync(dir, { recursive: true });
+        const [broken, good, ...rest] = listDrafts(dir);
+        expect(rest).toEqual([]);
+        expect(good).toEqual({
+            name: 'good',
+            path: path.join(dir, 'good'),
+            deps: [cid],
+            modules: ['Ethics.Kant', 'Stances'],
+        });
+        expect(broken).toMatchObject({ name: 'broken', deps: [], modules: ['Kept'] });
+        expect(broken!.error).toMatch(/dpm\.json/);
+        expect(fs.readdirSync(dir, { recursive: true })).toEqual(before);
+        expect(() => listDrafts(path.join(dir, 'gone'))).toThrow(/no folder/);
     });
 });

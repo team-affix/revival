@@ -4,6 +4,7 @@
 //
 //   POST /@revival/open     { path }                       one package folder, with every package installed in it
 //   POST /@revival/folders  { path? }                      the folders in a folder (home when none): the folder picker
+//   POST /@revival/drafts   { area }                       the drafts in the drafts folder, without opening them
 //   POST /@revival/mkdir    { parent, name }               a new, empty folder: the folder picker's New folder
 //   POST /@revival/samples  {}                             a fresh copy of the sample folders, and the sample pins
 //   POST /@revival/write    { folder, file, text | null }  writes (or deletes) one module file of an open folder
@@ -25,7 +26,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { copySamples, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
+import { copySamples, listDrafts, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
 import { type Package, type RebaseEvent, WriteConflict } from '../src/model/packages';
 import { createDraft, getTree, packDraft, ping, rebase, setDeps, status, unpackDraft } from './node';
 
@@ -166,6 +167,11 @@ export function host(samples: Samples): Plugin {
             }
             if (url === '/@revival/folders')
                 return send(200, listFolders(q.path === undefined ? undefined : text(q.path, 'a folder')));
+            if (url === '/@revival/drafts') {
+                const area = text(q.area, 'a drafts folder');
+                if (!area) throw new Error('Choose a drafts folder first.');
+                return send(200, listDrafts(home(area)));
+            }
             if (url === '/@revival/mkdir')
                 return send(200, { path: makeFolder(text(q.parent, 'a folder'), text(q.name, 'a name')) });
             if (url === '/@revival/samples')

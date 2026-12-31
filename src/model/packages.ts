@@ -80,6 +80,19 @@ export type RebaseEvent =
     /** It couldn't start, or the node failed. */
     | { k: 'error'; message: string };
 
+/** A draft in the drafts folder, as listed without opening it. */
+export interface Draft {
+    /** Its folder's name. */
+    name: string;
+    path: string;
+    /** What its dpm.json says it depends on, installed or not. */
+    deps: string[];
+    /** Its own modules' names. */
+    modules: string[];
+    /** Why it can't be read, or not all of it: a dpm.json that isn't valid, say. */
+    error?: string;
+}
+
 /** A file wasn't written, because it doesn't hold what the write expected to replace: someone changed it meanwhile. */
 export class WriteConflict extends Error {
     constructor(
@@ -138,6 +151,8 @@ export interface Host {
     unpack(cid: string, area: string, name: string): Promise<Opened>;
     /** The folders in a folder (the home folder when none is given), for the folder picker. */
     folders(path?: string): Promise<FolderList>;
+    /** The drafts in the drafts folder `area`, without opening them. */
+    drafts(area: string): Promise<Draft[]>;
     /** Makes a new, empty folder named `name` in `parent`: its path. */
     makeFolder(parent: string, name: string): Promise<string>;
     /** Rebases the package `root` from `from` to `to`, saying what it does as it goes. */

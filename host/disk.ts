@@ -7,7 +7,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEPS, isCid, readInstalled, readManifest, readPackageFolder } from '@team-affix/dpm';
-import { type Files, type FolderList, type Opened, type Package, WriteConflict } from '../src/model/packages';
+import {
+    type Draft,
+    type Files,
+    type FolderList,
+    type Opened,
+    type Package,
+    WriteConflict,
+} from '../src/model/packages';
+import { moduleOfPath } from '../src/model/source';
 
 /** A package's Unilog files, as DPM sees the package: without deps/ and hidden entries. */
 export function unilogFiles(dir: string): Files {
@@ -188,6 +196,40 @@ export function listFolders(dir?: string): FolderList {
     for (const part of path.relative(root, at).split(path.sep).filter(Boolean))
         crumbs.push({ name: part, path: path.join(crumbs[crumbs.length - 1]!.path, part) });
     return { path: at, home: os.homedir(), crumbs, package: pkg, folders };
+}
+
+/** A package folder's modules, by its files' names alone: nothing is read, and what DPM leaves out is left out. */
+function moduleNames(dir: string): string[] {
+    const out: string[] = [];
+    const walk = (rel: string) => {
+        for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+            if (e.name.startsWith('.') || (!rel && e.name === DEPS)) continue;
+            const at = rel ? `${rel}/${e.name}` : e.name;
+            if (e.isDirectory()) walk(at);
+            else if (e.isFile() && at.endsWith('.ul')) out.push(moduleOfPath(at));
+        }
+    };
+    walk('');
+    return out.sort();
+}
+
+/**
+ * The drafts in a drafts folder: each package folder right in it. It only looks: nothing is opened, installed or
+ * changed. One that can't be read is listed all the same, with why.
+ */
+export function listDrafts(area: string): Draft[] {
+    return listFolders(area)
+        .folders.filter((f) => f.package)
+        .map(({ name, path: at }) => {
+            const draft: Draft = { name, path: at, deps: [], modules: [] };
+            try {
+                draft.modules = moduleNames(at);
+                draft.deps = [...readManifest(at).deps];
+            } catch (e) {
+                draft.error = (e as Error).message;
+            }
+            return draft;
+        });
 }
 
 /** Makes a new, empty folder in `parent`, as the folder picker's New folder does: its path. */
