@@ -123,11 +123,6 @@ export class WriteConflict extends Error {
     }
 }
 
-/**
- * The part of Revival that can touch the disk and the IPFS node: in Node, outside the page (for now the dev server;
- * later the desktop app's main process). Every change is made there; the page then reads the folder again, so what
- * it shows is always what is on disk.
- */
 /** A folder on this computer, as the folder picker shows it: where it is, and the folders in it. */
 export interface FolderList {
     path: string;
@@ -140,6 +135,14 @@ export interface FolderList {
     folders: { name: string; path: string; package: boolean }[];
 }
 
+/**
+ * The part of Revival that can touch the disk and the IPFS node: in Node, outside the page (for now the dev server;
+ * later the desktop app's main process). Every change is made there; the page then reads the folder again, so what
+ * it shows is always what is on disk.
+ *
+ * What asks the node can take long. Each such call takes a `signal`: aborted, the call fails with its reason, and the
+ * work behind it stops, leaving folders as they were.
+ */
 export interface Host {
     /** Reads a package folder, by its path on this computer. */
     open(path: string): Promise<Opened>;
@@ -156,17 +159,21 @@ export interface Host {
     /** Whether the IPFS node answers, and nothing more: quick, so it can be asked again and again. */
     ping(): Promise<NodeLink>;
     /** Whether the IPFS node answers, and the DPM packages it keeps. */
-    node(): Promise<NodeStatus>;
+    node(signal?: AbortSignal): Promise<NodeStatus>;
     /** Gets a package and everything it depends on, over the network if need be, to look at: nothing is pinned. */
-    get(cid: string): Promise<Got>;
+    get(cid: string, signal?: AbortSignal): Promise<Got>;
+    /** Has the node keep a package and everything it depends on, fetched if need be: all their CIDs. All or none. */
+    keep(cid: string, signal?: AbortSignal): Promise<string[]>;
+    /** Has the node stop keeping a package. What it depends on is still kept. */
+    stopKeeping(cid: string, signal?: AbortSignal): Promise<void>;
     /** A new draft in the drafts folder `area`: a package folder depending on `deps`, with no modules yet. */
-    create(area: string, name: string, deps: string[]): Promise<Opened>;
+    create(area: string, name: string, deps: string[], signal?: AbortSignal): Promise<Opened>;
     /** Sets what an open folder depends on, and installs it. */
-    setDeps(folder: string, deps: string[]): Promise<Opened>;
+    setDeps(folder: string, deps: string[], signal?: AbortSignal): Promise<Opened>;
     /** Packs an open folder into the node (dpm pack): the package it made. */
-    pack(folder: string): Promise<Package>;
+    pack(folder: string, signal?: AbortSignal): Promise<Package>;
     /** A new draft in `area`, made from a package (dpm unpack, then dpm install). */
-    unpack(cid: string, area: string, name: string): Promise<Opened>;
+    unpack(cid: string, area: string, name: string, signal?: AbortSignal): Promise<Opened>;
     /** The folders in a folder (the home folder when none is given), for the folder picker. */
     folders(path?: string): Promise<FolderList>;
     /** The drafts in the drafts folder `area`, without opening them. */
@@ -174,5 +181,5 @@ export interface Host {
     /** Makes a new, empty folder named `name` in `parent`: its path. */
     makeFolder(parent: string, name: string): Promise<string>;
     /** Rebases the package `root` from `from` to `to`, saying what it does as it goes. */
-    rebase(root: string, from: string, to: string, say: (e: RebaseEvent) => void): Promise<void>;
+    rebase(root: string, from: string, to: string, say: (e: RebaseEvent) => void, signal?: AbortSignal): Promise<void>;
 }

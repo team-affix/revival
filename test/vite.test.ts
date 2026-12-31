@@ -6,8 +6,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer, preview } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readManifest } from '@team-affix/dpm';
 import { serverHost } from '../src/host';
 import { WriteConflict } from '../src/model/packages';
+// @ts-expect-error a script, without types
+import * as script from '../scripts/kubo.mjs';
+
+const { hasKubo, startKubo } = script as {
+    hasKubo(): boolean;
+    startKubo(): Promise<{ api: string; ipfs(...args: string[]): string; stop(): Promise<void> }>;
+};
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-http-'));
 const draft = path.join(home, 'draft');
@@ -41,7 +49,36 @@ const ask = (port: number, method: string, url: string, headers: http.OutgoingHt
     });
 const json = { 'content-type': 'application/json' };
 
+// dpm's own settings are never read: the node is what a test says, and at first there is none.
+vi.stubEnv('DPM_HOME', path.join(home, 'dpm'));
+vi.stubEnv('DPM_KUBO_API', 'http://127.0.0.1:9');
+vi.stubEnv('DPM_KUBO_AUTH', undefined);
+afterAll(() => void vi.unstubAllEnvs());
+
+/** Something a test waits for. */
+const once = () => {
+    let happened!: () => void;
+    const promise = new Promise<void>((done) => (happened = done));
+    return { promise, happened };
+};
+
+/** A package that ships with Revival. */
+const SAMPLE = 'bafybeife2zbnfe6u7wwbobedcg7xzrhbtov7fjxmgkvqpkxjwiipzrtxga';
+/** A package that is nowhere. */
+const OTHER = SAMPLE.replace('ife2z', 'ife2y');
+
 describe("the page's side", () => {
+    it('gives up on a request when asked to, with the reason it was given', async () => {
+        const stop = new AbortController();
+        vi.stubGlobal('fetch', (_: string, { signal }: RequestInit) => {
+            stop.abort(new Error('changed my mind'));
+            return Promise.reject(signal!.reason as Error);
+        });
+        const e = await serverHost.keep(SAMPLE, stop.signal).catch((e: unknown) => e);
+        vi.unstubAllGlobals();
+        expect(e).toEqual(new Error('changed my mind'));
+    });
+
     it('gives a conflict back as a WriteConflict', async () => {
         const answer = { error: 'changed', conflict: { file: 'A.ul', now: 'a : p;\n' } };
         vi.stubGlobal('fetch', () => Promise.resolve(Response.json(answer, { status: 409 })));
@@ -178,8 +215,71 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
             const events = await ask(port, 'GET', '/@revival/events', headers);
             expect([events.status, events.body.includes('listening')], who).toEqual([403, false]);
         }
+        const [, gateway] = others()[0]!;
+        const routes = ['ping', 'node', 'get', 'keep', 'unkeep', 'create', 'deps', 'pack', 'unpack', 'rebase'];
+        for (const route of [...routes, 'open', 'samples', 'mkdir', 'drafts', 'no-such-route'])
+            expect((await post(route, { cid: SAMPLE }, gateway)).status, route).toBe(403);
         expect(fs.readFileSync(module, 'utf8')).toBe('a : p;\n');
     });
+
+    it.each([
+        ['node', {}],
+        ['get', { cid: OTHER }],
+        ['keep', { cid: SAMPLE }],
+        ['unkeep', { cid: SAMPLE }],
+        ['create', { area: home, name: 'never', deps: [SAMPLE] }],
+        ['rebase', { root: SAMPLE, from: OTHER, to: SAMPLE }],
+    ])('asks the node no more once the page gives up on a request: %s', async (route, q) => {
+        // A node that takes every request and never answers.
+        let waiting = 0;
+        const asked = once();
+        const left = once();
+        const node = http.createServer((req, res) => {
+            waiting++;
+            asked.happened();
+            res.on('close', () => --waiting || left.happened());
+        });
+        await new Promise<void>((ready) => node.listen(0, '127.0.0.1', ready));
+        vi.stubEnv('DPM_KUBO_API', `http://127.0.0.1:${(node.address() as AddressInfo).port}`);
+        const headers = { ...json, ...own() };
+        const req = http.request({ host: 'localhost', port, path: `/@revival/${route}`, method: 'POST', headers });
+        req.on('error', () => undefined); // it is dropped, below
+        req.end(JSON.stringify(q));
+        await asked.promise;
+        req.destroy();
+        await left.promise; // or the test runs out of time
+        expect(waiting).toBe(0);
+        vi.stubEnv('DPM_KUBO_API', 'http://127.0.0.1:9');
+        node.close();
+        expect(fs.existsSync(path.join(home, 'never'))).toBe(false);
+    });
+
+    it.runIf(hasKubo())(
+        'has the node keep a package that ships with Revival, with what it depends on, and stop keeping it',
+        async () => {
+            const real = await startKubo();
+            vi.stubEnv('DPM_KUBO_API', real.api);
+            try {
+                const { deps } = readManifest('samples/sets/my-beliefs');
+                const kept = deps.find((d) => readManifest(`samples/sets/my-beliefs/deps/${d}`).deps.length)!;
+                const under = [...readManifest(`samples/sets/my-beliefs/deps/${kept}`).deps];
+                for (const u of under)
+                    // grows as it goes
+                    for (const d of readManifest(`samples/sets/my-beliefs/deps/${u}`).deps)
+                        if (!under.includes(d)) under.push(d);
+                const said = await post('keep', { cid: kept });
+                expect((JSON.parse(said.body) as string[]).sort()).toEqual([kept, ...under].sort());
+                const pins = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n').filter(Boolean).sort();
+                expect(pins()).toEqual([kept, ...under].sort());
+                expect((await post('unkeep', { cid: kept })).status).toBe(200);
+                expect(pins()).toEqual([...under].sort());
+            } finally {
+                vi.stubEnv('DPM_KUBO_API', 'http://127.0.0.1:9');
+                await real.stop();
+            }
+        },
+        30_000,
+    );
 
     it('never tells a browser that another page may read its answers', async () => {
         for (const [who, headers] of others()) {
