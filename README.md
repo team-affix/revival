@@ -1,3 +1,5 @@
+<img src="public/logo.svg" width="96" alt="">
+
 # Revival
 
 Revival is an app for keeping your beliefs as [Unilog](https://github.com/team-affix/unilog) packages: stating
@@ -142,6 +144,7 @@ bottom of a phone's screen.
 | `src/ui/graph.ts` | The force-directed graph, in SVG, with no library. |
 | `src/ui/words.ts` | Propositions in words, laid out as rules, and proofs step by step. |
 | `src/style.css` | All the styles. |
+| `public/` | The logo, as SVG and as a PNG with a transparent background: ⊥ as the ground and stem of a sprout, its leaves an ∨, with ∴ in bloom. |
 | `samples/` | Real DPM packages to open (above). `scripts/make-samples.mjs` makes them; `scripts/pin-samples.mjs` puts them in an IPFS node. |
 | `test/`, `e2e/` | Unit tests and browser tests. |
 

@@ -14,13 +14,13 @@
     --ok: light-dark(#1d7a46, #5fd193);
     --bad: light-dark(#b3261e, #ff8a80);
     /* One colour per package. The first open folder is always --accent, so none of these is a blue. */
-    --p1: light-dark(#8a3fb8, #c08ae8);
+    --p1: light-dark(#8a4b36, #c99a80);
     --p2: light-dark(#007d78, #35cfb0);
     --p3: light-dark(#927000, #ecd54a);
     --p4: light-dark(#c22f6e, #f277a8);
     --p5: light-dark(#5b6678, #a7b1c4);
     --p6: light-dark(#4c8500, #8fd13f);
-    --p7: light-dark(#8a4b36, #c99a80);
+    --p7: light-dark(#8a3fb8, #c08ae8);
     --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 }
 :root[data-theme='light'] {
@@ -118,10 +118,8 @@ input,
     letter-spacing: -0.01em;
 }
 .mark {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #b8ecff, var(--accent) 60%, #0038a8);
+    width: 26px;
+    height: 26px;
 }
 .views {
     display: flex;
