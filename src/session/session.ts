@@ -2,8 +2,9 @@
 // (disk and IPFS node) and loads with Unilog; it knows nothing of the window. Every page reads it, and only what is
 // here changes it.
 import type { Files, Folder, Host, NodeLink, NodeStatus, Opened, Package } from '../model/packages';
-import { shortCid } from '../model/packages';
-import { moduleOfPath, spanOf, type Theorem } from '../model/source';
+import { shortCid, WriteConflict } from '../model/packages';
+import { moduleOfPath, theoremOf, type Theorem } from '../model/source';
+import { causedBy, problemText } from '../model/problems';
 import * as Unilog from '../unilog';
 
 /** A belief set as Unilog loaded it: every module of every package in its tree. */
@@ -25,7 +26,13 @@ export const pkgOf = (d: Theorem) => pkgOfFile(d.file);
 export const localPath = (file: string) => file.split('/').slice(3).join('/');
 /** Unilog's message, without the path it starts with. */
 export const clean = (msg: string) => msg.replace(/^\/p\/[^:]+:\d+:\d+: /, '').replace(/\n {2}/g, '\n');
-export const writeFailed = (e: unknown) => `Revival couldn't write it to disk: ${(e as Error).message}`;
+export const writeFailed = (e: unknown) =>
+    e instanceof NotSaved ? e.message : `Revival couldn't write it to disk: ${(e as Error).message}`;
+
+/** A change to a file, made to the text it holds now (null when there is no such file), or why it can't be. */
+export type Change = (now: string | null) => { text: string | null } | { lost: string };
+/** Nothing was written: the change can't be made to the file as it is now, or it doesn't check there. */
+export class NotSaved extends Error {}
 
 /** `banner` is told when the set being worked in stops checking (its first problem), and when it checks again. */
 export function createSession(host: Host, banner: (p: Unilog.Problem | undefined) => void) {
@@ -42,12 +49,12 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         mine: '', // the root of the belief set being worked in: one of the open ones, or none while none is open
         files: {} as Files, // the files of the package being worked in
         open: [] as string[], // the belief sets open side by side: each a root package
-        loads: new Map<string, Load>(), // root -> its last load that checked
-        loaded: nothing(), // the last load that checked, or nothing's while nothing is open
+        loads: new Map<string, Load>(), // root -> its load as Revival shows it: each module as it last checked
+        loaded: nothing(), // that of the set being worked in, or nothing's while nothing is open
         browse: new Map<string, Load>(), // package name -> its load, for packages outside the tree
         node: null as NodeStatus | null, // the IPFS node, once asked
         link: null as NodeLink | null, // whether it answered when last checked: the footer
-        packed: new Map<string, string>(), // folder -> the CID it was last packed as, while Revival runs
+        packed: new Map<string, string>(), // folder -> the CID it was packed as, until it changes
     };
     const byName = new Map<string, Package>();
     const staying = new Set<string>(); // those that aren't the node's: its answers don't take them away
@@ -135,29 +142,55 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
 
     // ---------- Loading ----------
 
-    /** Loads a tree with Unilog: every module in every package of it is held, not only what is imported. */
-    function loadTree(root: string, mine: Files = session.files): Load {
+    /**
+     * Loads a tree with Unilog: every module in every package of it is held, not only what is imported. `instead`
+     * gives other text for some of its files, by their paths in the tree; null leaves a file out.
+     */
+    function loadTree(root: string, instead: Record<string, string | null> = {}): Load {
         const names = treeOf(root);
         const files: Files = {};
         for (const n of names)
-            for (const [f, t] of Object.entries(n === session.mine ? mine : filesOf(n))) files[`${base(n)}/${f}`] = t;
+            for (const [f, t] of Object.entries(filesOf(n)))
+                if (instead[`${base(n)}/${f}`] !== null) files[`${base(n)}/${f}`] = t;
+        for (const [f, t] of Object.entries(instead)) if (t !== null) files[f] = t;
         const loaded = Unilog.load(files, names.map(base));
-        const decls: Theorem[] = loaded.decls.map((d) => ({ ...d, ...spanOf(files[d.file] ?? '', d) }));
+        const decls: Theorem[] = loaded.decls.map((d) => theoremOf(files[d.file] ?? '', d));
         const usedBy = new Map<string, string[]>();
         for (const d of decls) for (const u of d.uses) (usedBy.get(u) || usedBy.set(u, []).get(u)!).push(d.key);
         return { ...loaded, decls, files, names, byKey: new Map(decls.map((d) => [d.key, d])), usedBy };
     }
 
-    function reload(): boolean {
-        const L = loadTree(session.mine);
-        if (L.problems.length) {
-            banner(L.problems.find((p) => p.file && pkgOfFile(p.file) === session.mine) || L.problems[0]!);
-            return false; // keep showing the last state that checked
+    const asRead = new Map<string, Load>(); // root -> its load as it was last read from disk, whether it checks or not
+    const lastShown = new Map<string, Load>(); // root -> its last load as Revival showed it
+    /** A belief set as it was last read from disk, whatever doesn't check in it. */
+    function onDisk(r: string): Load {
+        let L = asRead.get(r);
+        if (!L) asRead.set(r, (L = loadTree(r)));
+        return L;
+    }
+    /**
+     * A belief set as Revival shows it: as it is on disk, but with each module that stopped checking as it was when it
+     * last did, so that a file half-written in another editor doesn't take its theorems away. `files` says what text
+     * each theorem shown is from.
+     */
+    function shown(r: string): Load {
+        const now = onDisk(r);
+        const was = lastShown.get(r);
+        if (!was || !now.failed.size) return now;
+        const good: Files = {};
+        for (const f of now.failed.keys()) {
+            const text = was.files[f];
+            if (f in now.files && text !== undefined && !was.failed.has(f)) good[f] = text;
         }
-        session.loaded = L;
-        session.loads.set(session.mine, L);
-        banner(undefined);
-        return true;
+        if (!Object.keys(good).length) return now;
+        const L = loadTree(r, good);
+        // What changed on disk may not go with those: then it all stays as it was.
+        return Object.keys(good).some((f) => L.failed.has(f)) ? was : L;
+    }
+    /** Says what doesn't check in the set being worked in, its own files first. */
+    function tell() {
+        const { problems } = onDisk(session.mine);
+        banner(problems.find((p) => p.file && pkgOfFile(p.file) === session.mine) ?? problems[0]);
     }
 
     function browseLoad(name: string): Load {
@@ -165,10 +198,13 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         if (!L) session.browse.set(name, (L = loadTree(name)));
         return L;
     }
-    /** An open belief set's load: the one being worked in is reloaded on every edit; the others load once. */
+    /** An open belief set's load, as Revival shows it. */
     function loadOf(r: string): Load {
         let L = session.loads.get(r);
-        if (!L) session.loads.set(r, (L = loadTree(r)));
+        if (!L) {
+            session.loads.set(r, (L = shown(r)));
+            lastShown.set(r, L);
+        }
         return L;
     }
     const holderOf = (n: string) => session.open.map(loadOf).find((L) => L.names.includes(n));
@@ -183,7 +219,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         session.mine = r;
         session.files = filesOf(r);
         session.loaded = loadOf(r);
-        banner(session.loaded.problems[0]);
+        tell();
         return true;
     }
     /** Nothing is open any more. */
@@ -193,8 +229,17 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         banner(undefined);
     }
 
-    /** What the set being worked in would be with this text in one of its files. */
-    const check = (file: string, text: string) => loadTree(session.mine, { ...session.files, [file]: text });
+    /**
+     * What an open set would be with this text in one of its root's files (null: without the file), and why that can't
+     * be written, if it can't: the first problem it causes. What already didn't check is no reason to refuse it.
+     */
+    function check(file: string, text: string | null, r = session.mine): { load: Load; problem?: string } {
+        const at = `${base(r)}/${file}`;
+        const load = loadTree(r, { [at]: text });
+        const caused = causedBy(onDisk(r), load, at);
+        if (!caused) return { load };
+        return { load, problem: caused.file === at ? clean(caused.message) : problemText(caused, relFile) };
+    }
     /**
      * Whether a draft would check with these dependencies: Unilog loads its tree as it would be. Revival changes
      * nothing on disk before this says yes.
@@ -203,7 +248,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         const was = session.locals.get(f.name);
         session.locals.set(f.name, f);
         try {
-            return loadTree(f.name, f.files).problems[0];
+            return loadTree(f.name).problems[0];
         } finally {
             if (was) session.locals.set(f.name, was);
             else session.locals.delete(f.name);
@@ -222,18 +267,18 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
             name = base;
             for (let i = 2; known(name); i++) name = `${base}-${i}`;
         }
+        const was = session.locals.get(name);
+        if (was && !same(was, o.folder)) session.packed.delete(name); // it isn't what was packed any more
         session.locals.set(name, { ...o.folder, name });
         session.first ||= name;
         return name;
     }
+    const same = (a: Folder, b: Folder) =>
+        JSON.stringify([a.deps, a.files, a.roots]) === JSON.stringify([b.deps, b.files, b.roots]);
     /** Whether a folder read again differs from what Revival has. */
     const changedOnDisk = (o: Opened) => {
         const was = [...session.locals.values()].find((f) => f.path === o.folder.path);
-        return (
-            !was ||
-            JSON.stringify([was.deps, was.files]) !== JSON.stringify([o.folder.deps, o.folder.files]) ||
-            o.packages.some((p) => !byName.has(p.cid))
-        );
+        return !was || !same(was, o.folder) || o.packages.some((p) => !byName.has(p.cid));
     };
     /** Reads an open folder again, after it changed on disk: true if anything in it did. */
     async function reread(path: string): Promise<boolean> {
@@ -244,22 +289,37 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         return true;
     }
     /**
-     * Writes a module file of the draft being worked in (or deletes it: `text` null), then reads the folder again:
-     * Revival shows what is on disk, and nothing else. Throws if it can't be written.
+     * Makes a change to a module file of a draft, then reads the folder again: Revival shows what is on disk, and
+     * nothing else. If the file changed on disk meanwhile, the change is made to what it holds now, and checked there.
+     * Throws if it can't be, or if the disk can't be written: then nothing was.
      */
-    async function save(file: string, text: string | null): Promise<void> {
-        const at = local(session.mine).path;
-        await host.write(at, file, text);
+    async function save(file: string, change: Change, r = session.mine): Promise<void> {
+        const at = local(r).path;
+        for (let again = 3; ; again--) {
+            const was = filesOf(r)[file] ?? null;
+            const made = change(was);
+            if ('lost' in made) throw new NotSaved(made.lost);
+            const { problem } = check(file, made.text, r);
+            if (problem) throw new NotSaved(problem);
+            try {
+                await host.write(at, file, made.text, was);
+                break;
+            } catch (e) {
+                if (!(e instanceof WriteConflict) || !again) throw e;
+                await reread(at);
+            }
+        }
         await reread(at);
     }
     /** After a folder changed: every belief set is loaded again, as it is needed. */
     function refresh() {
         session.loads.clear();
         session.browse.clear();
+        asRead.clear();
         if (!session.mine) return;
         session.files = filesOf(session.mine);
-        reload();
-        if (!session.loads.has(session.mine)) session.loads.set(session.mine, session.loaded);
+        session.loaded = loadOf(session.mine);
+        tell();
     }
 
     // ---------- The IPFS node ----------
@@ -336,6 +396,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         loadTree,
         browseLoad,
         loadOf,
+        onDisk,
         holderOf,
         setHolding,
         work,

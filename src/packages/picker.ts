@@ -3,7 +3,8 @@
 // the keys. It knows nothing of the page around it.
 import { shortCid } from '../model/packages';
 import { esc } from '../ui/html';
-import { differenceText, titleOfModules, type GroupedPackage, type PackageGroup } from './groups';
+import { type Difference, type GroupedPackage, type PackageGroup } from './groups';
+import { badgesOf } from './words';
 
 /** Past this many packages, the Packages page is a list: in the graph their names would be too small to read. */
 export const GRAPH_MOST = 25;
@@ -11,8 +12,8 @@ export const showsAsList = (packages: number, phone: boolean): boolean => phone 
 
 /** A list this short needs no filter. */
 const FILTER_FROM = 6;
-/** How many differences a row spells out: the rest are in its tooltip. */
-const DIFFERS_MOST = 3;
+/** How many names a difference spells out: the rest are in its tooltip. */
+const NAMES_MOST = 3;
 
 export interface PackageList {
     /** The list's own id: also the name of its fields in a form. */
@@ -23,6 +24,8 @@ export interface PackageList {
     choice: 'one' | 'many' | 'open';
     /** In parts, each with a heading of its own if it has a title. */
     parts: { title?: string; groups: PackageGroup[] }[];
+    /** Open drafts, to open like packages: over the list, with `open`. */
+    drafts?: { name: string; modules: string }[];
     /** The CIDs chosen (or, with `open`, the one shown). One that isn't in the list gets a row saying so. */
     chosen?: string[];
     /** What to say when there are no packages. */
@@ -40,6 +43,9 @@ export function packageList(o: PackageList): string {
     const here = new Set(all.map((p) => p.cid));
     const absent = o.choice === 'open' ? [] : (o.chosen ?? []).filter((c) => !here.has(c));
     const body =
+        (o.drafts?.length
+            ? `<section class="pkg-part"><h3>Open drafts</h3><ul>${o.drafts.map((d) => draftRow(o, d)).join('')}</ul></section>`
+            : '') +
         (absent.length ? `<ul>${absent.map((c) => absentRow(o, c)).join('')}</ul>` : '') +
         o.parts
             .filter((p) => p.groups.some((g) => g.packages.length))
@@ -49,6 +55,8 @@ export function packageList(o: PackageList): string {
                     : groupsHtml(o, p.groups),
             )
             .join('');
+    // One package to choose from: its row already says whether it is chosen.
+    const says = o.choice !== 'open' && all.length + absent.length !== 1;
     const filter =
         all.length < FILTER_FROM && !o.filter
             ? ''
@@ -57,9 +65,40 @@ export function packageList(o: PackageList): string {
         `<div class="package-list" id="${esc(o.id)}" data-choice="${o.choice}" role="group" aria-label="${esc(o.label)}">${filter}` +
         `<div class="pkg-rows">${body || `<p class="note">${esc(o.empty ?? 'There are no packages yet.')}</p>`}` +
         `<p class="note pkg-none" role="status" hidden></p></div>` +
-        (o.choice === 'open' ? '' : `<p class="pkg-chosen" aria-live="polite">${chosenHtml(o.chosen ?? [])}</p>`) +
+        (!says ? '' : `<p class="pkg-chosen" aria-live="polite">${chosenHtml(o.chosen ?? [])}</p>`) +
         `</div>`
     );
+}
+
+/** How a package differs from another, in words: "adds permitted_is_not_wrong to …gk6cw2os". Empty when it doesn't. */
+export function differsHtml(d: Difference): string {
+    const list = (names: string[], html: (n: string) => string, tips = names) => {
+        const more = names.length - NAMES_MOST;
+        const said = names.slice(0, more > 0 ? NAMES_MOST - 1 : NAMES_MOST).map(html);
+        if (more > 0) said.push(`${more + 1} more`);
+        const last = said.pop()!;
+        return `<span title="${esc(tips.join('\n'))}">${said.length ? `${said.join(', ')} and ${last}` : last}</span>`;
+    };
+    const name = (n: string) => `<code>${esc(n)}</code>`;
+    const parts: string[] = [];
+    // The first thing said also says what it is compared to.
+    const than = (word: string) => (parts.length ? '' : `${word === 'unlike' ? ',' : ''} ${word} ${cidHtml(d.from)}`);
+    if (d.adds.length) parts.push(`adds ${list(d.adds, name)}${than('to')}`);
+    if (d.lacks.length) parts.push(`lacks ${list(d.lacks, name)}${than('unlike')}`);
+    if (d.restates.length)
+        parts.push(
+            `states ${list(
+                d.restates.map((r) => r.name),
+                name,
+                d.restates.map((r) => `${r.name}: ${r.prop}`),
+            )} differently${than('from')}`,
+        );
+    if (d.uses.length)
+        parts.push(
+            `depends on ${list(d.uses, cidHtml)}${d.spares.length ? `, not ${list(d.spares, cidHtml)}` : than('unlike')}`,
+        );
+    else if (d.spares.length) parts.push(`doesn't depend on ${list(d.spares, cidHtml)}${than('unlike')}`);
+    return parts.join('; ');
 }
 
 /** The buttons of a form that holds a list: they stay in view, however long the list is. */
@@ -69,66 +108,53 @@ const groupsHtml = (o: PackageList, groups: PackageGroup[]) =>
     groups
         .filter((g) => g.packages.length)
         .map((g) => {
-            if (g.packages.length === 1) return `<ul>${row(o, g, g.packages[0]!, 0)}</ul>`;
+            if (g.packages.length === 1) return `<ul>${row(o, g, g.packages[0]!)}</ul>`;
             return (
-                `<section class="pkg-group"><h4 title="${esc(g.modules.join(', '))}">${esc(g.title)} <small>${g.packages.length} packages</small></h4>` +
-                `<ul>${g.packages.map((p, i) => row(o, g, p, i)).join('')}</ul></section>`
+                `<section class="pkg-group"><h4 title="${esc(g.modules.join(', '))}">${esc(g.title)} <small>in ${g.packages.length} packages</small></h4>` +
+                `<ul>${g.packages.map((p) => row(o, g, p)).join('')}</ul></section>`
             );
         })
         .join('');
 
-function row(o: PackageList, g: PackageGroup, p: GroupedPackage, i: number): string {
+function row(o: PackageList, g: PackageGroup, p: GroupedPackage): string {
     const alone = g.packages.length === 1;
     const names = (p.theorems ?? []).map((t) => t.name);
     const find = [p.cid, p.nickname ?? '', ...p.modules].join('\n').toLowerCase();
     const name = p.nickname ? `<b class="pkg-nick">${esc(p.nickname)}</b>` : '';
     const main = `${name}${alone ? `<span class="pkg-title" title="${esc(g.modules.join(', '))}">${esc(g.title)}</span>` : ''}${cidHtml(p.cid)}`;
     const kept = badges(p);
-    const what = `<span class="pkg-main">${main}${kept}</span><span class="pkg-more">${facts(g, p, i).join(' · ')}</span><small class="pkg-hit" hidden></small>`;
+    const what = `<span class="pkg-main">${main}${kept}</span><span class="pkg-more">${facts(p).join(' · ')}</span><small class="pkg-hit" hidden></small>`;
     const on = o.chosen?.includes(p.cid) ?? false;
-    const inner =
-        o.choice === 'open'
-            ? `<button type="button" class="pkg-pick" data-act="pkg-of" data-pkg="${esc(p.cid)}"${on ? ' aria-current="true"' : ''}><span class="pkg-what">${what}</span></button>`
-            : pick(o, p.cid, on, what);
+    const inner = o.choice === 'open' ? opens(o, p.cid, what) : pick(o, p.cid, on, what);
     return `<li class="pkg-row" data-find="${esc(find)}" data-theorems="${esc(names.join('\n'))}">${inner}</li>`;
 }
 
 const pick = (o: PackageList, cid: string, on: boolean, what: string) =>
     `<label class="pkg-pick"><input type="${o.choice === 'one' ? 'radio' : 'checkbox'}" name="${esc(o.id)}" value="${esc(cid)}"${on ? ' checked' : ''}><span class="pkg-what">${what}</span></label>`;
 
+const opens = (o: PackageList, id: string, what: string) =>
+    `<button type="button" class="pkg-pick" data-act="pkg-of" data-pkg="${esc(id)}"${o.chosen?.includes(id) ? ' aria-current="true"' : ''}><span class="pkg-what">${what}</span></button>`;
+
+const draftRow = (o: PackageList, d: { name: string; modules: string }) =>
+    `<li class="pkg-row" data-find="${esc(`${d.name}\n${d.modules}`.toLowerCase())}" data-theorems="">${opens(o, d.name, `<span class="pkg-main"><span class="pkg-title">${esc(d.name)}</span><small class="pkg-badge">Draft</small></span><span class="pkg-more">${esc(d.modules || 'no modules')}</span>`)}</li>`;
+
 /** Chosen, but Revival doesn't have it: it stays chosen until it is unticked, rather than being dropped in silence. */
 const absentRow = (o: PackageList, cid: string) =>
     `<li class="pkg-row" data-find="${esc(cid)}" data-theorems="">${pick(o, cid, true, `<span class="pkg-main">${cidHtml(cid)}</span><span class="pkg-more">Not here yet</span>`)}</li>`;
 
-/** Whether the node keeps a package, and which drafts use it. */
-function badges(p: GroupedPackage): string {
-    const { drafts } = p.usedBy;
-    const badge = (text: string, tip: string) => `<small class="pkg-badge" title="${esc(tip)}">${esc(text)}</small>`;
-    return [
-        p.kept ? badge('Kept', 'Your IPFS node keeps this package.') : '',
-        drafts.length === 1
-            ? badge(`Used by ${drafts[0]!}`, `${drafts[0]!} depends on it: a copy is in the draft's folder.`)
-            : drafts.length
-              ? badge(`Used by ${drafts.length} drafts`, drafts.join(', '))
-              : '',
-        p.kept === false ? badge('Not kept', 'Your node may throw it away when it makes room.') : '',
-    ].join('');
-}
+const badges = (p: GroupedPackage) =>
+    badgesOf(p.kept, p.usedBy.drafts)
+        .map((b) => `<small class="pkg-badge" title="${esc(b.tip)}">${esc(b.text)}</small>`)
+        .join('');
 
 /** What is said of a package under its name, each as HTML. */
-function facts(g: PackageGroup, p: GroupedPackage, i: number): string[] {
+function facts(p: GroupedPackage): string[] {
     const out: string[] = [];
-    if (i > 0) out.push(`also holds ${esc(titleOfModules(g.modules, 1))}`);
     if (!p.theorems) out.push("can't be read yet");
     else out.push(`${p.theorems.length} theorem${p.theorems.length === 1 ? '' : 's'}`);
-    const all = p.differs.map(differenceText);
-    if (all.length) {
-        const more = all.length - DIFFERS_MOST;
-        const said = all.slice(0, DIFFERS_MOST).map((d) => `<code>${esc(d).replace(/^([+−]) /, '$1&nbsp;')}</code>`);
-        out.push(
-            `<span title="${esc(all.join('\n'))}">${said.join(', ')}${more > 0 ? ` and ${more} more` : ''}</span>`,
-        );
-    } else if (p.sameAs.length) out.push(`same theorems as ${p.sameAs.map(cidHtml).join(', ')}`);
+    const differs = p.differs ? differsHtml(p.differs) : '';
+    if (differs) out.push(differs);
+    else if (p.sameAs.length) out.push(`same theorems as ${p.sameAs.map(cidHtml).join(', ')}`);
     const users = p.usedBy.packages.length;
     if (users) out.push(users === 1 ? '1 package depends on it' : `${users} packages depend on it`);
     return out;

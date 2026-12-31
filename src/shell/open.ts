@@ -8,11 +8,16 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
     const { addPackages, refresh, takeIn, titleOf } = session;
     const { dot, nodeLine } = parts;
 
-    /** Says how opening goes: in the Open or create panel, or on the first screen. */
+    /** Says how opening goes: in the Open or create panel, on the first screen, or under the search. */
     const openStatus = (text: string, bad = false) => {
         const panel = document.getElementById('o-status');
         const el = panel ?? document.getElementById('start-status');
-        if (!el) return;
+        if (!el) {
+            // Opened from a search, with something else open: said where the search was.
+            $('results').innerHTML = `<p${bad ? ' class="bad"' : ''}>${esc(text)}</p>`;
+            $('results').hidden = false;
+            return;
+        }
         el.className = `${panel ? 'status' : 'start-note'}${bad ? ' bad' : ''}`;
         el.textContent = text;
     };
@@ -20,8 +25,8 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
     function show(names: string[]) {
         for (const n of names) if (!session.open.includes(n)) session.open.push(n);
         refresh();
-        state.form = null;
-        document.body.classList.remove('composing');
+        $('results').hidden = true;
+        nav.putFormAway();
         nav.activate(names[0]!);
         state.scope = { kind: 'all' };
         state.sel = null;
@@ -53,6 +58,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
         `<li><button type="button" data-act="open-pkg" data-pkg="${esc(n)}">${dot(n)}<span>${esc(titleOf(n))}<small>${esc(session.locals.get(n)?.path ?? '')}</small></span></button></li>`;
     const closedSets = () => [...session.locals.keys()].filter((n) => !session.open.includes(n));
     function openOpenPanel() {
+        nav.putFormAway();
         state.form = { mode: 'open' };
         if (state.view !== 'beliefs') nav.setView('beliefs');
         const closed = closedSets();
@@ -70,6 +76,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
         if (dir) await openPath(dir);
     }
     function closeSet(r: string) {
+        nav.putFormAway();
         session.open = session.open.filter((x) => x !== r);
         if (r === session.mine && session.open[0]) nav.activate(session.open[0]);
         if (!session.open.length) {
@@ -77,11 +84,9 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
             session.clear();
             state.pkgSel = null;
             state.setSel = false;
-            state.form = null;
             state.sel = null;
             state.modSel = null;
             state.scope = { kind: 'all' };
-            document.body.classList.remove('composing');
         }
         nav.render(true);
     }
@@ -93,8 +98,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
         'pick-open': () => void pickAndOpen(),
         'close-ws': (el) => closeSet(el.dataset.ws ?? ''),
         'open-pkg': (el) => {
-            state.form = null;
-            document.body.classList.remove('composing');
+            nav.putFormAway();
             nav.activate(el.dataset.pkg ?? '');
             state.scope = { kind: 'all' };
             nav.setView('beliefs');

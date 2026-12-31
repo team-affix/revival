@@ -33,7 +33,7 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
     /** Goes to a theorem a search found: in the open set that has it, or in its package, looked at on its own. */
     function found(pkg: string, key: string) {
         if (writing()) return forms.pick(key);
-        if (state.form) forms.closeForm();
+        if (state.form) forms.hideForm();
         // An open set can hold the package and still not have the theorem: something it rests on may be missing there.
         const set = [session.mine, ...session.open].find((r) => {
             const d = r && session.loadOf(r).byKey.get(key);
@@ -80,6 +80,8 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         refute: (el) => forms.keepRefutation(el.dataset.ws ?? ''),
         unchoose: (el) => view.toggleChosen(el.dataset.key ?? ''),
         cancel: forms.closeForm,
+        'hide-form': forms.hideForm,
+        mine: forms.useMine,
         delete: (el) => void forms.deleteTheorem(el),
         close,
         'stop-looking': () => {
@@ -169,6 +171,10 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         else if (writing()) void forms.saveForm();
     }
 
-    const page: Page = { render: view.render, close, acts };
+    function render(fit?: boolean) {
+        view.render(fit);
+        forms.drawn();
+    }
+    const page: Page = { render, close, acts };
     return { ...page, go, click, saveNow, view, forms, alsoPops: popup.alsoPops };
 }

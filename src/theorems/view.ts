@@ -480,6 +480,7 @@ export function createTheoremsView(
         frame,
         tgraph,
         render,
+        renderScopes,
         renderHead,
         renderCards,
         highlightGraph,

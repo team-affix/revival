@@ -40,6 +40,7 @@ export function startApp(host: Host): void {
         render,
         redraw,
         activate(r) {
+            if (r !== session.mine) nav.putFormAway(); // it writes to the set it was opened in
             if (!session.work(r)) return;
             state.sel = null;
             state.modSel = null;
@@ -48,7 +49,7 @@ export function startApp(host: Host): void {
         },
         show: (names) => opening.show(names),
         askNode: (draw) => footer.askNode(draw),
-        closeForm: () => theorems.forms.closeForm(),
+        putFormAway: () => theorems.forms.putAway(),
     };
     const session = createSession(host, (p) => parts.banner(p));
     const packages = createPackagesData(host, session, state, nav);
@@ -61,12 +62,12 @@ export function startApp(host: Host): void {
     const theorems = createTheoremsPage(app, data, tip);
     const modules = createModulesView(app, tip);
     const packagesPage = createPackagesView(app, tip);
-    const packagesForms = createPackagesForms(app, picker, packagesPage.renderPkgGraph);
+    const packagesForms = createPackagesForms(app, picker, packagesPage);
     const pages = { beliefs: theorems, modules, packages: packagesPage };
 
     const opening = createOpen(app, picker, theorems.forms.openNew);
     const start = createStart(app);
-    const results = createResults(app, data.writing);
+    const results = createResults(app, data.writing, start.drafts);
     const footer = createFooter(app, results);
     const { pops, shown } = createPopups(app, data, theorems.alsoPops, {
         tgraph: theorems.view.tgraph,
@@ -95,7 +96,7 @@ export function startApp(host: Host): void {
         $('v-beliefs').classList.toggle('on', v === 'beliefs');
         $('v-modules').classList.toggle('on', v === 'modules');
         $('v-packages').classList.toggle('on', v === 'packages');
-        $('beliefs').hidden = $('scopes').hidden = v !== 'beliefs';
+        $('beliefs').hidden = v !== 'beliefs';
         $('modules').hidden = v !== 'modules';
         $('packages').hidden = v !== 'packages';
         $('tip').hidden = true;
@@ -106,6 +107,7 @@ export function startApp(host: Host): void {
         document.body.classList.toggle('nothing-open', !session.mine);
         $('new-btn').title = session.mine ? '' : 'Theorems are written in a draft: this starts one';
         pages[state.view].render(fit);
+        if (state.view !== 'beliefs') theorems.view.renderScopes(); // the left column is the same on every page
         start.draw();
     }
     /** Modules or Packages, and what the node keeps, asked again: `dpm pack` in a terminal, say, may have changed it. */
@@ -150,6 +152,7 @@ export function startApp(host: Host): void {
 
     document.addEventListener('click', (e) => {
         const target = e.target instanceof Element ? e.target : null;
+        if (e.detail > 0) cameFrom = null; // the mouse took over
         const t = target?.closest<HTMLButtonElement>('button');
         if (!t) {
             if (!target?.closest('.search')) $('results').hidden = true;
@@ -173,17 +176,50 @@ export function startApp(host: Host): void {
         if (t.closest('#results')) {
             $('results').hidden = true;
             field('q').value = '';
-            if (dataset.key) return nav.go({ view: 'theorems', pkg: dataset.pkg ?? '', key: dataset.key });
+            if (dataset.key) nav.go({ view: 'theorems', pkg: dataset.pkg ?? '', key: dataset.key });
+            else if (dataset.act) acts[dataset.act]?.(t);
+            if (e.detail === 0) enterPop($('q')); // chosen with Enter
+            return;
         }
         // A button in the pop-up of one of several theorems acts on that theorem: it becomes the one clicked last.
         const of = t.closest<HTMLElement>('.also-pop')?.dataset.key;
         if (of && dataset.act && dataset.act !== 'unchoose')
             theorems.view.setChosen([...data.chosen().filter((k) => k !== of), of]);
         if (dataset.act) return acts[dataset.act]?.(t);
+        // The left column, from another page: a module is found in the modules' own graph; the rest is on Theorems.
+        if (state.view !== 'beliefs' && t.closest('#scopes') && (dataset.ws || dataset.scope)) {
+            if (state.view === 'modules' && dataset.scope === 'module')
+                return nav.go({ view: 'modules', id: `${session.mine}::${dataset.name}` });
+            setView('beliefs');
+        }
         // A set's name does nothing while something is being written, but a form nothing was typed in is just put away.
         if (dataset.ws && untouched()) theorems.forms.closeForm();
         theorems.click(t, e);
     });
+    // What was chosen with the keyboard, in a graph, the cards or the search: the pop-up takes the keyboard, and Escape
+    // gives it back.
+    let cameFrom: { el: Element; id?: string } | null = null;
+    function enterPop(from: Element) {
+        const id = from.closest<SVGElement>('.node')?.dataset.id;
+        // The pop-up shows itself once it has something in it, just after this.
+        setTimeout(() => {
+            const pop = pops.find(shown);
+            if (!pop || state.form) return;
+            cameFrom = { el: from, id };
+            pop.focus();
+        });
+    }
+    function leavePop() {
+        if (!cameFrom) return;
+        const { el, id } = cameFrom;
+        cameFrom = null;
+        // The graph may have been drawn again since.
+        const back = el.isConnected
+            ? el
+            : id && document.querySelector(`.view:not([hidden]) .node[data-id="${CSS.escape(id)}"]`);
+        if (back instanceof HTMLElement || back instanceof SVGElement) back.focus();
+    }
+    for (const pop of pops) pop.tabIndex = -1;
     document.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
             e.preventDefault();
@@ -193,7 +229,8 @@ export function startApp(host: Host): void {
             e.preventDefault();
             theorems.saveNow();
         }
-        if (e.key === 'Enter' && e.target === $('q')) $('results').querySelector('button')?.click();
+        if (e.target === $('q') && results.key(e)) return;
+        if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('.stage, #cards')) enterPop(e.target);
         if (e.key === 'Escape') {
             $('results').hidden = true;
             $('tip').hidden = true;
@@ -201,6 +238,7 @@ export function startApp(host: Host): void {
             const pop = pops.find(shown);
             if (!pop || state.form || pop.querySelector('form')) return;
             pages[state.view].close();
+            leavePop();
         }
     });
 
