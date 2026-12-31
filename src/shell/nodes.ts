@@ -30,6 +30,7 @@ export interface ModNode extends GraphNode {
     t: 'mod';
     pkg: string;
     module: string;
-    count: number;
+    /** How many theorems it holds: null while it can't be read. */
+    count: number | null;
     status: string;
 }

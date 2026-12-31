@@ -35,11 +35,14 @@ export function createResults({ session, parts }: App, writing: () => boolean) {
             `<h4>${esc(h)}${n > most ? ` <span>the first ${most} of ${n}</span>` : ''}</h4>`;
         // What wasn't searched, and why: the node's packages, when it hasn't said what it keeps.
         const n = session.node;
+        const unlisted = !!n && 'unlisted' in n && !!n.unlisted;
         const unasked = !n
             ? `<p>Still looking in your IPFS node…</p>`
-            : n.error
-              ? `<p>${n.api ? `No IPFS node answers at <code>${esc(n.api)}</code>` : "Your IPFS node can't be asked"}, so the packages it keeps aren't searched.</p>`
-              : '';
+            : unlisted
+              ? `<p>Your IPFS node doesn't let Revival list what it keeps, so those packages aren't searched.</p>`
+              : n.error
+                ? `<p>${n.api ? `No IPFS node answers at <code>${esc(n.api)}</code>` : "Your IPFS node can't be asked"}, so the packages it keeps aren't searched.</p>`
+                : '';
         box.innerHTML =
             groups
                 .map(
@@ -68,7 +71,7 @@ export function createResults({ session, parts }: App, writing: () => boolean) {
                 ? ''
                 : all.length
                   ? `<p>Nothing matches, in ${all.length} theorem${all.length === 1 ? '' : 's'}. Try a name, a symbol such as <code>lies</code>, or a pattern such as <code>wrong X</code>.</p>`
-                  : n && !n.error
+                  : n && !n.error && !unlisted
                     ? `<p>There are no theorems to search yet: your IPFS node keeps no packages with any that check, and nothing is open.</p>`
                     : '') +
             (partly.length

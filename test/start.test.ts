@@ -27,7 +27,7 @@ describe('the first screen', () => {
         expect(plain(screen({ node: 'silent', api: 'http://127.0.0.1:5001' }))).toContain(
             'No IPFS node answers at http://127.0.0.1:5001.',
         );
-        expect(plain(screen({ node: 'unlisted' }))).toContain("doesn't let dpm list what it keeps");
+        expect(plain(screen({ node: 'unlisted' }))).toContain("doesn't let Revival list what it keeps");
         for (const node of ['asking', 'silent', 'unlisted'] as const)
             expect(plain(screen({ node }))).not.toContain('keeps no packages');
     });

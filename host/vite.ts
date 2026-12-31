@@ -12,12 +12,16 @@
 //   POST /@revival/ping     {}                             the IPFS node: only whether it answers
 //   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
 //   POST /@revival/get      { cid }                        a package and all it depends on, fetched if need be
+//   POST /@revival/keep     { cid }                        has the node keep a package and all it depends on: their CIDs
+//   POST /@revival/unkeep   { cid }                        has the node stop keeping that package, and only it
 //   POST /@revival/create   { area, name, deps }  a new draft folder in the drafts folder
 //   POST /@revival/deps     { folder, deps }               sets what an open folder depends on, and installs it
 //   POST /@revival/pack     { folder }                     packs an open folder into the node: its new package
 //   POST /@revival/unpack   { cid, area, name }            a new draft in the drafts folder, made from a package
 //   POST /@revival/rebase   { root, from, to }             a stream of what the rebase does, one JSON per line
 //   GET  /@revival/events                                  a stream: { path } when a file in an opened folder changes
+//
+// When the page gives up on a request (it goes away, or cancels it), what the node was asked for it is given up too.
 //
 // Every change is made on disk (or in the node), and the page reads the folder again to show it: what Revival
 // shows is always what is on disk. It keeps nothing of its own: what is open lives in the page, until it is closed.
@@ -28,7 +32,19 @@ import path from 'node:path';
 import type { Plugin } from 'vite';
 import { copySamples, listDrafts, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
 import { type Package, type RebaseEvent, WriteConflict } from '../src/model/packages';
-import { createDraft, getTree, packDraft, ping, rebase, setDeps, status, unpackDraft } from './node';
+import {
+    createDraft,
+    getTree,
+    installedIn,
+    keep,
+    packDraft,
+    ping,
+    rebase,
+    setDeps,
+    status,
+    stopKeeping,
+    unpackDraft,
+} from './node';
 import { watchTree } from './watch';
 
 /** Where the samples are: the folders to open, in order, and the packages that stand in for an IPFS node's pins. */
@@ -65,6 +81,12 @@ export function host(samples: Samples): Plugin {
                 p,
             ]),
         ));
+    /** The folder of every package that ships with Revival, or is installed in an open folder: the node may lack it. */
+    const copies = () =>
+        new Map([
+            ...readPinned(samples.pinned).map(({ cid }) => [cid, path.join(samples.pinned, cid)] as const),
+            ...[...samples.open, ...opened].flatMap((dir) => [...installedIn(dir)]),
+        ]);
     const watching = new Set<string>();
     const opened = new Set<string>(); // every folder the page opened: the only ones Revival writes to
     const listeners = new Set<ServerResponse>();
@@ -153,6 +175,11 @@ export function host(samples: Samples): Plugin {
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify(data));
         };
+        const gone = new AbortController();
+        res.on('close', () => {
+            if (!res.writableEnded) gone.abort();
+        });
+        const { signal } = gone;
         try {
             const q = JSON.parse(body || '{}') as Record<string, unknown>;
             if (url === '/@revival/open') {
@@ -182,28 +209,41 @@ export function host(samples: Samples): Plugin {
                 return send(200, {});
             }
             if (url === '/@revival/ping') return send(200, await ping());
-            if (url === '/@revival/node') return send(200, await status());
-            if (url === '/@revival/get') return send(200, await getTree(text(q.cid, 'a CID'), bundled()));
+            if (url === '/@revival/node') return send(200, await status(signal));
+            if (url === '/@revival/get') return send(200, await getTree(text(q.cid, 'a CID'), bundled(), signal));
+            if (url === '/@revival/keep') return send(200, await keep(text(q.cid, 'a CID'), copies(), signal));
+            if (url === '/@revival/unkeep') {
+                await stopKeeping(text(q.cid, 'a CID'), signal);
+                return send(200, {});
+            }
             const deps = (): string[] => {
                 if (!Array.isArray(q.deps) || q.deps.some((d) => typeof d !== 'string'))
                     throw new Error('Give what it depends on.');
                 return q.deps as string[];
             };
             if (url === '/@revival/create') {
-                const dir = await createDraft(home(text(q.area, 'a drafts folder')), text(q.name, 'a name'), deps());
+                const dir = await createDraft(
+                    home(text(q.area, 'a drafts folder')),
+                    text(q.name, 'a name'),
+                    deps(),
+                    signal,
+                    copies(),
+                );
                 return send(200, read(dir));
             }
             if (url === '/@revival/deps') {
                 const dir = openFolder(q.folder);
-                await setDeps(dir, deps());
+                await setDeps(dir, deps(), signal, copies());
                 return send(200, read(dir));
             }
-            if (url === '/@revival/pack') return send(200, await packDraft(openFolder(q.folder)));
+            if (url === '/@revival/pack') return send(200, await packDraft(openFolder(q.folder), signal));
             if (url === '/@revival/unpack') {
                 const dir = await unpackDraft(
                     text(q.cid, 'a CID'),
                     home(text(q.area, 'a drafts folder')),
                     text(q.name, 'a name'),
+                    signal,
+                    copies(),
                 );
                 return send(200, read(dir));
             }
@@ -212,7 +252,14 @@ export function host(samples: Samples): Plugin {
                 res.setHeader('content-type', 'application/x-ndjson');
                 const say = (e: RebaseEvent) => res.write(`${JSON.stringify(e)}\n`);
                 try {
-                    await rebase(text(q.root, 'a root'), text(q.from, 'a package'), text(q.to, 'a package'), say);
+                    await rebase(
+                        text(q.root, 'a root'),
+                        text(q.from, 'a package'),
+                        text(q.to, 'a package'),
+                        say,
+                        signal,
+                        copies(),
+                    );
                 } catch (e) {
                     say({ k: 'error', message: (e as Error).message });
                 }
