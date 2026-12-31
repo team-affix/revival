@@ -145,7 +145,7 @@ test('a rebase is ready once both packages are chosen', async ({ page, script })
     await expect(go).toBeDisabled();
     await expect(page.locator('#r-to')).toContainText('First choose what to swap out.');
     await page.locator(`#r-from input[value="${cid(1)}"]`).check();
-    await expect(page.locator('#r-to input').first()).toHaveValue(cid(2));
+    await expect(page.locator('#r-to .pkg-pick input').first()).toHaveValue(cid(2));
     await expect(go).toBeDisabled();
     await page.locator(`#r-to input[value="${cid(2)}"]`).check();
     await expect(go).toBeEnabled();
