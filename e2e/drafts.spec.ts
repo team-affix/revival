@@ -31,7 +31,7 @@ fresh('makes a new draft in the drafts folder, with what it depends on installed
     await page.locator('#side [data-act="new-pkg"]').click();
     await page.fill('#k-name', 'trolley-notes');
     await chooseArea(page, area);
-    await page.locator('.checks label', { hasText: 'Ethics.Trolley' }).locator('input').check();
+    await page.locator('#deps .pkg-row', { hasText: 'Ethics.Trolley' }).locator('input').check();
     await page.locator('#k-add').click();
     await expect(page.locator('#scopes .ws.cur')).toContainText('trolley-notes');
     const dir = path.join(area, 'trolley-notes');
@@ -82,6 +82,8 @@ fresh('a packed draft is in the Packages view, and its theorems are found, witho
     const node = page.locator(`#pstage .node[data-id="${cid}"]`);
     await page.locator('#v-packages').click();
     await expect(node).toBeVisible();
+    // It is the one selected: nobody has to find it among the others.
+    await expect(page.locator('#pside h2')).toHaveText(`…${cid.slice(-8)}`);
     // Opened again, with nothing open: it is still there, and so are its theorems.
     await page.reload();
     await page.locator('#v-packages').click();
@@ -115,12 +117,12 @@ test('sets what a draft depends on: checked first, then written and installed', 
     // Without the Ethics.Kant it depends on, my-beliefs doesn't check: nothing is written. (A rebase may have packed
     // other packages holding Ethics.Kant into the node: this is the one in its dpm.json.)
     const deps = (JSON.parse(fs.readFileSync(path.join(folder, 'dpm.json'), 'utf8')) as { deps: string[] }).deps;
-    const mine = page.locator(deps.map((d) => `.checks label:has-text("Ethics.Kant") input[value="${d}"]`).join(', '));
+    const mine = page.locator(deps.map((d) => `#deps .pkg-row:has-text("Ethics.Kant") input[value="${d}"]`).join(', '));
     await mine.uncheck();
     await page.locator('#d-save').click();
     await expect(page.locator('#d-status')).toContainText("That doesn't check");
     await mine.check();
-    await page.locator('.checks label', { hasText: 'Arithmetic.Peano' }).locator('input').check();
+    await page.locator('#deps .pkg-row', { hasText: 'Arithmetic.Peano' }).locator('input').check();
     await page.locator('#d-save').click();
     await expect(page.locator('#scopes [data-scope="package"]', { hasText: 'Arithmetic.Peano' })).toHaveCount(1);
     expect(fs.readFileSync(path.join(folder, 'dpm.json'), 'utf8')).toContain('bafybeicrykc6');
@@ -157,8 +159,8 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
         await page.locator('#pack-status [data-act="pkg-of"]').click();
         await page.locator(`#pstage .node[data-id="${root}"] .body`).click({ force: true });
         await page.locator('#pside [data-act="rebase"]').click();
-        await page.locator('#r-from').selectOption(ETHICS_CORE);
-        await page.locator('#r-to').selectOption(to);
+        await page.locator(`#r-from input[value="${ETHICS_CORE}"]`).check();
+        await page.locator(`#r-to input[value="${to}"]`).check();
         await page.locator('#r-go').click();
     };
     // Kant and Mill depend on Ethics.Core, and the root on them: three rebuilt, the root last.
@@ -173,4 +175,37 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
     await expect(page.locator('#r-status')).toContainText('The rebase stopped at', { timeout: 60_000 });
     await expect(page.locator('#r-steps li.ok')).toHaveCount(2);
     await expect(page.locator('#r-steps li.bad')).toContainText('wrong_excludes_permitted');
+});
+
+fresh('a rebase goes on while something else is looked at, and its result waits', async ({ page }) => {
+    await needsNode(page);
+    let go: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (go = resolve));
+    await page.route('**/@revival/rebase', async (r) => {
+        await held;
+        await r.continue();
+    });
+    const KANT = 'bafybeifdml4i7knwfjiwn54t4gcxkaxmj5dazr3etsqj6yd56asrk5uqru';
+    await page.locator('#v-packages').click();
+    const click = (cid: string) => page.locator(`#pstage .node[data-id="${cid}"] .body`).click({ force: true });
+    await click(KANT);
+    await page.locator('#pside [data-act="rebase"]').click();
+    await page.locator(`#r-to input[value="${LOGIC}"]`).check();
+    await page.locator('#r-go').click();
+    await expect(page.locator('#r-status')).toBeVisible();
+    await page.locator('#pside .x').click();
+    await expect(page.locator('#rebase-line')).toHaveText('Rebasing Ethics.Kant…');
+    await page.locator('#v-beliefs').click();
+    go();
+    await expect(page.locator('#rebase-line')).toHaveText('Rebased Ethics.Kant');
+    await page.locator('#rebase-line button').click();
+    await expect(page.locator('#r-status')).toContainText('Done: 1 package rebuilt');
+    await page.locator('.rebase-done [data-act="pkg-of"]').click();
+    await expect(page.locator('#pside h2')).not.toHaveText(`…${KANT.slice(-8)}`);
+    await expect(page.locator('#rebase-line')).toBeHidden();
+    // Nothing to swap in a package that depends on nothing: it says so.
+    await page.locator('#pside .x').click();
+    await click(LOGIC);
+    await page.locator('#pside [data-act="rebase"]').click();
+    await expect(page.locator('#pside')).toContainText('It depends on nothing');
 });

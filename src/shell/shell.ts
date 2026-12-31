@@ -60,7 +60,7 @@ export function startApp(host: Host): void {
     const theorems = createTheoremsPage(app, data, tip);
     const modules = createModulesView(app, tip);
     const packagesPage = createPackagesView(app, tip);
-    const packagesForms = createPackagesForms(app, picker, packagesPage.renderPkgGraph);
+    const packagesForms = createPackagesForms(app, picker, packagesPage);
     const pages = { beliefs: theorems, modules, packages: packagesPage };
 
     const opening = createOpen(app, picker);

@@ -221,3 +221,47 @@
 .rebase-line.bad {
     color: var(--bad);
 }
+
+/* On the Packages page */
+#rebase-line:empty {
+    display: none;
+}
+/* Set again here, since a font set in short puts them back: a CID is shown exactly. */
+.node.p.by-cid .label,
+.node.p .sub {
+    font-variant-ligatures: none;
+    font-feature-settings:
+        'calt' 0,
+        'liga' 0;
+}
+.node.p.by-cid .label {
+    font-family: var(--mono);
+    font-size: 13px;
+}
+#pside h2.pkg-cid {
+    font-size: 18px;
+    margin-bottom: 4px;
+}
+#pside .pkg-nick {
+    margin: 0;
+    font-weight: 600;
+}
+#pside .pkg-alike {
+    overflow-wrap: anywhere;
+}
+#plist {
+    position: absolute;
+    inset: 0;
+}
+.as-list #pstage {
+    visibility: hidden;
+}
+/* The list has no node for a pop-up to stand beside, so it stands at the right, and the list makes room. */
+@media (min-width: 721px) {
+    .as-list #pside {
+        inset: 12px 12px auto auto !important;
+    }
+    .as-list:has(#pside:not([hidden])) #plist {
+        right: 380px;
+    }
+}
