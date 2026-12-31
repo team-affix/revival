@@ -58,7 +58,7 @@ export function createParts(session: Session, data: PackagesData) {
         if (!p) return void ($('banner').hidden = true);
         const where = p.file ? `${relFile(p.file)}${p.line ? `, line ${p.line}` : ''}` : '';
         $('banner').innerHTML =
-            `<b>${esc(where)} doesn't check.</b> Revival is showing the last version that did, and won't write to the file until it checks again.\n${esc(clean(p.message))}`;
+            `<b>${esc(where)} doesn't check.</b> Revival shows it as it was when it last did, if it has seen that, and won't write to it until it checks.\n${esc(clean(p.message))}`;
         $('banner').hidden = false;
     }
     return { dot, pkgName, pkgChip, unread, nodeLine, banner };
