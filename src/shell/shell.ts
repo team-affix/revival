@@ -1,0 +1,190 @@
+// Revival's window: it makes the session and the pages, moves between them, and sends each click and key to the page
+// it belongs to. Everything about a theorem (whether it checks, axiom or inference, what it proves, what it rests on)
+// comes from Unilog; the pages draw it and edit it.
+import type { Host } from '../model/packages';
+import { createModulesView } from '../modules/view';
+import { createPackagesData } from '../packages/data';
+import { createPackagesForms } from '../packages/forms';
+import { createPackagesView } from '../packages/view';
+import { createSession } from '../session/session';
+import { createTheoremsData } from '../theorems/data';
+import { createTheoremsPage } from '../theorems/page';
+import { $, field } from '../ui/html';
+import { createFooter } from './footer';
+import { createOpen } from './open';
+import type { Acts, App, Nav } from './page';
+import { createParts } from './parts';
+import { createPicker } from './picker';
+import { createPopups, phone } from './popups';
+import { createResults } from './results';
+import { createState, type View } from './state';
+import { createTip } from './tip';
+
+export function startApp(host: Host): void {
+    const state = createState();
+    // The parts below need each other: what is made first calls what is made later only once everything is.
+    const nav: Nav = {
+        go(to) {
+            if (to.view === 'theorems') return theorems.go(to);
+            if (to.view === 'packages') {
+                if (state.view === 'packages') return packagesPage.choose(to.pkg);
+                state.pkgSel = to.pkg;
+                return setView('packages');
+            }
+            if (state.view === 'modules') return modules.reveal(to.id);
+            state.modGraphSel = to.id;
+            setView('modules');
+        },
+        setView,
+        render,
+        redraw,
+        activate(r) {
+            if (!session.work(r)) return;
+            state.sel = null;
+            state.modSel = null;
+            state.setSel = false;
+            if (state.scope.kind !== 'all') state.scope = { kind: 'all' };
+        },
+        show: (names) => opening.show(names),
+        askNode: (draw) => footer.askNode(draw),
+        closeForm: () => theorems.forms.closeForm(),
+    };
+    const session = createSession(host, (p) => parts.banner(p));
+    const packages = createPackagesData(host, session, state, nav);
+    const parts = createParts(session, packages);
+    const app: App = { host, session, state, nav, parts, packages };
+    const picker = createPicker(host);
+    const data = createTheoremsData(session, state);
+    const tip = createTip(app, data);
+
+    const theorems = createTheoremsPage(app, data, tip);
+    const modules = createModulesView(app, tip);
+    const packagesPage = createPackagesView(app, tip);
+    const packagesForms = createPackagesForms(app, picker, packagesPage.renderPkgGraph);
+    const pages = { beliefs: theorems, modules, packages: packagesPage };
+
+    const opening = createOpen(app, picker);
+    const results = createResults(app, data.writing);
+    const footer = createFooter(app, results);
+    const { pops, shown } = createPopups(app, data, theorems.alsoPops, {
+        tgraph: theorems.view.tgraph,
+        pgraph: packagesPage.pgraph,
+        mgraph: modules.mgraph,
+    });
+    const acts: Acts = {
+        ...opening.acts,
+        ...theorems.acts,
+        ...modules.acts,
+        ...packagesPage.acts,
+        ...packagesForms.acts,
+    };
+
+    /**
+     * Shows one of the three views. Each keeps where it was panned and zoomed to, for when it is shown again: only a
+     * change of what it shows (`fit`) frames it afresh.
+     */
+    function setView(v: View, fit = false) {
+        state.view = v;
+        $('v-beliefs').classList.toggle('on', v === 'beliefs');
+        $('v-modules').classList.toggle('on', v === 'modules');
+        $('v-packages').classList.toggle('on', v === 'packages');
+        $('beliefs').hidden = $('scopes').hidden = v !== 'beliefs';
+        $('modules').hidden = v !== 'modules';
+        $('packages').hidden = v !== 'packages';
+        $('tip').hidden = true;
+        render(fit);
+    }
+
+    function render(fit = false) {
+        document.body.classList.toggle('nothing-open', !session.mine);
+        ($('new-btn') as HTMLButtonElement).disabled = !session.mine;
+        pages[state.view].render(fit);
+    }
+    function redraw(fit = false) {
+        if (state.form) return;
+        // In the packages panel too (a rebase, a draft from a package): then only the graph is drawn.
+        if (document.querySelector('#pside form')) packagesPage.renderPkgGraph(false);
+        else render(fit);
+    }
+
+    document.addEventListener('click', (e) => {
+        const target = e.target instanceof Element ? e.target : null;
+        const t = target?.closest<HTMLButtonElement>('button');
+        if (!t) {
+            if (!target?.closest('.search')) $('results').hidden = true;
+            return;
+        }
+        const { dataset } = t;
+        if (dataset.copy !== undefined) {
+            const copy = dataset.copy;
+            navigator.clipboard?.writeText(copy).then(
+                () => {
+                    const was = t.textContent;
+                    t.textContent = 'Copied';
+                    setTimeout(() => {
+                        t.textContent = was;
+                    }, 1200);
+                },
+                () => undefined, // No clipboard: nothing to say.
+            );
+            return;
+        }
+        if (t.closest('#results')) {
+            $('results').hidden = true;
+            field('q').value = '';
+            if (dataset.key) return nav.go({ view: 'theorems', pkg: dataset.pkg ?? '', key: dataset.key });
+        }
+        // A button in the pop-up of one of several theorems acts on that theorem: it becomes the one clicked last.
+        const of = t.closest<HTMLElement>('.also-pop')?.dataset.key;
+        if (of && dataset.act && dataset.act !== 'unchoose')
+            theorems.view.setChosen([...data.chosen().filter((k) => k !== of), of]);
+        if (dataset.act) return acts[dataset.act]?.(t);
+        theorems.click(t, e);
+    });
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            field('q').focus();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && state.form) {
+            e.preventDefault();
+            theorems.saveNow();
+        }
+        if (e.key === 'Enter' && e.target === $('q')) $('results').querySelector('button')?.click();
+        if (e.key === 'Escape') {
+            $('results').hidden = true;
+            $('tip').hidden = true;
+            // Puts away what a pop-up shows, but never a form in it.
+            const pop = pops.find(shown);
+            if (!pop || state.form || pop.querySelector('form')) return;
+            pages[state.view].close();
+        }
+    });
+
+    $('v-beliefs').addEventListener('click', () => setView('beliefs'));
+    $('v-modules').addEventListener('click', () => setView('modules'));
+    $('v-packages').addEventListener('click', () => {
+        setView('packages');
+        void nav.askNode(); // what it keeps may have changed since: `dpm pack` in a terminal, say
+    });
+    $('new-btn').addEventListener('click', theorems.forms.openNew);
+    field('q').addEventListener('input', (e) => results.search((e.target as HTMLInputElement).value));
+    field('q').addEventListener('focus', (e) => results.search((e.target as HTMLInputElement).value));
+    $('stage').addEventListener('dblclick', () => theorems.view.tgraph.refit());
+    $('pstage').addEventListener('dblclick', () => packagesPage.pgraph.refit());
+    $('mstage').addEventListener('dblclick', () => modules.mgraph.refit());
+
+    // A file changed on disk, in an opened folder: it is read again, and shown. Revival's own writes come back
+    // this way too, once they have been read already: then nothing has changed, and nothing is drawn again.
+    host.watch((path) => {
+        if (![...session.locals.values()].some((f) => f.path === path)) return;
+        session.reread(path).then(
+            (changed) => changed && render(),
+            () => undefined, // Gone, or not a package folder any more: what is open stays as it was.
+        );
+    });
+    setView(state.view);
+    void footer.watchNode();
+    // Ready to search. Not on a phone, where it would bring the keyboard up.
+    if (!phone.matches) field('q').focus();
+}
