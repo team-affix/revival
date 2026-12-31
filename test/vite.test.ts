@@ -5,7 +5,9 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer, preview } from 'vite';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { serverHost } from '../src/host';
+import { WriteConflict } from '../src/model/packages';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-http-'));
 const draft = path.join(home, 'draft');
@@ -39,6 +41,17 @@ const ask = (port: number, method: string, url: string, headers: http.OutgoingHt
     });
 const json = { 'content-type': 'application/json' };
 
+describe("the page's side", () => {
+    it('gives a conflict back as a WriteConflict', async () => {
+        const answer = { error: 'changed', conflict: { file: 'A.ul', now: 'a : p;\n' } };
+        vi.stubGlobal('fetch', () => Promise.resolve(Response.json(answer, { status: 409 })));
+        const e = await serverHost.write('/draft', 'A.ul', '', null).catch((e: unknown) => e);
+        vi.unstubAllGlobals();
+        expect(e).toBeInstanceOf(WriteConflict);
+        expect((e as WriteConflict).now).toBe('a : p;\n');
+    });
+});
+
 describe.each(['dev', 'preview'])('the %s server', (kind) => {
     let port = 0;
     let close: () => Promise<void>;
@@ -67,6 +80,8 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
     it("answers Revival's own page, and programs that aren't browsers", async () => {
         expect((await post('folders', { path: home })).status).toBe(200);
         expect((await post('folders', { path: home }, {})).status).toBe(200);
+        const drafts = await post('drafts', { area: home });
+        expect(JSON.parse(drafts.body)).toEqual([{ name: 'draft', path: draft, deps: [], modules: ['A'] }]);
         expect((await ask(port, 'GET', '/@revival/events', own())).body).toContain('listening');
     });
 
@@ -77,6 +92,17 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
         expect((await post('write', { folder: draft, file: 'Large.ul', text })).status).toBe(200);
         expect(fs.readFileSync(file, 'utf8') === text).toBe(true); // not toEqual: the difference would be printed whole
         fs.rmSync(file);
+    });
+
+    it("says a write conflicts, and what the file holds, when it isn't what the page expected", async () => {
+        await post('open', { path: draft });
+        const write = { folder: draft, file: 'A.ul', text: 'a : q;\n', was: 'a : old;\n' };
+        const got = await post('write', write);
+        expect(got.status).toBe(409);
+        expect(JSON.parse(got.body)).toMatchObject({ conflict: { file: 'A.ul', now: 'a : p;\n' } });
+        expect((await post('write', { ...write, was: 1 })).status).toBe(400);
+        expect(fs.readFileSync(module, 'utf8')).toBe('a : p;\n');
+        expect((await post('write', { ...write, text: 'a : p;\n', was: 'a : p;\n' })).status).toBe(200);
     });
 
     const others = (): [string, http.OutgoingHttpHeaders][] => [
