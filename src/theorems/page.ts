@@ -55,7 +55,7 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         if (set) {
             if (set !== session.mine) nav.activate(set);
             state.scope = { kind: 'module', name: module };
-        } else state.scope = { kind: 'browse', name: pkg };
+        } else state.scope = { kind: 'browse', name: pkg, module };
         nav.setView('beliefs', true);
     }
 
@@ -85,6 +85,11 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         'new-module': forms.openModuleForm,
         'add-module': () => void forms.addModule(),
         'new-in': (el) => {
+            const pkg = el.dataset.pkg;
+            if (pkg && pkg !== session.mine) {
+                nav.activate(pkg);
+                nav.render();
+            }
             forms.openForm('new');
             ($('f-module') as HTMLSelectElement).value = el.dataset.name ?? '';
             forms.checkForm();
