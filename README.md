@@ -20,9 +20,11 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
   or cmd) and a click, or shift and a drag to draw a box, selects several theorems at once, each with its own pop-up. Each view keeps where
   it was panned and zoomed to.
 - **Writing.** New and edited theorems, checked by Unilog as they are typed, and new modules: each written to
-  the folder on disk.
+  the folder on disk. A theorem or module you have started writing is there again, as you left it, when you come back
+  to it: only **Cancel** throws it away. Until it is saved it lives in the window alone, so the browser asks before you
+  close or reload it.
 - **Drafts and packages.** A new draft (a package folder of your own) in your drafts folder; what a draft depends
-  on; **Pack** (`dpm pack`), which puts it in your IPFS node as a package other drafts can depend on; and **Start
+  on; **Pack** (`dpm pack`), which puts it in your IPFS node as a package other drafts can depend on, if it checks; and **Start
   a draft from it** on any package (`dpm unpack`), to make a new package from an old one.
 - **Rebase.** Swap a package in another package's tree for a different one: every package in between is rebuilt
   with the new one, from the bottom up, each checked by Unilog before it is packed. The first that doesn't check
@@ -30,10 +32,13 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
 - **Refutations.** A contradiction found in one belief set kept in another, as one implication that rests on no
   axioms.
 
-**Revival is a viewer over the file system.** What it shows is what is on disk, and nothing else: there are no
-unsaved changes. Every change it makes (a theorem, a module, a draft's dependencies) is written to the folder,
+**Revival is a viewer over the file system.** What it shows is what is on disk, with one exception: a module that stops
+checking, halfway through an edit in another editor, say, is shown as it was when it last did, and a banner says what
+is wrong with it. Every change it makes (a theorem, a module, a draft's dependencies) is written to the folder,
 which Revival then reads again; and since it watches every folder it opened, a file saved in any other editor
-shows the same way. The folders are real DPM projects, read through DPM's own library: their `dpm.json` files, the
+shows the same way. If a file changed just before Revival writes to it, Revival makes its change to what the file holds
+now and checks that; where both changed the same thing, it writes nothing, says so, and keeps what you typed. A change
+is refused only for a problem it causes: one that was there already, in another module, doesn't stop it. The folders are real DPM projects, read through DPM's own library: their `dpm.json` files, the
 packages `dpm install` put in their `deps/<cid>/`, and real CIDs.
 
 **IPFS:** Revival talks to the Kubo node the `dpm` command talks to (`dpm node`, normally `ipfs daemon` on this
@@ -132,7 +137,7 @@ tests packing, drafts made from packages and rebasing too; without Kubo, those t
 ## How it is built
 
 TypeScript, built with Vite, with no UI framework: each part of the page is drawn from HTML strings, and the
-layout is plain CSS. What is clicked shows in a pop-up beside it, placed by `app.ts`, or in a sheet along the
+layout is plain CSS. What is clicked shows in a pop-up beside it, placed by `src/shell/popups.ts`, or in a sheet along the
 bottom of a phone's screen.
 
 | Path | What it is |
@@ -140,11 +145,13 @@ bottom of a phone's screen.
 | `src/unilog/` | Unilog as Revival uses it: loading a package's files from memory, proofs step by step, search. |
 | `host/` | What runs in Node: reading and writing package folders through DPM's library (`host/disk.ts`); the IPFS node, through DPM: new drafts, dependencies, packing, unpacking and rebasing, with Unilog checking each rebuilt package (`host/node.ts`); and the Vite plugin that answers the page and says when an opened folder changes (`host/vite.ts`). The desktop app's main process will do the same. |
 | `src/host.ts` | The page's side of that. |
-| `src/model/` | Packages, a theorem's place in its file, and refutations. No page code. |
-| `src/ui/app.ts` | The window: belief sets, the graphs, the pop-up, the forms, search, and opening folders. |
+| `src/model/` | Packages, modules, a theorem's place in its file and changes to it, what a change breaks, and refutations. No page code. |
+| `src/session/` | What Revival has open, in memory: loading it with Unilog, checking and saving changes, the IPFS node's packages, and search. No page code. |
+| `src/shell/` | The window: moving between the pages, the pop-ups, opening folders, the folder picker, search results and the footer. |
+| `src/theorems/`, `src/modules/`, `src/packages/` | The three pages: what each shows, its graph, its pop-up and its forms. |
 | `src/ui/graph.ts` | The force-directed graph, in SVG, with no library. |
 | `src/ui/words.ts` | Propositions in words, laid out as rules, and proofs step by step. |
-| `src/style.css` | All the styles. |
+| `src/style.css`, `src/styles/` | The styles, one file for each part of the window. |
 | `public/` | The logo, as SVG and as a PNG with a transparent background: ⊥ as the ground and stem of a sprout, its leaves an ∨, with ∴ in bloom. |
 | `samples/` | Real DPM packages to open (above). `scripts/make-samples.mjs` makes them; `scripts/pin-samples.mjs` puts them in an IPFS node. |
 | `test/`, `e2e/` | Unit tests and browser tests. |

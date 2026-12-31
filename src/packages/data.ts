@@ -1,6 +1,7 @@
 // Packages, for the Packages page and for whatever looks at one: what a package lacks and getting it, how packages
 // depend on each other, and what the host does with them (drafts, dependencies, packing, rebasing). No drawing.
 import type { Host, Package, RebaseEvent } from '../model/packages';
+import { problemText } from '../model/problems';
 import { clean, pkgOf, type Session } from '../session/session';
 import type { Nav } from '../shell/page';
 import type { UiState } from '../shell/state';
@@ -14,7 +15,22 @@ export type ReadState =
 const isAbort = (e: unknown) => (e as Error).name === 'AbortError';
 
 export function createPackagesData(host: Host, session: Session, state: UiState, nav: Nav) {
-    const { addPackages, browseLoad, depsOf, holderOf, isLocal, known, loadOf, local, takeIn, treeOf, wants } = session;
+    const {
+        addPackages,
+        browseLoad,
+        depsOf,
+        holderOf,
+        isLocal,
+        known,
+        loadOf,
+        local,
+        onDisk,
+        relFile,
+        reread,
+        takeIn,
+        treeOf,
+        wants,
+    } = session;
 
     /** What a published package needs that Revival doesn't have: its modules that import from it can't be read. */
     const lacking = (n: string) => [...new Set(treeOf(n).flatMap(wants))].filter((d) => !known(d));
@@ -178,8 +194,11 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         takeIn(await host.setDeps(local(r).path, deps));
         session.refresh();
     }
-    /** Packs an open draft: its package. */
+    /** Packs an open draft as it is on disk: its package. Throws if it doesn't check: then nothing is packed. */
     async function pack(r: string): Promise<Package> {
+        await reread(local(r).path);
+        const problem = onDisk(r).problems[0];
+        if (problem) throw new Error(`It doesn't check, so it can't be packed. ${problemText(problem, relFile)}`);
         const p = await host.pack(local(r).path);
         addPackages([p], true);
         session.packed.set(r, p.cid);

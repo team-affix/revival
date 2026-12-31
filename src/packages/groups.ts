@@ -1,5 +1,5 @@
 // Packages arranged for a person to tell apart. A package has no name, so those that hold the same modules are put
-// together, and each says what the others in its group don't have. Holding the same modules doesn't prove that one
+// together, and each says how it differs from the first in its group. Holding the same modules doesn't prove that one
 // was made from another, so nothing here calls a package a version of another. No page code.
 import { shortCid } from '../model/packages';
 
@@ -24,18 +24,19 @@ export interface DraftFacts {
     deps: string[];
 }
 
-/** One way a package differs from the others in its group. */
-export type Difference =
-    /** A theorem it has, and others don't. */
-    | { k: 'has'; name: string }
-    /** A theorem it doesn't have, and most others do. */
-    | { k: 'lacks'; name: string }
-    /** A theorem others have under the same name, with another proposition: this is its own. */
-    | { k: 'says'; name: string; prop: string }
-    /** A package it depends on, and others don't. */
-    | { k: 'uses'; cid: string }
-    /** A package it doesn't depend on, and most others do. */
-    | { k: 'spares'; cid: string };
+/** How a package differs from another that holds the same modules. A theorem goes by its name. */
+export interface Difference {
+    /** The package it is compared to. */
+    from: string;
+    /** Theorems it has and the other doesn't, and the other way round. */
+    adds: string[];
+    lacks: string[];
+    /** Theorems both have by name, with another proposition here. */
+    restates: { name: string; prop: string }[];
+    /** Packages it depends on and the other doesn't, and the other way round. */
+    uses: string[];
+    spares: string[];
+}
 
 export interface GroupedPackage extends PackageFacts {
     /** The end of its CID. */
@@ -46,7 +47,8 @@ export interface GroupedPackage extends PackageFacts {
         /** Packages that depend on it themselves. */
         packages: string[];
     };
-    differs: Difference[];
+    /** How it differs from the first package in its group: nothing for the first itself. */
+    differs?: Difference;
     /** Others in its group that it can't be told from by theorems and dependencies: only their files differ. */
     sameAs: string[];
 }
@@ -58,6 +60,7 @@ export interface PackageGroup {
     packages: GroupedPackage[];
 }
 
+const size = (p: PackageFacts) => p.theorems?.length ?? 1e9;
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Modules as a title: every one of the first few, then how many more there are. */
@@ -70,7 +73,8 @@ export const titleOfModules = (modules: string[], most = 3): string =>
 
 /**
  * Groups packages by the modules they hold. The order comes from the packages alone, not from when each was found:
- * groups by their modules' names; in a group, those with the fewest theorems first, then by CID.
+ * groups by their modules' names; in a group, those with the fewest theorems first, then by CID, and those that
+ * can't be read last.
  */
 export function groupPackages(packages: PackageFacts[], drafts: DraftFacts[] = []): PackageGroup[] {
     const byCid = new Map(packages.map((p) => [p.cid, p]));
@@ -83,9 +87,9 @@ export function groupPackages(packages: PackageFacts[], drafts: DraftFacts[] = [
     return [...groups]
         .sort(([a], [b]) => byText(a, b))
         .map(([, members]) => {
-            members.sort((a, b) => (a.theorems?.length ?? 0) - (b.theorems?.length ?? 0) || byText(a.cid, b.cid));
+            members.sort((a, b) => size(a) - size(b) || byText(a.cid, b.cid));
             const modules = [...members[0]!.modules].sort(byText);
-            const differs = differences(members);
+            const differs = members.map((p) => difference(members, p));
             const told = members.map((p, i) => p.theorems && JSON.stringify(differs[i]));
             return {
                 modules,
@@ -94,7 +98,7 @@ export function groupPackages(packages: PackageFacts[], drafts: DraftFacts[] = [
                     ...p,
                     short: shortCid(p.cid),
                     usedBy: { drafts: users.drafts.get(p.cid) ?? [], packages: users.packages.get(p.cid) ?? [] },
-                    differs: differs[i]!,
+                    ...(i ? { differs: differs[i]! } : {}),
                     sameAs: told[i] ? members.filter((_, j) => j !== i && told[j] === told[i]).map((q) => q.cid) : [],
                 })),
             };
@@ -124,49 +128,32 @@ function usersOf(packages: PackageFacts[], drafts: DraftFacts[]) {
     return { drafts: byDraft, packages: byPackage };
 }
 
-/**
- * What sets each package apart. What at most half of them have is said of those that have it; what more than half
- * have, of those that don't. So any two that differ say different things, and none lists what most of them share.
- */
-function differences(members: PackageFacts[]): Difference[][] {
-    const read = members.filter((p) => p.theorems);
-    const key = (t: { module: string; name: string }) => `${t.module}.${t.name}`;
-    const props = new Map(read.map((p) => [p, new Map(p.theorems!.map((t) => [key(t), t.prop]))]));
+/** How `p` differs from the first of `members`, the packages of its group. */
+function difference(members: PackageFacts[], p: PackageFacts): Difference {
+    const first = members[0]!;
     // A name says its module only if two modules in the group have a theorem of that name.
-    const names = new Map(read.flatMap((p) => p.theorems!.map((t) => [key(t), t.name])));
-    const times = new Map<string, number>();
-    for (const n of names.values()) times.set(n, (times.get(n) ?? 0) + 1);
-    const label = (k: string) => (times.get(names.get(k)!)! > 1 ? k : names.get(k)!);
-    const all = [...names.keys()].sort(byText);
-    const cids = [...new Set(members.flatMap((p) => p.deps))].sort(byText);
-
-    return members.map((p) => {
-        const out: Difference[] = [];
-        const mine = props.get(p);
-        for (const k of mine ? all : []) {
-            const holders = read.filter((q) => props.get(q)!.has(k));
-            const few = holders.length * 2 <= read.length;
-            if (!mine!.has(k)) {
-                if (!few) out.push({ k: 'lacks', name: label(k) });
-                continue;
-            }
-            const prop = mine!.get(k)!;
-            const alike = holders.filter((q) => props.get(q)!.get(k) === prop);
-            if (few) out.push({ k: 'has', name: label(k) });
-            if (alike.length * 2 <= holders.length) out.push({ k: 'says', name: label(k), prop });
-        }
-        for (const cid of cids) {
-            const few = members.filter((q) => q.deps.includes(cid)).length * 2 <= members.length;
-            if (p.deps.includes(cid) ? few : !few) out.push({ k: few ? 'uses' : 'spares', cid });
-        }
-        return out;
-    });
-}
-
-/** A difference in words: "+ permitted_is_not_wrong". */
-export function differenceText(d: Difference): string {
-    if (d.k === 'has') return `+ ${d.name}`;
-    if (d.k === 'lacks') return `− ${d.name}`;
-    if (d.k === 'says') return `its own ${d.name}: ${d.prop}`;
-    return `${d.k === 'uses' ? 'depends on' : "doesn't depend on"} ${shortCid(d.cid)}`;
+    const homes = new Map<string, Set<string>>();
+    for (const t of members.flatMap((m) => m.theorems ?? []))
+        (homes.get(t.name) ?? homes.set(t.name, new Set()).get(t.name)!).add(t.module);
+    // Nothing is said of theorems when either package's can't be read.
+    const read = p.theorems && first.theorems;
+    const props = (m: PackageFacts) =>
+        new Map(
+            (read ? (m.theorems ?? []) : []).map((t) => [
+                homes.get(t.name)!.size > 1 ? `${t.module}.${t.name}` : t.name,
+                t.prop,
+            ]),
+        );
+    const [was, now] = [props(first), props(p)];
+    const names = [...new Set([...was.keys(), ...now.keys()])].sort(byText);
+    return {
+        from: first.cid,
+        adds: names.filter((n) => !was.has(n)),
+        lacks: names.filter((n) => !now.has(n)),
+        restates: names
+            .filter((n) => was.has(n) && now.has(n) && was.get(n) !== now.get(n))
+            .map((name) => ({ name, prop: now.get(name)! })),
+        uses: p.deps.filter((d) => !first.deps.includes(d)).sort(byText),
+        spares: first.deps.filter((d) => !p.deps.includes(d)).sort(byText),
+    };
 }

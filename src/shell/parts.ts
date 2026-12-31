@@ -2,7 +2,8 @@
 // IPFS node, and why some of a package can't be read.
 import { CID_END, shortCid } from '../model/packages';
 import type { PackagesData } from '../packages/data';
-import { clean, pkgOf, type Session } from '../session/session';
+import { readLine } from '../packages/words';
+import { clean, type Session } from '../session/session';
 import { $, esc } from '../ui/html';
 import type * as Unilog from '../unilog';
 
@@ -30,7 +31,7 @@ export const more = (kind: string, html: string) =>
         : '';
 
 export function createParts(session: Session, data: PackagesData) {
-    const { browseLoad, cidOf, colorOf, holds, isLocal, known, modulesOf, relFile, titleOf } = session;
+    const { cidOf, colorOf, holds, isLocal, known, relFile, titleOf } = session;
 
     const dot = (n: string) => `<i class="dot" style="--c:${colorOf(n)}"></i>`;
     /** A package in a list: its short CID, and the modules it holds under it. */
@@ -42,24 +43,7 @@ export function createParts(session: Session, data: PackagesData) {
             ? `<span class="chip missing" title="${esc(n)}: not on this computer, so modules that import from it can't be read">${esc(shortCid(n))} (missing)</span>`
             : `<button type="button" class="chip" data-act="pkg-of" data-pkg="${esc(n)}" title="${esc(isLocal(n) ? n : cidOf(n))}: ${esc(holds(n, 99))}">${dot(n)}${esc(titleOf(n))}</button>`;
     /** Why some of a published package isn't shown, if so: what it depends on is missing, or it doesn't check. */
-    function unread(n: string): string {
-        const L = browseLoad(n);
-        if (!L.problems.length) return '';
-        const read = new Set(L.decls.filter((d) => pkgOf(d) === n).map((d) => d.module));
-        const not = modulesOf(n).filter((m) => !read.has(m));
-        if (!not.length) return '';
-        const lacks = data.lacking(n);
-        const tags = lacks.map((d) => `<code title="${esc(d)}">${esc(shortCid(d))}</code>`).join(', ');
-        if (data.getting.has(n)) return `Getting what it depends on (${tags})…`;
-        const what = `Revival can't read ${not.map((m) => `<b>${esc(m)}</b>`).join(', ')}: `;
-        if (!lacks.length) return `${what}${esc(clean(L.problems[0]!.message))}`;
-        return (
-            `${what}what it depends on (${tags}) isn't on this computer` +
-            (data.notFound.has(n)
-                ? `, and couldn't be fetched: ${esc(data.notFound.get(n)!)}. <button type="button" class="linkish" data-act="get" data-pkg="${esc(n)}">Try again</button>`
-                : '.')
-        );
-    }
+    const unread = (n: string): string => readLine(data.readState(n), n);
     /** The IPFS node, in a line: shown only when it doesn't answer, since then packing and rebasing can't work. */
     function nodeLine(): string {
         const n = session.node;
@@ -74,7 +58,7 @@ export function createParts(session: Session, data: PackagesData) {
         if (!p) return void ($('banner').hidden = true);
         const where = p.file ? `${relFile(p.file)}${p.line ? `, line ${p.line}` : ''}` : '';
         $('banner').innerHTML =
-            `<b>${esc(where)} doesn't check.</b> Revival is showing the last version that did, and won't write to the file until it checks again.\n${esc(clean(p.message))}`;
+            `<b>${esc(where)} doesn't check.</b> Revival shows it as it was when it last did, if it has seen that, and won't write to it until it checks.\n${esc(clean(p.message))}`;
         $('banner').hidden = false;
     }
     return { dot, pkgName, pkgChip, unread, nodeLine, banner };

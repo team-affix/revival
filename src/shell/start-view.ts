@@ -65,5 +65,7 @@ export function createStart({ host, session, state }: App) {
                 .find((b) => b.dataset.act === on.act && b.dataset.path === on.path && b.dataset.pkg === on.pkg)
                 ?.focus();
     }
-    return { draw };
+    /** The drafts in the drafts folder, as last listed. */
+    const drafts = () => listed.drafts;
+    return { draw, drafts };
 }

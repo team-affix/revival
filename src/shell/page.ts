@@ -26,8 +26,8 @@ export interface Nav {
     show(names: string[]): void;
     /** Asks the IPFS node what it keeps, and draws Revival again if that changed anything (unless `draw` is false). */
     askNode(draw?: boolean): Promise<void>;
-    /** Puts the form away, and shows what was selected. */
-    closeForm(): void;
+    /** Puts away the form that is open, before something else is shown in its place. What was typed in it is kept. */
+    putFormAway(): void;
 }
 
 /** What a button with `data-act` does, by that name. The names are the window's: no two pages use the same one. */

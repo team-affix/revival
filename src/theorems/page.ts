@@ -32,7 +32,7 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
     /** Goes to a theorem a search found: in the open set that has it, or in its package, looked at on its own. */
     function found(pkg: string, key: string) {
         if (writing()) return forms.pick(key);
-        if (state.form) forms.closeForm();
+        if (state.form) forms.hideForm();
         const set = session.mine ? setHolding(pkg) : undefined;
         const was = state.scope;
         if (set) {
@@ -55,7 +55,7 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         if (set) {
             if (set !== session.mine) nav.activate(set);
             state.scope = { kind: 'module', name: module };
-        } else state.scope = { kind: 'browse', name: pkg };
+        } else state.scope = { kind: 'browse', name: pkg, module };
         nav.setView('beliefs', true);
     }
 
@@ -74,6 +74,8 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         refute: (el) => forms.keepRefutation(el.dataset.ws ?? ''),
         unchoose: (el) => view.toggleChosen(el.dataset.key ?? ''),
         cancel: forms.closeForm,
+        'hide-form': forms.hideForm,
+        mine: forms.useMine,
         delete: (el) => void forms.deleteTheorem(el),
         close,
         'scope-module': (el) => {
@@ -83,6 +85,11 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         'new-module': forms.openModuleForm,
         'add-module': () => void forms.addModule(),
         'new-in': (el) => {
+            const pkg = el.dataset.pkg;
+            if (pkg && pkg !== session.mine) {
+                nav.activate(pkg);
+                nav.render();
+            }
             forms.openForm('new');
             ($('f-module') as HTMLSelectElement).value = el.dataset.name ?? '';
             forms.checkForm();
@@ -150,6 +157,10 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         else if (writing()) void forms.saveForm();
     }
 
-    const page: Page = { render: view.render, close, acts };
+    function render(fit?: boolean) {
+        view.render(fit);
+        forms.drawn();
+    }
+    const page: Page = { render, close, acts };
     return { ...page, go, click, saveNow, view, forms, alsoPops: popup.alsoPops };
 }

@@ -1,0 +1,74 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { clickTheorem, expect, fresh, openFolder, sampleInHome } from './fixtures';
+
+// What is typed in a form for a theorem or a module: put away and found again, and saved to a file that changed.
+
+/** Opens a copy of the sample my-beliefs, on its own: its Beliefs.ul. */
+async function openBeliefs(page: Page): Promise<string> {
+    const dir = sampleInHome('my-beliefs');
+    await openFolder(page, dir);
+    await expect(page.locator('#scopes .ws.cur')).toHaveText(/my-beliefs\s*36/);
+    return path.join(dir, 'Beliefs.ul');
+}
+const edit = async (page: Page) => {
+    await clickTheorem(page, 'honesty_matters');
+    await page.locator('#side [data-act="edit"]').click();
+};
+const change = (file: string, from: string, to: string) => {
+    const was = fs.readFileSync(file, 'utf8');
+    expect(was).toContain(from);
+    fs.writeFileSync(file, was.replace(from, to));
+};
+
+fresh('only Cancel throws away what was typed', async ({ page }) => {
+    await openBeliefs(page);
+    await page.locator('#new-btn').click();
+    await page.fill('#f-name', 'half_written');
+    await page.locator('#side .x').click();
+    // Other forms in between, and an edit of its own.
+    await edit(page);
+    await page.fill('#f-desc', 'Half an edit.');
+    await page.locator('#scopes [data-act="new-module"]').click();
+    await page.fill('#m-name', 'Half');
+    await page.locator('#side .x').click();
+    await page.locator('#side [data-act="edit"]').click(); // it is still selected
+    await expect(page.locator('#f-desc')).toHaveValue('Half an edit.');
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#f-name')).toHaveValue('half_written');
+    await page.locator('#side .actions [data-act="cancel"]').click();
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#f-name')).toHaveValue('');
+    await page.locator('#scopes [data-act="new-module"]').click();
+    await expect(page.locator('#m-name')).toHaveValue('Half');
+});
+
+fresh('says so when a theorem changed on disk too, keeps what was typed, and can use it instead', async ({ page }) => {
+    const file = await openBeliefs(page);
+    await edit(page);
+    await page.fill('#f-prop', '\\Y. lies Y => mine Y');
+    await expect(page.locator('#f-status')).toHaveClass(/ok/);
+    change(file, '\\X. lies X => harms X', '\\X. lies X => theirs X');
+    await expect(page.locator('#f-status')).toContainText('theirs X');
+    await expect(page.locator('#f-prop')).toHaveValue('\\Y. lies Y => mine Y');
+    await expect(page.locator('#f-add')).toBeDisabled();
+    await page.locator('#side [data-act="mine"]').click();
+    await page.locator('#f-add').click();
+    await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('honesty_matters : \\Y. lies Y => mine Y;');
+});
+
+fresh('an edit of a theorem that has gone can be added as a new one', async ({ page }) => {
+    const file = await openBeliefs(page);
+    await edit(page);
+    await page.fill('#f-prop', 'mine now');
+    await page.locator('#side .x').click();
+    const left = fs.readFileSync(file, 'utf8').split('\n');
+    fs.writeFileSync(file, left.filter((l) => !l.includes('honesty_matters')).join('\n')); // and what uses it
+    await expect(page.locator('#scopes .ws.cur')).toHaveText(/my-beliefs\s*34/);
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#f-status')).toContainText('no longer in the file');
+    await page.locator('#side [data-act="mine"]').click();
+    await page.locator('#f-add').click();
+    await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('honesty_matters : mine now;');
+});
