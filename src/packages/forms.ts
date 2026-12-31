@@ -20,7 +20,7 @@ interface PackagesPage {
 }
 
 export function createPackagesForms({ session, state, nav, packages: data }: App, picker: Picker, page: PackagesPage) {
-    const { checksWith, isLocal, known, loadOf, local, modulesOf, titleOf, treeOf, wants } = session;
+    const { checksWith, isLocal, known, local, modulesOf, titleOf, treeOf, wants } = session;
 
     /** The packages a draft can depend on, to tick. One it depends on that Revival doesn't have stays ticked. */
     const depList = (chosen: string[]) =>
@@ -28,6 +28,7 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
     const checked = () => chosenIn($('deps'));
 
     function openPackageForm(dep?: string) {
+        nav.putFormAway();
         state.form = { mode: 'package' };
         if (state.view !== 'beliefs') nav.setView('beliefs');
         const name = dep ? `critique-of-${(modulesOf(dep)[0] ?? dep).split('.').pop()!.toLowerCase()}` : '';
@@ -90,6 +91,7 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
 
     /** What an open draft depends on: a list of every package Revival knows, to tick. */
     function openDepsForm(r: string) {
+        nav.putFormAway();
         if (state.view !== 'beliefs') nav.setView('beliefs'); // where the form shows
         state.form = { mode: 'deps' };
         $('side').innerHTML = `<form id="form" autocomplete="off">
@@ -130,7 +132,6 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
                 out.innerHTML = html;
             }
         };
-        if (loadOf(r).problems.length) return say('bad', "It doesn't check, so it can't be packed: fix it first.");
         (btn as HTMLButtonElement).disabled = true;
         say('', 'Packing…');
         try {
@@ -139,8 +140,8 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
             void nav.askNode();
             nav.render();
         } catch (e) {
-            say('bad', esc((e as Error).message));
-            (btn as HTMLButtonElement).disabled = false;
+            nav.render(); // what is on disk may be newer than what was shown
+            formStatus('pack-status', 'bad', (e as Error).message);
         }
     }
 

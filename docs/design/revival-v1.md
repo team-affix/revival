@@ -1,8 +1,9 @@
 # Design: Revival version 1
 
-Status: in progress. Steps 1 and 3 of the delivery plan are built, in the browser for now; the rest is a proposal.
-The folders it opens are real DPM projects on disk, read through DPM's library; it doesn't yet write to them,
-or talk to IPFS.
+Status: in progress. Steps 1 and 3 of the delivery plan are built, in the browser for now; so is
+most of step 5; the rest is a proposal. The folders it opens are real DPM projects on disk, which it reads and writes,
+and the packages are those in your IPFS node, through DPM's library. The [README](../../README.md) says what is there
+now.
 
 This is what the first version of Revival does, and no more. [Revival](revival.md) and
 [the Revival experience](revival-experience.md) describe where it may go later. Where they differ from this
@@ -289,8 +290,8 @@ talks to answers, and where it is, checked every few seconds. The sketch above i
 type into. Anything beyond one theorem (reordering a file, comments between theorems, moving a module) is
 done in a text editor, and Revival picks the change up when the file is saved.
 
-**Descriptions.** The comment lines above a theorem, however many, back to the code before it (the previous
-theorem, or the imports), are its description; blank lines between them separate paragraphs. It is shown
+**Descriptions.** The comment lines touching a theorem, right above it, are its description; a line with only `#`
+separates paragraphs. A comment further up, with a blank line below it, is about something else. It is shown
 under the statement and in its tooltip. New theorem and Edit write the description back as those comment
 lines. So a description is plain Unilog, readable in any editor, and needs nothing new in the language.
 
@@ -352,8 +353,14 @@ what it uses.
 
 The same panel edits one of your theorems (**Edit**): its name, proposition, proof and description. Saving
 replaces exactly that theorem's lines, and its description's, after Unilog checks the whole result, so a
-change that would break something that uses the theorem is refused with Unilog's error. **Delete** removes it,
-unless something uses it. The panel also opens prefilled from **Disagree, and say what I believe instead**.
+change that would break something that uses the theorem is refused with Unilog's error. A problem that was there
+already, elsewhere in the set, is no reason to refuse it. **Delete** removes the theorem and the comment touching it,
+unless something uses it.
+
+What is typed is never lost by going elsewhere. **×**, or opening another form, puts the form away as it is, and the
+button that opened it (**+ New theorem**, **+ New module**, or **Edit** on the same theorem) brings it back; only
+**Cancel** throws it away. A form put away belongs to its draft, and lives in the window alone: the browser asks before
+closing it. The panel also opens prefilled from **Disagree, and say what I believe instead**.
 
 ### Search
 
@@ -571,8 +578,9 @@ which has no CID until it is packed. Every open set has one, drawn as a dashed b
   before the folder is made, then installed (`dpm install`).
 - **Dependencies**, on a draft's panel, sets what it depends on. Revival checks the set it would make with
   Unilog first, and changes nothing if it doesn't check; then it writes `dpm.json` and installs it.
-- **Pack** runs `dpm pack` on the draft: its package goes into your IPFS node, pinned, with its CID, and other
-  drafts can depend on it. The draft stays open, as it was, to keep working in.
+- **Pack** reads the draft again, refuses it if it doesn't check, and runs `dpm pack` on it: its package goes into your
+  IPFS node, which keeps it, with its CID, and other drafts can depend on it. The draft stays open, as it was, to keep
+  working in, and its panel says what it was packed as until it changes.
 - **Looking at a package** (its panel, or its theorems) gets what it depends on and this computer lacks, through your
   IPFS node, as `dpm install` would: `dpm pack` keeps a package, not what it depends on. Nothing is pinned. If something
   can't be had, Revival says which modules can't be read, and what is missing.
@@ -641,21 +649,26 @@ Revival runs for each can be made configurable.
 
 ## Keeping the files and Revival in step
 
-**Revival is a viewer over the files.** What it shows is what is on disk, and nothing else: there are no
-unsaved changes, and no state of its own to fall out of step. Every change Revival makes is written to the
+**Revival is a viewer over the files.** What it shows is what is on disk, but for a module that
+stopped checking (below); a theorem or module being written isn't part of the set until it is saved. Every change Revival makes is written to the
 folder, and then the folder is read again, the same way a save from any other editor is.
 
 - **Watching.** Revival watches the package folder: the `.ul` files, `unilog.json`, and the manifests. When
   something is saved, Revival reloads with Unilog (after a short pause, so a burst of saves counts as one) and
   updates the cards in place, keeping the selection.
 - **Errors in a file.** If a saved file doesn't check, for example halfway through an edit, Revival keeps
-  showing that file's last good state, with a banner naming the file and line. It doesn't write to that
-  file until it checks again. Everything else keeps working.
+  showing that file's last good state, with a banner naming the file and line. A change to that file is refused
+  unless the file checks with it. Everything else keeps working, and shows what is on disk. A file that hasn't
+  checked since Revival opened the folder has no good state to show: the banner names it, and its theorems aren't
+  there.
 - **Writing.** Revival changes as little as possible: it inserts or removes whole declarations and import lines
   at positions from Unilog's parser, and never reformats, reorders or drops comments. It checks the result in
   memory first, through Unilog's `SourceProvider`, and writes the file in one step.
 - **Edits from both sides.** If a file changed on disk since Revival read it, Revival reads it again and
-  applies its edit to the new version, rather than overwriting it. An editor with unsaved changes to the same
+  applies its edit to the new version, rather than overwriting it, once Unilog has checked the result. It finds the
+  theorem again by its name, or by what it says if it was renamed, never by its line. Where both changed the same part
+  of the same theorem, or the theorem has gone, nothing is written: the form says so, keeps what was typed, and offers
+  to use it instead, or to add it as a new theorem. An editor with unsaved changes to the same
   file sees that the file changed on disk, and asks (VS Code does), so neither side silently overwrites the
   other.
 - **Names Revival writes** are `agree_<name>` and `disagree_<name>`, with a number added if taken. A line you
