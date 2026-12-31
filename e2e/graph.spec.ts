@@ -111,3 +111,31 @@ test('opens on the draft being worked in, and a search lands with its package in
         )
         .toBeLessThan(60);
 });
+
+test('a graph is in the window from the moment its page is shown', async ({ page }) => {
+    /** Shows a page, and says at once, before the browser does anything else, what of its graph is outside. */
+    const outside = (view: string, stage: string) =>
+        page.evaluate(
+            ([view, stage]) => {
+                document.getElementById(`v-${view}`)!.click();
+                const svg = document.getElementById(stage!)!;
+                const w = svg.getBoundingClientRect();
+                // Theorems shows the draft being worked in; the others show everything.
+                const what = Array.from(svg.querySelectorAll(view === 'beliefs' ? '.hull.box.cur' : '.node .body'));
+                if (!what.length) return ['nothing drawn'];
+                return what
+                    .map((e) => e.getBoundingClientRect())
+                    .filter((r) => r.left < w.left || r.right > w.right || r.top < w.top || r.bottom > w.bottom)
+                    .map((r) => `${Math.round(r.x - w.x)},${Math.round(r.y - w.y)}`);
+            },
+            [view, stage],
+        );
+    await expect(page.locator('#stage .hull.box.cur')).toBeVisible();
+    const order = [VIEWS[1], VIEWS[2], VIEWS[0]];
+    for (const [view, stage] of order) expect(await outside(view, stage), `${view}, first shown`).toEqual([]);
+    // The window changes size while the other pages are hidden.
+    for (const [i, [view, stage]] of order.entries()) {
+        await page.setViewportSize({ width: 1250 - 150 * i, height: 850 - 120 * i });
+        expect(await outside(view, stage), `${view}, after a resize`).toEqual([]);
+    }
+});
