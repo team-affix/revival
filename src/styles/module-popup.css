@@ -1,0 +1,104 @@
+/* The module pop-up (src/modules/popup.ts), on the Theorems and Modules pages. */
+.mod-reading {
+    margin: 0 0 12px;
+    font-size: 14px;
+    color: var(--soft);
+}
+.mod-reading.wait,
+.mod-reading.bad {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+.mod-reading.wait code {
+    white-space: nowrap;
+}
+.mod-reading.bad {
+    border-color: var(--bad);
+}
+.mod-reading.bad b {
+    color: var(--bad);
+}
+.mod-reading pre {
+    margin: 6px 0 0;
+    font: 13px/1.45 var(--mono);
+    white-space: pre-wrap;
+    font-variant-ligatures: none;
+}
+dl.facts.mod-links {
+    margin: 14px 0 0;
+    align-items: baseline;
+}
+/* Imports that Unilog can't follow, each with why, in words: never by colour alone. */
+.lost {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+.chips + .lost {
+    margin-top: 8px;
+}
+.lost li {
+    display: flex;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 1px dashed var(--edge);
+    border-radius: 10px;
+    background: var(--bg);
+    font-size: 13px;
+}
+.lost li.ambiguous,
+.lost li.missing:not(.waiting) {
+    border-color: var(--bad);
+}
+.lost li > i {
+    flex: none;
+    width: 1em;
+    font-style: normal;
+    font-weight: 700;
+    text-align: center;
+    color: var(--soft);
+}
+.lost li.ambiguous > i,
+.lost li.missing:not(.waiting) > i {
+    color: var(--bad);
+}
+.lost li.missing {
+    color: var(--soft);
+}
+.lost code {
+    color: var(--ink);
+}
+.lost .dot {
+    margin-right: 4px;
+}
+.mod-delete {
+    margin-top: 16px;
+}
+.mod-delete .note {
+    margin: 6px 0 0;
+}
+.mod-delete .note.bad {
+    color: var(--bad);
+}
+.mod-delete .ghost:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+/* Over the empty modules graph: why there is nothing in it, and what to do. */
+#mempty {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(440px, 100% - 32px);
+    height: fit-content;
+    text-align: center;
+}
+#mempty .btn-row {
+    justify-content: center;
+}
