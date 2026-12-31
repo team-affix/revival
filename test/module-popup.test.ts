@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { noModules } from '../src/modules/empty';
 import {
     modulePopup,
     type ModuleImport,
@@ -81,5 +82,19 @@ describe('the module pop-up', () => {
         const sure = modulePopup(view({ draft: { deleting: { k: 'sure' } } }));
         expect(sure).toContain('data-sure="yes"');
         expect(plain(sure)).toContain('Deletes Ethics/Kant.ul and its 3 theorems');
+    });
+});
+
+describe('a Modules page with nothing in it', () => {
+    const node = { api: 'http://127.0.0.1:5001' };
+    it('says why, and gives something to do', () => {
+        expect(noModules({ node: null, packages: 0 })).toContain('Looking for packages');
+        expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain(node.api);
+        expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain('data-act="node"');
+        expect(noModules({ node, packages: 0 })).toContain('keeps no packages yet');
+        expect(noModules({ node, packages: 1 })).toContain('The only package here holds no modules');
+        expect(noModules({ node, packages: 3 })).toContain('None of the 3 packages here holds any modules');
+        expect(noModules({ node, packages: 3 })).toContain('data-act="open-ws"');
+        expect(noModules({ node, packages: 3, draft: 'notes' })).toContain('data-act="new-module"');
     });
 });
