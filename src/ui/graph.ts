@@ -627,6 +627,8 @@ export class Layout<N extends GraphNode> {
 type View = [k: number, tx: number, ty: number];
 /** How long nodes and the view take to move, in milliseconds. */
 const MOVE = 450;
+/** The zoom from which most names have room. */
+const READABLE = 0.6;
 
 export class ForceGraph<T extends GraphNode = GraphNode> {
     private readonly o: Required<Omit<GraphOptions<T & Placed>, 'onGroupClick' | 'onBoxSelect' | 'labelRoom'>> &
@@ -638,6 +640,8 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     private tx = 0;
     private ty = 0;
     private autoFit = true;
+    /** The region framed, until the view is moved by hand. */
+    private framed: { id: string; on?: string } | null = null;
     /** How far out the wheel zooms: past the whole graph, at least. */
     private least = 0.2;
     /** Nodes on their way to where they settled: where each comes from, and goes. */
@@ -751,6 +755,9 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         if (this.autoFit) {
             this.arrive();
             this.fit(true);
+        } else if (this.framed) {
+            this.arrive();
+            this.frameGroup(this.framed.id, { on: this.framed.on, now: true });
         }
         this.draw();
         this.chooseNames();
@@ -776,7 +783,10 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.build();
         // Framed afresh when asked, or when everything in it is new; otherwise the view stays where it was.
         const allNew = this.nodes.length > 0 && !this.nodes.some((n) => was.has(n.id));
-        if (fit || allNew) this.autoFit = true;
+        if (fit || allNew) {
+            this.autoFit = true;
+            this.framed = null;
+        }
         if (this.autoFit) this.fit(allNew);
         // What was there moves to its new place. When everything is new, it spreads out from its anchors.
         if (moved && !still.matches)
@@ -960,6 +970,36 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         );
         this.least = Math.min(0.2, (this.panning?.to[0] ?? this.k) * 0.8);
     }
+    /**
+     * Frames one region (a draft, a package, a module), all of it, by its id. With `on`, a node in it: if the region is
+     * too big to show whole at a zoom its names can be read at, it is shown at that zoom instead, about that node. The
+     * view goes there at once with `now`, and stays on it when the window changes size, until it is panned or zoomed or
+     * the graph is framed afresh. Says whether there is such a region.
+     */
+    frameGroup(id: string, { on, now = false }: { on?: string; now?: boolean } = {}): boolean {
+        const hull = this.atRest(() => this.hulls().find((h) => h.g.id === id));
+        if (!hull) return false;
+        this.autoFit = false;
+        this.framed = { id, on };
+        if (this.W < 20) return true; // out of sight: framed once it is shown
+        const { box, cx, cy, R } = hull;
+        const b = box ?? { x0: cx - R, y0: cy - R, x1: cx + R, y1: cy + R };
+        let to = this.viewOf((k) => {
+            const name = this.namePlaces(hull, Math.max(1, 1 / k))[0]!;
+            return {
+                x0: Math.min(b.x0, name.x0),
+                y0: Math.min(b.y0, name.y0),
+                x1: Math.max(b.x1, name.x1),
+                y1: Math.max(b.y1, name.y1),
+            };
+        });
+        const n = on === undefined ? undefined : this.byId.get(on);
+        if (n && to[0] < READABLE)
+            to = this.atRest(() => [READABLE, this.W / 2 - n.x * READABLE, this.H / 2 - n.y * READABLE]);
+        this.turn(to, now);
+        this.chooseNames();
+        return true;
+    }
     /** The view that shows what `bounds` says there is to see, as large as it fits. */
     private viewOf(bounds: (k: number) => Box): View {
         const margin = 12;
@@ -1016,6 +1056,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         const n = this.byId.get(id);
         if (!n) return;
         this.autoFit = false;
+        this.framed = null;
         const k = Math.max(this.panning?.to[0] ?? this.k, 0.8);
         this.atRest(() => this.turn([k, this.W / 2 - n.x * k, this.H / 2 - n.y * k]));
         this.chooseNames();
@@ -1284,6 +1325,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
         this.ty = my - (my - this.ty) * f;
         this.k = k;
         this.autoFit = false;
+        this.framed = null;
         this.panning = null;
         this.chooseNames();
     }
@@ -1332,6 +1374,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
             if (!drag.moved) {
                 drag.moved = true;
                 this.autoFit = false;
+                this.framed = null;
                 this.panning = null;
                 this.arrive();
                 this.draw();
@@ -1422,6 +1465,7 @@ export class ForceGraph<T extends GraphNode = GraphNode> {
     /** Fits everything in view again. */
     refit(): void {
         this.autoFit = true;
+        this.framed = null;
         this.fit();
         this.chooseNames();
     }
