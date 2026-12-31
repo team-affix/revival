@@ -266,6 +266,22 @@ export function startApp(host: Host): void {
         if (!L) state.browse.set(name, (L = loadTree(name)));
         return L;
     }
+    /** Why some of a published package can't be shown, if so: what it depends on is missing, or it doesn't check. */
+    function unread(n: string): string {
+        const L = browseLoad(n);
+        if (!L.problems.length) return '';
+        const lacks = [...new Set(L.names.flatMap(wants))].filter((d) => !known(d));
+        const read = new Set(L.decls.filter((d) => pkgOf(d) === n).map((d) => d.module));
+        const not = modulesOf(n).filter((m) => !read.has(m));
+        if (!not.length) return '';
+        const what = `Revival can't read ${not.map((m) => `<b>${esc(m)}</b>`).join(', ')}: `;
+        return lacks.length
+            ? `${what}${lacks.length === 1 ? "a package this one depends on isn't" : "packages this one depends on aren't"} on this computer ` +
+                  `(${lacks.map((d) => `<code title="${esc(d)}">${esc(shortCid(d))}</code>`).join(', ')}). ` +
+                  `If you packed it here, open its draft and <b>Pack</b> it again. If not, get what is missing with ` +
+                  `<code>dpm package tree ${esc(n)} --flat | ipfs pin add</code>`
+            : `${what}${esc(clean(L.problems[0]!.message))}`;
+    }
     const currentLoad = (): Load => (state.scope.kind === 'browse' ? browseLoad(state.scope.name) : state.loaded);
     /** An open belief set's load: the one being worked in is reloaded on every edit; the others load once. */
     function loadOf(r: string): Load {
@@ -376,6 +392,9 @@ export function startApp(host: Host): void {
         for (const b of $('modes').children) b.classList.toggle('on', (b as HTMLElement).dataset.mode === state.mode);
         $('stage').classList.toggle('off', state.mode !== 'graph');
         $('cards').hidden = state.mode !== 'cards';
+        const why = state.scope.kind === 'browse' ? unread(state.scope.name) : '';
+        $('unread').hidden = !why;
+        $('unread').innerHTML = why;
     }
 
     /** What the selected theorem rests on, and what uses it, transitively. */
@@ -2429,6 +2448,7 @@ export function startApp(host: Host): void {
             `<button type="button" class="x" data-act="pkg-close" aria-label="Close">×</button></div>` +
             `<h2>${esc(titleOf(n))}</h2>` +
             (mods.length ? `<p class="note">${esc(mods.join(', '))}</p>` : '') +
+            (!isLocal(n) && !holder && unread(n) ? `<p class="note bad">${unread(n)}</p>` : '') +
             `<div class="btn-row"><button type="button" class="primary" data-act="show-pkg" data-pkg="${esc(n)}">Show its theorems</button>` +
             (open || !isLocal(n)
                 ? ''
@@ -2673,6 +2693,7 @@ export function startApp(host: Host): void {
                       ? n.toLowerCase().includes(lower)
                       : lower.length > 3 && n.includes(lower.replace(/^…/, '')),
               );
+        const partly = writing() ? [] : packages.map((p) => p.cid).filter((p) => !holderOf(p) && unread(p));
         const heading = (h: string, n: number) =>
             `<h4>${esc(h)}${n > most ? ` <span>the first ${most} of ${n}</span>` : ''}</h4>`;
         // What wasn't searched, and why: the node's packages, when it hasn't said what it keeps.
@@ -2713,6 +2734,9 @@ export function startApp(host: Host): void {
                   : n && !n.error
                     ? `<p>There are no theorems to search yet: your IPFS node keeps no packages with any that check, and nothing is open.</p>`
                     : '') +
+            (partly.length
+                ? `<p>Not all of ${partly.map((p) => `<code>${esc(titleOf(p))}</code>`).join(', ')} is searched: some of it can't be read. Its panel in Packages says why.</p>`
+                : '') +
             (writing() ? '' : unasked);
         box.hidden = false;
     }

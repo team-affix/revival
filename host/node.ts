@@ -7,7 +7,17 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { depsOf, fetchTree, install, isCid, Kubo, ManifestError, readManifest, writeManifest } from '@team-affix/dpm';
+import {
+    DEPS,
+    depsOf,
+    fetchTree,
+    install,
+    isCid,
+    Kubo,
+    ManifestError,
+    readManifest,
+    writeManifest,
+} from '@team-affix/dpm';
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
 import type { Files, NodeLink, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
 import { shortCid } from '../src/model/packages';
@@ -162,9 +172,28 @@ export async function setDeps(dir: string, deps: string[]): Promise<void> {
     await install(dir, kubo);
 }
 
-/** Packs a draft (dpm pack): its package goes into the node, pinned. The draft stays as it is. */
+/** Puts what a draft depends on in the node, from its deps/, unless the node has it already. */
+async function keepInstalled(dir: string, kubo: Node): Promise<void> {
+    const queue = [...readManifest(dir).deps];
+    const seen = new Set<string>();
+    for (let cid = queue.shift(); cid !== undefined; cid = queue.shift()) {
+        const from = path.join(dir, DEPS, cid);
+        if (seen.has(cid) || !fs.existsSync(from)) continue;
+        seen.add(cid);
+        queue.push(...readManifest(from).deps);
+        if (await kubo.has(cid)) continue;
+        await pack(from, kubo); // the same files, so the same CID
+    }
+}
+
+/**
+ * Packs a draft (dpm pack): its package goes into the node, pinned. So does what it depends on, if the node doesn't
+ * have it: without it, a package's modules can't be read. The draft stays as it is.
+ */
 export async function packDraft(dir: string): Promise<Package> {
-    const cid = await pack(dir, node());
+    const kubo = node();
+    await keepInstalled(dir, kubo);
+    const cid = await pack(dir, kubo);
     const p = { cid, deps: [...readManifest(dir).deps], files: unilogFiles(dir) };
     known.set(cid, p);
     return p;

@@ -44,6 +44,20 @@ fresh("finds theorems in the IPFS node's packages with nothing open, and shows t
     await expect(page.locator('#pside .chip.missing')).toHaveText('…cccccccc (missing)');
 });
 
+fresh("says what is missing when a package can't be read, instead of showing nothing", async ({ page }) => {
+    const broken = { cid: ETHICS, deps: [GONE], files: { 'Mine.ul': 'import Far.Away;\n\nmine : \\X. a X => b X;\n' } };
+    await nodeIs(page, { api, version: '1.2.3', packages: [broken] });
+    await page.locator('#v-packages').click();
+    await page.locator('#pstage .node .body').click({ force: true });
+    await expect(page.locator('#pside .note.bad').first()).toContainText('…cccccccc');
+    await page.locator('#pside [data-act="show-pkg"]').click();
+    await expect(page.locator('#unread')).toContainText("can't read Mine");
+    await page.fill('#q', 'mine');
+    await expect(page.locator('#results')).toContainText('Not all of …bbbbbbbb is searched');
+    await openSamples(page);
+    await expect(page.locator('#unread')).toBeHidden();
+});
+
 fresh("says when the node's packages aren't searched", async ({ page }) => {
     await nodeIs(page, { api, error: 'Cannot reach the IPFS node', packages: [] });
     await page.fill('#q', 'lies');

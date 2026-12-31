@@ -571,7 +571,8 @@ which has no CID until it is packed. Every open set has one, drawn as a dashed b
   before the folder is made, then installed (`dpm install`).
 - **Dependencies**, on a draft's panel, sets what it depends on. Revival checks the set it would make with
   Unilog first, and changes nothing if it doesn't check; then it writes `dpm.json` and installs it.
-- **Pack** runs `dpm pack` on the draft: its package goes into your IPFS node, pinned, with its CID, and other
+- **Pack** runs `dpm pack` on the draft (and on what is installed in it, where your node lacks it, since a package
+  can't be read without what it depends on): its package goes into your IPFS node, pinned, with its CID, and other
   drafts can depend on it. The draft stays open, as it was, to keep working in.
 - **Start a draft from it**, on any package in the Packages view (which shows the packages your node keeps, even
   with nothing open), makes a new folder in your drafts folder with the package's files (`dpm unpack <cid>`, in the
