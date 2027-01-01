@@ -6,6 +6,30 @@ test('fits the window without scrolling sideways', async ({ page }) => {
     expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test('the pop-up of a module or a package is off its whole box, not only its name', async ({ page }) => {
+    test.skip(phone(page), 'on a phone it is a sheet along the bottom');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const module = page.locator('#maplist .ml-go', { hasText: 'Ethics.Core' }).first();
+    const key = (await module.getAttribute('data-box'))!;
+    await module.click();
+    for (const [box, pop] of [
+        [key, '#mside'],
+        [`p:${key.slice(2).split('::')[0]}`, '#pside'],
+    ] as const) {
+        const face = page.locator(`#map [data-act="box-pick"][data-box="${box}"]`);
+        if (pop === '#pside') await face.click();
+        await expect(page.locator(pop)).toBeVisible();
+        const whole = page.locator('#map .map-box.sel');
+        // Once the map is still.
+        await expect
+            .poll(async () => {
+                const [b, p] = [(await whole.boundingBox())!, (await page.locator(pop).boundingBox())!];
+                return Math.max(b.x - p.x - p.width, p.x - b.x - b.width, b.y - p.y - p.height, p.y - b.y - b.height);
+            })
+            .toBeGreaterThan(5);
+    }
+});
+
 test('shows what is clicked in a pop-up beside it, inside the window', async ({ page }) => {
     await expect(page.locator('#side')).toBeHidden();
     await clickTheorem(page, 'lie_is_wrong');
