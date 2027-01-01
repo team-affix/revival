@@ -167,6 +167,9 @@ dl.facts {
     font-size: 14px;
     margin: 0 0 12px;
 }
+.btn-row + dl.facts {
+    margin-top: 12px;
+}
 dl.facts dt {
     color: var(--soft);
 }
