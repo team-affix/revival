@@ -682,7 +682,10 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         const ks = [...new Set(keys.map((k) => standsFor(places, k)))].filter((k) => !!k);
         if (!ks.length) return;
         framed = false;
-        frame(ks, ks.length > 1 ? least() : narrow.matches ? 0.6 : 0.8, { gently: true });
+        const to = () => frame(ks, ks.length > 1 ? least() : narrow.matches ? 0.62 : 0.8, { gently: true });
+        // On a phone its pop-up covers some of the map, and is there only after this.
+        if (narrow.matches) requestAnimationFrame(to);
+        else to();
     }
     return {
         draw,
