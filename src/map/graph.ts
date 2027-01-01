@@ -2,7 +2,7 @@
 // Where things go is layout.ts's; what is open and picked is page.ts's. Panning and zooming never open anything.
 import { esc, $ } from '../ui/html';
 import { reading } from '../ui/words';
-import { readLine } from '../packages/words';
+import { readLine, reasonHtml } from '../packages/words';
 import {
     type Arrow,
     arrowsOf,
@@ -272,10 +272,10 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     }
     function packageHead(p: Place) {
         const { pkg, open } = p;
-        const name = pkg.nickname ?? pkg.title;
+        const name = pkg.title;
         const count =
             pkg.lost || pkg.problem ? '!' : pkg.read.k === 'ok' ? pkg.count : pkg.read.k === 'bad' ? '!' : '?';
-        const cid = !pkg.draft && !pkg.nickname ? ' class="cid"' : '';
+        const cid = !pkg.draft ? ' class="cid"' : '';
         return faceHtml(
             p,
             name,
@@ -298,10 +298,15 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         if (!open) return '';
         if (module) {
             if (!moduleHasNote(module, pkg)) return '';
-            return module.count || pkg.read.k !== 'ok' ? "Its theorems can't be read yet." : 'No theorems yet.';
+            if (!module.count && pkg.read.k === 'ok') return 'No theorems yet.';
         }
-        if (pkg.lost) return `Its folder can't be read. ${esc(pkg.lost)}`;
-        if (pkg.problem) return `Doesn't check: ${esc(pkg.problem)}`;
+        if (pkg.lost) return esc(pkg.lost);
+        if (pkg.problem) return reasonHtml({ k: 'broken', message: pkg.problem });
+        if (module) {
+            // Its package's own note, round it, has the button.
+            if (pkg.read.k === 'ok') return "Doesn't check";
+            return reasonHtml(pkg.read.k === 'bad' ? { ...pkg.read, k: 'broken' } : pkg.read);
+        }
         return hasNote(pkg)
             ? readLine(pkg.read, app.session.cidOf(pkg.pkg))
             : pkg.modules.length
@@ -979,7 +984,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     const tip = $('tip');
     const hideTip = () => (tip.hidden = true);
     function tipOf({ pkg, module, theorem }: Place): string {
-        const where = (p: PackageBox) => esc(p.nickname ?? p.title);
+        const where = (p: PackageBox) => esc(p.title);
         if (theorem) {
             const kind = theorem.contra ? 'Contradiction' : theorem.axiom ? 'Axiom' : '∴ Inference';
             const { form } = app.state;
@@ -990,7 +995,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             return `<b>${esc(module.name)}</b><small>${plural(countOf(module, pkg))} · in ${where(pkg)}</small>`;
         const holds = pkg.modules.map((m) => m.name);
         const more = holds.length > 12 ? ` and ${holds.length - 12} more` : '';
-        return `<b>${esc(pkg.nickname ?? (pkg.draft ? pkg.pkg : app.session.cidOf(pkg.pkg)))}</b><small>Holds ${esc(holds.slice(0, 12).join(', ') || 'no modules')}${more} · ${plural(pkg.count)}${pkg.draft ? ' · not published' : ''}</small>`;
+        return `<b>${esc(pkg.draft ? pkg.pkg : app.session.cidOf(pkg.pkg))}</b><small>Holds ${esc(holds.slice(0, 12).join(', ') || 'no modules')}${more} · ${plural(pkg.count)}${pkg.draft ? ' · not published' : ''}</small>`;
     }
     map.addEventListener('pointermove', (e) => {
         if (e.pointerType === 'touch' || dragged) return;

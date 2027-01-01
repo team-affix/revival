@@ -94,7 +94,7 @@ it('gets what a package lacks, says how that goes, and stops when told to', asyn
     expect(data.readState(B)).toEqual({ k: 'getting', needs: [A], partly: false });
     data.cancel(B);
     await first;
-    expect(data.readState(B).k).toBe('cancelled');
+    expect(data.readState(B)).toEqual({ k: 'missing', needs: [A], why: {}, partly: false });
     data.mayFindNow();
     await data.getMissing(B); // stays stopped, until the user asks again
     data.notFound.delete(B);
@@ -108,7 +108,9 @@ it('gets what a package lacks, says how that goes, and stops when told to', asyn
 it("opens a package by its CID, and says when it can't be had", async () => {
     let got: Got = { packages: [], missing: [C] };
     const { data, listed } = start({ get: () => Promise.resolve(got) });
-    await expect(data.openCid(C)).rejects.toThrow('not a package that your IPFS node can find');
+    await expect(data.openCid(C)).rejects.toThrow("IPFS node doesn't have it");
+    got = { packages: [], missing: [C], why: { [C]: 'not a Unilog package' } };
+    await expect(data.openCid(C)).rejects.toThrow('not a Unilog package');
     got = { packages: [other], missing: [] };
     await data.openCid(` ${C} `);
     expect(listed()).toEqual([C]);

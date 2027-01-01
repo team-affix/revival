@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { treeHtml, type TreePackage, type TreeView } from '../src/map/tree';
 import { type Key, modKey, pkgKey } from '../src/map/types';
 import { compareModule, type HolderFacts } from '../src/packages/groups';
-import { namesNow } from '../src/packages/names';
 import { differsHtml } from '../src/packages/picker';
 import { plain } from '../src/ui/html';
 
@@ -45,23 +44,6 @@ describe('modules across packages', () => {
     });
 });
 
-it('calls a package by its nickname, and a draft by its own name', () => {
-    const session = {
-        titleOf: (id: string) => (id === 'mine' ? id : `…${id}`),
-        isLocal: (id: string) => id === 'mine',
-    };
-    const named = namesNow(
-        session,
-        new Map([
-            ['a', 'core, corrected'],
-            ['mine', 'not this'],
-        ]),
-    );
-    expect(named('a')).toEqual({ name: 'core, corrected', nickname: 'core, corrected', title: '…a' });
-    expect(named('b')).toEqual({ name: '…b', title: '…b' });
-    expect(named('mine').name).toBe('mine');
-});
-
 describe('the tree', () => {
     /** A package holding these modules: each with its axioms, and what it is under. */
     const pkg = (id: string, modules: Record<string, [string[], parent?: string]>, more: Partial<TreePackage> = {}) => {
@@ -77,8 +59,8 @@ describe('the tree', () => {
     };
     const packages = [
         pkg('mine', { Trolley: [['lever']] }, { title: 'mine', draft: true, current: true }),
-        pkg('aaa', { Ethics: [['good']], 'Ethics.Core': [['wrong', 'right'], 'Ethics'] }, { nickname: 'core <b>' }),
-        pkg('bbb', { 'Ethics.Core': [['wrong']], Logic: [[]] }, { trouble: 'It needs …ccc' }),
+        pkg('aaa', { Ethics: [['good']], 'Ethics.Core': [['wrong', 'right'], 'Ethics'] }),
+        pkg('bbb', { 'Ethics.Core': [['wrong']], Logic: [[]] }, { trouble: 'Missing dependency <b>' }),
     ];
     const tree = (typed = '', more: Partial<TreeView> = {}) =>
         treeHtml({ packages, folds: new Map(), picked: new Set(), ...more }, typed);
@@ -89,9 +71,7 @@ describe('the tree', () => {
 
     it('has every draft, unfolded, and every package, folded', () => {
         expect(rows(tree())).toEqual(['1 p:mine', '2 m:mine::Trolley', '1 p:aaa', '1 p:bbb']);
-        expect(tree()).toContain('core &lt;b&gt;');
-        expect(tree()).not.toContain('<b>');
-        expect(tree()).toContain('title="It needs …ccc"');
+        expect(tree()).toContain('title="Missing dependency &lt;b&gt;"');
     });
     it('has modules under a package, modules and theorems under a module', () => {
         const html = tree('', open('p:aaa', 'm:aaa::Ethics', 'm:aaa::Ethics.Core', 'p:bbb'));
@@ -116,7 +96,7 @@ describe('the tree', () => {
             'Logic',
         ]);
     });
-    it('filters by theorem, module, nickname and CID, unfolding to what matches', () => {
+    it('filters by theorem, module and CID, unfolding to what matches', () => {
         const wrong = ['1 p:bbb', '2 m:bbb::Ethics.Core', '3 t:bbb::Ethics.Core.wrong'];
         expect(rows(tree('wrong'))).toEqual([
             '1 p:aaa',
@@ -127,7 +107,6 @@ describe('the tree', () => {
         ]);
         expect(rows(tree('…bbb ethics.core.wrong'))).toEqual(wrong);
         expect(rows(tree('logic'))).toEqual(['1 p:bbb', '2 m:bbb::Logic']);
-        expect(rows(tree('core <b>'))).toContain('1 p:aaa');
         expect(rows(tree('bbb'))).toEqual(['1 p:bbb']);
         // What matches by itself can be unfolded, to all that is in it.
         expect(rows(tree('bbb', open('p:bbb')))).toEqual(['1 p:bbb', '2 m:bbb::Ethics.Core', '2 m:bbb::Logic']);

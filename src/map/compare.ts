@@ -5,9 +5,8 @@ import { outline } from '../model/modules';
 import { moduleOfPath } from '../model/source';
 import type { PackageRef } from '../modules/popup';
 import { compareModule, type Difference, type HolderFacts } from '../packages/groups';
-import { namesNow } from '../packages/names';
-import { type Badge, badgesOf, readLine } from '../packages/words';
-import { pkgOf } from '../session/session';
+import { type Badge, badgesOf, readLine, reasonHtml } from '../packages/words';
+import { clean, pkgOf } from '../session/session';
 import { esc } from '../ui/html';
 import { reading } from '../ui/words';
 import { type Key, type MapContext, modKey, parseKey, pkgKey, type Pop } from './types';
@@ -17,14 +16,12 @@ export interface Holder {
     pkg: PackageRef;
     /** Its module, on the map. */
     key: Key;
-    /** Its short CID, when `pkg.title` is a nickname. */
-    short?: string;
     draft?: boolean;
     badges?: Badge[];
-    /** The names of its theorems. Left out while it can't be read, and then `unread` says why, as HTML. */
+    /** The names of its theorems. Left out while they didn't all load, and then `unread` says why, as HTML. */
     theorems?: string[];
     unread?: string;
-    /** How it differs from the first holder. Left out for the first itself, and when either can't be read. */
+    /** How it differs from the first holder. Left out for the first itself, and when either didn't load. */
     differs?: Pick<Difference, 'adds' | 'lacks' | 'restates'> & {
         /** The names of packages it imports from and the first doesn't, and the other way round. */
         uses?: string[];
@@ -72,11 +69,10 @@ function row(h: Holder, first: boolean): string {
     const n = h.theorems?.length ?? 0;
     return (
         `<li data-pkg="${esc(h.pkg.id)}"><div class="who"><button type="button" class="linkish" data-act="box-go" data-box="${esc(h.key)}"><i class="dot" style="--c:${esc(h.pkg.color)}"></i>${esc(h.pkg.title)}</button>` +
-        (h.short ? `<code class="cid">${esc(h.short)}</code>` : '') +
         (tags.length ? `<span class="note">${esc(tags.join(' · '))}</span>` : '') +
         `</div>` +
         (!h.theorems
-            ? `<div class="note" role="status">${h.unread || "Can't be read yet."}</div>`
+            ? `<div class="note" role="status">${h.unread || "Doesn't check"}</div>`
             : first || !h.differs
               ? `<div class="note">${n ? `${n} theorem${n === 1 ? '' : 's'}: ${names(h.theorems)}` : 'No theorems yet.'}</div>`
               : differences(h.differs)) +
@@ -115,11 +111,17 @@ export function createCompare({ app, state, data }: MapContext): Pop {
         const from = [...new Set((box?.imports ?? []).map((k) => parseKey(k).pkg))].filter((p) => p !== pkg);
         const load = session.holderOf(pkg) ?? session.browseLoad(pkg);
         const theorems = load.decls.filter((d) => pkgOf(d) === pkg && d.module === name);
-        // Fewer than are written in it: some can't be read, and it isn't for a comparison to guess what they say.
+        // Fewer than are written in it: some didn't load, and it isn't for a comparison to guess what they say.
         const files = session.filesOf(pkg);
         const file = Object.keys(files).find((f) => moduleOfPath(f) === name);
         if (file && theorems.length < outline(files[file]!).theorems.length) return { id: pkg, from };
         return { id: pkg, from, theorems: theorems.map((d) => ({ name: d.name, prop: d.view || d.prop })) };
+    }
+
+    /** What Unilog says is wrong in a package, as HTML. */
+    function problemIn(pkg: string): string {
+        const [p] = session.isLocal(pkg) ? session.problemsOf(pkg) : session.browseLoad(pkg).problems;
+        return p ? reasonHtml({ k: 'broken', message: clean(p.message) }) : '';
     }
 
     return {
@@ -129,20 +131,17 @@ export function createCompare({ app, state, data }: MapContext): Pop {
             const inUse = new Set(session.open.flatMap((r) => session.treeOf(r)));
             const first = [...new Set([session.mine, ...session.open, ...inUse])].filter(Boolean);
             const facts = everywhere.map((h) => factsOf(h.pkg, name));
-            const called = namesNow(session);
-            const titles = (ids: string[]) => ids.map((id) => called(id).name);
+            const titles = (ids: string[]) => ids.map(session.titleOf);
             const holders = compareModule(name, facts, first).map(({ id, theorems, differs }): Holder => {
-                const { name: title, nickname, title: short } = called(id);
                 const draft = session.isLocal(id);
                 const users = session.open.filter((r) => r !== id && session.treeOf(r).includes(id));
                 return {
-                    pkg: { id, title, color: session.colorOf(id) },
+                    pkg: { id, title: session.titleOf(id), color: session.colorOf(id) },
                     key: modKey(id, name),
-                    short: nickname && short,
                     draft,
                     badges: draft ? [] : badgesOf(packages.pinnedOf(id), users),
                     theorems: theorems?.map((t) => t.name),
-                    unread: draft ? "Doesn't check." : readLine(packages.readState(id), id),
+                    unread: (!draft && readLine(packages.readState(id), id)) || problemIn(id),
                     differs: differs && { ...differs, uses: titles(differs.uses), spares: titles(differs.spares) },
                 };
             });

@@ -31,7 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { copySamples, listDrafts, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
-import { type Package, type RebaseEvent, WriteConflict } from '../src/model/packages';
+import { NoFolder, type Package, type RebaseEvent, WriteConflict } from '../src/model/packages';
 import {
     createDraft,
     getTree,
@@ -269,7 +269,7 @@ export function host(samples: Samples): Plugin {
         } catch (e) {
             if (e instanceof WriteConflict)
                 return send(409, { error: e.message, conflict: { file: e.file, now: e.now } });
-            send(400, { error: (e as Error).message });
+            send(400, { error: (e as Error).message, ...(e instanceof NoFolder && { gone: true }) });
         }
     }
 

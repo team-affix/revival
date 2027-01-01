@@ -236,11 +236,6 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         else if (!yet) loadOf(r);
         return true;
     }
-    /** Nothing is open any more. */
-    function clear() {
-        session.mine = '';
-        banner(undefined);
-    }
 
     /**
      * What an open set would be with this text in one of its root's files (null: without the file), and why that can't
@@ -414,7 +409,6 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         setHolding,
         writable,
         work,
-        clear,
         check,
         checksWith,
         takeIn,

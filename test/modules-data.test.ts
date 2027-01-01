@@ -90,8 +90,8 @@ describe('what is known of modules', () => {
         let arrive!: (g: Got) => void;
         const { mods, calls, redraw } = await app(undefined, [], [kant], () => new Promise((done) => (arrive = done)));
         const id = `${KANT}::Kant`;
-        const needs = [shortCid(CORE)];
-        expect(mods.view(id)!.reading).toEqual({ k: 'needs', needs });
+        const needs = [CORE];
+        expect(mods.view(id)!.reading).toEqual({ k: 'missing', needs, why: {} });
         expect(calls.get).not.toHaveBeenCalled(); // not looked at yet
         mods.look(id);
         mods.look(id);
@@ -106,7 +106,7 @@ describe('what is known of modules', () => {
         const { mods, redraw } = await app(undefined, [], [kant]);
         mods.look(`${KANT}::Kant`);
         await vi.waitFor(() => expect(redraw).toHaveBeenCalled());
-        const reading = { k: 'needs', needs: [shortCid(CORE)], why: 'not-found' };
+        const reading = { k: 'missing', needs: [CORE], why: { [CORE]: "IPFS node doesn't have it" } };
         expect(mods.view(`${KANT}::Kant`)!.reading).toEqual(reading);
     });
 });

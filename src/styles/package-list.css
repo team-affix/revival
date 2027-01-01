@@ -119,8 +119,7 @@
     font-weight: 600;
     overflow-wrap: anywhere;
 }
-.pkg-title ~ .pkg-cid,
-.pkg-nick ~ .pkg-cid {
+.pkg-title ~ .pkg-cid {
     color: var(--soft);
 }
 .pkg-main > :nth-last-child(1 of :not(.pkg-badge)) {
@@ -216,10 +215,6 @@
 #pside h2.pkg-cid {
     font-size: 18px;
     margin-bottom: 4px;
-}
-#pside .pkg-nick {
-    margin: 0;
-    font-weight: 600;
 }
 #pside .pkg-alike {
     overflow-wrap: anywhere;

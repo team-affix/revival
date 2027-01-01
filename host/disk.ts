@@ -11,6 +11,7 @@ import {
     type Draft,
     type Files,
     type FolderList,
+    NoFolder,
     type Opened,
     type Package,
     WriteConflict,
@@ -51,7 +52,7 @@ function rootsOf(dir: string): string[] | undefined {
  */
 export function readFolder(dir: string): Opened {
     const at = path.resolve(dir);
-    if (!fs.existsSync(at) || !fs.statSync(at).isDirectory()) throw new Error(`There is no folder at ${at}`);
+    if (!fs.existsSync(at) || !fs.statSync(at).isDirectory()) throw new NoFolder(`There is no folder at ${at}`);
     const tree = readInstalled(at);
     const packages = Object.entries(tree.packages).map(([cid, { deps }]) => ({
         cid,
@@ -76,7 +77,7 @@ export function readPinned(dir: string): Package[] {
 
 /**
  * A file's text, or null when there is no file. Revival only ever replaces a plain text file: anything else is an
- * error, since writing over a link would cut it, and text that isn't UTF-8 can't be read without losing some of it.
+ * error, since writing over a link would cut it, and text that isn't UTF-8 can't be taken in without losing some of it.
  */
 function textAt(at: string): string | null {
     const stat = fs.lstatSync(at, { throwIfNoEntry: false });
@@ -226,7 +227,7 @@ function moduleNames(dir: string): string[] {
 
 /**
  * The drafts in a drafts folder: each package folder right in it. It only looks: nothing is opened, installed or
- * changed. One that can't be read is listed all the same, with why.
+ * changed. One that doesn't load is listed all the same, with why.
  */
 export function listDrafts(area: string): Draft[] {
     return listFolders(area)

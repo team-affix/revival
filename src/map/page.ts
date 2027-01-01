@@ -127,7 +127,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         else {
             $('f-status').className = 'status bad';
             $('f-status').textContent =
-                `${to.name} isn't in ${session.titleOf(session.mine)} or what it depends on, so a proof there can't use it. Open it and use "Edit a copy" to write your own version.`;
+                `${to.name} isn't in ${session.titleOf(session.mine)} or what it depends on, so a proof there can't use it. Open it and use "Copy to draft" to write your own version.`;
         }
         return true;
     }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Page, test } from '@playwright/test';
-import { chooseArea, drafts, expect, inHome, menu, openFolder, rightClick, sampleInHome, showList } from './fixtures';
+import { chooseArea, expect, inHome, menu, rightClick, sampleInHome, showList } from './fixtures';
 
 /** Starts Revival with this drafts folder, chosen before, and these drafts opened before. */
 async function launch(page: Page, area: string, before: string[] = []) {
@@ -47,40 +47,41 @@ test('one draft alone is opened', async ({ page }) => {
     await expect(page.locator('#map .map-th').first()).toBeVisible();
 });
 
-test('a closed draft stays off the map after a restart, with its files, and can come back', async ({ page }) => {
+test('a draft shows while its folder is there, and says why it does not load', async ({ page }) => {
     const dir = area('my-beliefs', 'kant-vs-mill');
-    await launch(page, dir);
-    await showList(page);
-    await drafts(page).filter({ hasText: 'my-beliefs' }).locator('> .ml-go').click();
-    await page.locator('#pside [data-act="close-ws"]').click();
-    await expect(box(page, 'my-beliefs')).toHaveCount(0);
+    const gone = path.join(dir, 'moved-away');
+    const manifest = path.join(dir, 'kant-vs-mill', 'dpm.json');
+    const good = fs.readFileSync(manifest, 'utf8');
+    fs.writeFileSync(manifest, '{');
+    await launch(page, dir, [gone]);
+    const broken = box(page, 'kant-vs-mill');
+    await expect(broken).toBeVisible();
+    await expect(box(page, 'moved-away')).toHaveCount(0);
+    await broken.locator('.map-face').first().click();
+    const pop = page.locator('#pside');
+    await expect(pop.locator('.note.bad')).toContainText('dpm.json');
+    await expect(pop).toContainText(path.join(dir, 'kant-vs-mill'));
+    await expect(pop.locator('[data-act="pack"]')).toHaveCount(0);
+    // Nothing is created there.
+    await rightClick(page, 'p:kant-vs-mill');
+    await expect(page.locator('#menu button')).toHaveText(['Try again']);
+    await page.keyboard.press('Escape');
+    // Mended, it opens; and one that was gone is there again once its folder is.
+    fs.writeFileSync(manifest, good);
+    await broken.locator('.map-face').first().click();
+    await pop.locator('[data-act="open-draft"]').click();
+    await expect(broken).toHaveClass(/open/);
+    fs.cpSync(path.resolve('samples/sets/my-beliefs'), gone, { recursive: true });
     await page.reload();
-    await expect(box(page, 'kant-vs-mill')).toBeVisible();
-    await expect(box(page, 'my-beliefs')).toHaveCount(0);
-    expect(fs.existsSync(path.join(dir, 'my-beliefs', 'dpm.json'))).toBe(true);
-    await openFolder(page, path.join(dir, 'my-beliefs'));
-    await expect(box(page, 'my-beliefs')).toHaveCount(1);
-    await page.reload();
-    await expect(box(page, 'my-beliefs')).toBeVisible();
+    await expect(box(page, 'moved-away')).toBeVisible();
 });
 
-test('a draft whose folder is missing says so, and the rest works', async ({ page }) => {
-    const dir = area('my-beliefs');
-    const gone = path.join(dir, 'moved-away');
-    await launch(page, dir, [gone]);
-    await expect(box(page, 'moved-away')).toContainText("Its folder can't be read");
-    await box(page, 'moved-away').locator('.map-face').first().click();
-    await expect(page.locator('#pside')).toContainText(gone);
-    await expect(page.locator('#pside [data-act="pack"]')).toHaveCount(0);
-    // Nothing is created there.
-    await rightClick(page, 'p:moved-away');
-    await expect(page.locator('#menu button')).toHaveText(['Try again', 'Close the draft']);
-    await page.keyboard.press('Escape');
-    // Once the folder is back, it opens.
-    fs.cpSync(path.resolve('samples/sets/kant-vs-mill'), gone, { recursive: true });
-    await box(page, 'moved-away').locator('.map-face').first().click();
-    await page.locator('#pside [data-act="open-draft"]').click();
-    await expect(box(page, 'moved-away')).toHaveClass(/open/);
+test('a draft closed in an earlier Revival shows again', async ({ page }) => {
+    const dir = sampleInHome('my-beliefs');
+    await page.goto('/');
+    await page.evaluate((p) => localStorage.setItem('revival.opened', JSON.stringify([{ path: p, off: true }])), dir);
+    await page.reload();
+    await expect(box(page, 'my-beliefs')).toBeVisible();
 });
 
 test('the drafts show with no node, and do not move when its packages join', async ({ page }) => {

@@ -1,8 +1,8 @@
-// What is said of a package's state: whether it is pinned, who uses it, and why it can't be read. The same words
+// What is said of a package's state: whether it is pinned, who uses it, and why it isn't shown. The same words
 // wherever a package is shown.
-import { esc } from '../ui/html';
+import { esc, plain } from '../ui/html';
 import { cidHtml } from './picker';
-import type { ReadState } from './data';
+import type { Lacking, ReadState } from './data';
 
 /** A badge: a word or two, and a sentence for its tooltip. */
 export interface Badge {
@@ -25,21 +25,51 @@ export function badgesOf(pinned: boolean | undefined, drafts: string[]): Badge[]
     return out;
 }
 
-/** The packages one can't be read without: the first two of many, and how many more. */
-const needsHtml = (needs: string[]) =>
-    needs.length > 2
-        ? `${needs.slice(0, 2).map(cidHtml).join(', ')} and ${needs.length - 2} more`
-        : needs.map(cidHtml).join(' and ');
+/** Why something of a package, or a module, isn't shown. */
+export type Reason =
+    | Lacking
+    /** Unilog's message. */
+    | { k: 'broken'; message: string }
+    /** No package here holds a module of this name, which is imported. */
+    | { k: 'nowhere'; name: string }
+    /** Only packages it doesn't depend on hold the module. Packages are given by what they are called. */
+    | { k: 'elsewhere'; name: string; in: string[] }
+    | { k: 'ambiguous'; name: string; in: string[] }
+    /** Something is wrong with a module it imports. */
+    | { k: 'imports'; name: string; why: Reason };
 
-/** Why a package, or part of it, can't be read, with a button for what can be done. Empty when all of it can. */
+const someOf = (all: string[]) =>
+    all.length > 2 ? `${all.slice(0, 2).join(', ')} and ${all.length - 2} more` : all.join(' and ');
+
+/** Why, in a few words, as HTML: the one place that says it, wherever it shows. */
+export function reasonHtml(r: Reason): string {
+    const name = 'name' in r ? `<code>${esc(r.name)}</code>` : '';
+    if (r.k === 'broken') return `Doesn't check: ${esc(r.message)}`;
+    if (r.k === 'nowhere') return `Missing module ${name}`;
+    if (r.k === 'elsewhere')
+        return `${name} is in ${someOf(r.in.map(esc))}, ${r.in.length === 1 ? 'not a dependency' : 'not dependencies'}`;
+    if (r.k === 'ambiguous') return `${name} is in ${r.in.length} packages: ${someOf(r.in.map(esc))}`;
+    if (r.k === 'imports') return `Imports ${name}: ${reasonHtml(r.why)}`;
+    if (r.k === 'getting') return `Getting ${someOf(r.needs.map(cidHtml))}…`;
+    // Those with the same reason together.
+    const by = new Map<string, string[]>();
+    for (const c of r.needs) by.set(r.why[c] ?? '', [...(by.get(r.why[c] ?? '') ?? []), cidHtml(c)]);
+    return [...by]
+        .map(
+            ([why, cids]) =>
+                `Missing ${cids.length === 1 ? 'dependency' : 'dependencies'} ${someOf(cids)}${why && `: ${esc(why)}`}`,
+        )
+        .join('; ');
+}
+export const reasonText = (r: Reason): string => plain(reasonHtml(r));
+
+/** Why a package, or part of it, isn't shown, with a button for what can be done. Empty when all of it is. */
 export function readLine(s: ReadState, cid: string): string {
     if (s.k === 'ok') return '';
-    if (s.k === 'bad') return `${s.partly ? "Part of it doesn't check" : "Doesn't check"}: ${esc(s.message)}`;
+    const why = (s.partly ? 'Part of it: ' : '') + reasonHtml(s.k === 'bad' ? { ...s, k: 'broken' } : s);
+    if (s.k === 'bad') return why;
     const button = (act: string, text: string) =>
         ` <button type="button" class="linkish" data-act="${act}" data-pkg="${esc(cid)}">${text}</button>`;
-    const needs = needsHtml(s.needs);
-    if (s.k === 'getting') return `Getting what it needs: ${needs}…${button('pkg-cancel', 'Cancel')}`;
-    const cant = `${s.partly ? "Part of it can't be read yet" : "Can't be read yet"}: it needs ${needs}`;
-    if (s.k === 'cancelled') return `${cant}.${button('get', 'Get it')}`;
-    return `${cant}, ${s.k === 'nonode' ? 'and no IPFS node answers' : "which couldn't be found"}.${button('get', 'Try again')}`;
+    if (s.k === 'getting') return why + button('pkg-cancel', 'Cancel');
+    return `${why}.${button('get', Object.keys(s.why).length ? 'Try again' : 'Get it')}`;
 }

@@ -1,5 +1,5 @@
 // Where things go on the map: the panel about a module in every package stays clear of its boxes, a draft opened beside
-// others is gone to, and the search goes by nicknames too.
+// others is gone to.
 import type { Page } from '@playwright/test';
 import { clickInTree, expect, fresh, menu, pick, sampleInHome } from './fixtures';
 
@@ -75,15 +75,4 @@ test('a draft opened beside others is gone to', async ({ page }) => {
             return b.y >= map.y && clash.y + clash.height <= map.y + map.height;
         })
         .toBe(true);
-});
-
-test('the search finds a package by its nickname, and says it', async ({ page }) => {
-    await page.evaluate((k) => localStorage.setItem('revival.nicknames', k), JSON.stringify({ [TWO]: 'on sharing' }));
-    await page.reload();
-    await page.locator('#q').fill('sharing');
-    const found = page.locator(`#results [data-act="pkg-of"][data-pkg="${TWO}"]`);
-    await expect(found).toContainText('on sharing');
-    await found.click();
-    await expect(page.locator('#pside')).toContainText('on sharing');
-    await expect(face(page, `p:${TWO}`)).toBeVisible();
 });

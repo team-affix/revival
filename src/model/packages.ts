@@ -30,7 +30,7 @@ export interface Folder {
     files: Files;
     /** The "roots" of its unilog.json: where the unilog command looks for modules. Left out when it says none. */
     roots?: string[];
-    /** Why it can't be read, when it can't: it was moved, say. Then nothing is known of what is in it. */
+    /** Why it didn't load, when it didn't: its dpm.json isn't valid, say. Then nothing is known of what is in it. */
     lost?: string;
 }
 
@@ -61,6 +61,8 @@ export interface Got {
     packages: Package[];
     /** The CIDs of those that couldn't be had. */
     missing: string[];
+    /** Why, by CID, for those that failed for another reason than that the node doesn't have them. */
+    why?: Record<string, string>;
 }
 
 /** A package the IPFS node has. */
@@ -76,7 +78,7 @@ export interface NodePackage extends Package {
 export interface NodeStatus extends NodeLink {
     /** Every DPM package pinned in it, and what they depend on, as far as the node has it. */
     packages: NodePackage[];
-    /** Those it has that couldn't be read this time, and why. What is pinned but isn't a DPM package isn't listed. */
+    /** Those it has that didn't load this time, and why. What is pinned but isn't a DPM package isn't listed. */
     unread?: { cid: string; error: string }[];
     /**
      * Why the node, which answers, wouldn't list its pins: `packages` is empty then, whatever is pinned. Usually
@@ -109,7 +111,7 @@ export interface Draft {
     deps: string[];
     /** Its own modules' names. */
     modules: string[];
-    /** Why it can't be read, or not all of it: a dpm.json that isn't valid, say. */
+    /** Why it, or part of it, doesn't load: a dpm.json that isn't valid, say. */
     error?: string;
 }
 
@@ -145,8 +147,11 @@ export interface FolderList {
  * What asks the node can take long. Each such call takes a `signal`: aborted, the call fails with its reason, and the
  * work behind it stops, leaving folders as they were.
  */
+/** There is no folder where one was: it was moved or deleted, or is on a disk that isn't there now. */
+export class NoFolder extends Error {}
+
 export interface Host {
-    /** Reads a package folder, by its path on this computer. */
+    /** Reads a package folder, by its path on this computer. Fails with NoFolder when nothing is there. */
     open(path: string): Promise<Opened>;
     /** A fresh copy of the sample folders, and the packages that stand in for those pinned in an IPFS node. */
     samples(): Promise<{ folders: Opened[]; pinned: Package[] }>;

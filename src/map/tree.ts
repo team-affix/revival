@@ -2,7 +2,7 @@
 // for looking: a click goes where the same click on the map does. What it says is read from files and what the node
 // said alone: no theorem is loaded for it.
 import { shortCid } from '../model/packages';
-import { badgesOf } from '../packages/words';
+import { badgesOf, reasonText } from '../packages/words';
 import { clean } from '../session/session';
 import { $, esc } from '../ui/html';
 import {
@@ -18,14 +18,11 @@ import {
 } from './types';
 
 /** A draft or a package, as the tree shows it. */
-export interface TreePackage extends Pick<
-    PackageBox,
-    'key' | 'title' | 'nickname' | 'color' | 'draft' | 'current' | 'count'
-> {
+export interface TreePackage extends Pick<PackageBox, 'key' | 'title' | 'color' | 'draft' | 'current' | 'count'> {
     modules: Pick<ModuleBox, 'key' | 'name' | 'parent' | 'count' | 'names'>[];
     /** What its tooltip says. */
     tip?: string;
-    /** It doesn't check, or can't be read: why, in a few words. */
+    /** Why it, or part of it, doesn't load, in a few words. */
     trouble?: string;
 }
 
@@ -53,7 +50,7 @@ const countHtml = (n: number) => `<small class="ml-count">${n}</small>`;
 /** Everything in a package, each under what it is in. */
 function itemOf(p: TreePackage): Item {
     const { pkg } = parseKey(p.key);
-    const names = `${pkg} ${p.title} ${p.nickname ?? ''}`.toLowerCase();
+    const names = `${pkg} ${p.title}`.toLowerCase();
     const byKey = new Map(p.modules.map((m) => [m.key, m]));
     /** How many theorems are in a module, those of the modules nested in it too, as on the map. */
     const countOf = (m: TreePackage['modules'][number]): number =>
@@ -79,7 +76,7 @@ function itemOf(p: TreePackage): Item {
                 };
             });
     // Folded, a package says which modules it holds: a CID alone says nothing.
-    const more = [p.nickname ? cidHtml(p.title) : '', p.draft ? '' : esc(p.modules.map((m) => m.name).join(', '))];
+    const more = p.draft ? '' : esc(p.modules.map((m) => m.name).join(', '));
     const trouble = p.trouble
         ? `<span class="ml-bad" role="img" aria-label="${esc(p.trouble)}" title="${esc(p.trouble)}">!</span>`
         : '';
@@ -89,8 +86,8 @@ function itemOf(p: TreePackage): Item {
         own: names,
         full: names,
         html:
-            `${mark(p.draft ? 'draft' : 'pkg', p.color)}<span class="ml-name">${p.nickname || p.draft ? esc(p.nickname ?? p.title) : cidHtml(p.title)}` +
-            ` <small>${more.filter(Boolean).join(' ')}</small></span>${trouble}${countHtml(p.count)}`,
+            `${mark(p.draft ? 'draft' : 'pkg', p.color)}<span class="ml-name">${p.draft ? esc(p.title) : cidHtml(p.title)}` +
+            ` <small>${more}</small></span>${trouble}${countHtml(p.count)}`,
         tip: p.tip ?? '',
         current: p.current,
         open: p.draft,
@@ -344,8 +341,8 @@ export function createMapTree({ app, state, data, act }: MapContext): Part {
         const trees = session.open.map((id) => [id, new Set(session.treeOf(id))] as const);
         const of = (p: PackageBox): TreePackage => {
             if (p.draft) {
-                const wrong = p.problem && `It doesn't check: ${clean(p.problem)}`;
-                return { ...p, tip: 'Draft', trouble: p.lost ? `Its folder can't be read: ${p.lost}` : wrong };
+                const wrong = p.problem && reasonText({ k: 'broken', message: clean(p.problem) });
+                return { ...p, tip: 'Draft', trouble: p.lost ?? wrong };
             }
             const needs = packages.lacking(p.pkg);
             const usedBy = trees.flatMap(([id, tree]) => (tree.has(p.pkg) ? [id] : []));
@@ -353,24 +350,27 @@ export function createMapTree({ app, state, data, act }: MapContext): Part {
             return {
                 ...p,
                 tip: badges.map((b) => b.text).join(', '),
-                trouble: needs.length ? `It needs ${needs.map(shortCid).join(', ')}, which isn't here` : undefined,
+                trouble: needs.length ? reasonText(packages.lackingState(p.pkg, needs)) : undefined,
             };
         };
-        // Drafts first; then those with a nickname: the user named them to find them.
-        const order = (p: PackageBox) => (p.draft ? 0 : p.nickname ? 1 : 2);
+        // Drafts first.
+        const order = (p: PackageBox) => (p.draft ? 0 : 1);
         const first = (p: PackageBox) => (p.draft ? '' : (p.modules[0]?.name ?? ''));
         return [...data.packages()].sort((a, b) => order(a) - order(b) || first(a).localeCompare(first(b))).map(of);
     }
     function notes(): string {
         const bad = packages.unread;
         const { noDrafts } = app.state;
-        const why = esc(bad.map((u) => `${u.cid}: ${u.error}`).join('\n'));
+        const more = bad.slice(3);
         return (
-            (noDrafts
-                ? `<p class="note bad ml-unread" role="status">Your drafts folder can't be read: ${esc(noDrafts)}</p>`
-                : '') +
+            (noDrafts ? `<p class="note bad ml-unread" role="status">Drafts folder: ${esc(noDrafts)}</p>` : '') +
             (bad.length
-                ? `<p class="note ml-unread"><span title="${why}">${bad.length} package${bad.length === 1 ? '' : 's'} in your node couldn't be read.</span> <button type="button" class="linkish" data-act="node">Try again</button></p>`
+                ? `<p class="note ml-unread">${bad
+                      .slice(0, 3)
+                      .map((u) => `${cidHtml(shortCid(u.cid))}: ${esc(u.error)}`)
+                      .join(
+                          '<br>',
+                      )}${more.length ? `<br><span title="${esc(more.map((u) => `${u.cid}: ${u.error}`).join('\n'))}">and ${more.length} more</span>` : ''} <button type="button" class="linkish" data-act="node">Try again</button></p>`
                 : '')
         );
     }

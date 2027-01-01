@@ -101,10 +101,10 @@ fresh('gets what a package depends on when it is looked at, and says so if it is
         return r.fulfill({ json: got });
     });
     await clickInTree(page, '…bbbbbbbb', 'p');
-    await expect(page.locator('#pside .note.bad').first()).toContainText("couldn't be found");
+    await expect(page.locator('#pside .note.bad').first()).toContainText("IPFS node doesn't have it");
     await page.locator('#pside [data-act="show-pkg"]').click();
     await expect(page.locator('#map .a-package .map-note').first()).toContainText(
-        "Can't be read yet: it needs …aaaaaaaa",
+        "Missing dependency …aaaaaaaa: IPFS node doesn't have it",
     );
     expect(asked).toBe(1); // not again and again
     got = { packages: [mine, packages[0]], missing: [] };
@@ -155,7 +155,7 @@ fresh('a pasted CID that Revival does not have can be got, and looked at', async
     const get = page.locator('#results [data-act="get-cid"]');
     await page.fill('#q', pkg!.cid);
     await get.click();
-    await expect(page.locator('#results .bad')).toContainText('not a package that your IPFS node can find');
+    await expect(page.locator('#results .bad')).toContainText("IPFS node doesn't have it");
     found = true;
     await page.fill('#q', pkg!.cid);
     await page.locator('#q').press('Enter');

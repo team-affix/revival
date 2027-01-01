@@ -34,22 +34,6 @@ async function nodeHas(page: Page, packages: object[], unread: object[] = []) {
 }
 const row = (page: Page, cid: string) => page.locator(`#maplist .ml-go[data-box="p:${cid}"]`);
 
-fresh('a nickname is there after a reload, in the list and on the map, as it was typed', async ({ page }) => {
-    const { cid } = many(1)[0]!;
-    await nodeHas(page, many(3));
-    await row(page, cid).click();
-    await more(page, '#pside');
-    await page.locator('#pside [data-act="nickname"]').click();
-    await page.fill('#n-name', 'my <core>');
-    await page.keyboard.press('Enter');
-    await expect(page.locator('#pside .pkg-nick')).toHaveText('my <core>');
-    await page.reload();
-    await expect(row(page, cid)).toContainText('my <core>');
-    await expect(row(page, cid)).toContainText(short(cid));
-    await row(page, cid).click();
-    await expect(page.locator(`#map .a-package[data-key="p:${cid}"]`)).toContainText('my <core>');
-});
-
 fresh('says how a package differs from one holding the same modules', async ({ page }) => {
     await nodeHas(page, many(3));
     await row(page, many(2)[1]!.cid).click();
@@ -69,17 +53,17 @@ fresh('while it gets what a package needs, it says so, and can be stopped', asyn
     await nodeHas(page, [{ cid, deps: [gone], pinned: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
     await row(page, cid).click();
     const why = page.locator('#pside .note.bad').first();
-    await expect(why).toContainText('Getting what it needs: …cccccccc');
+    await expect(why).toContainText('Getting …cccccccc');
     await page.locator('#pside [data-act="pkg-cancel"]').click();
-    await expect(why).toContainText("Can't be read yet: it needs …cccccccc.");
+    await expect(why).toContainText('Missing dependency …cccccccc.');
     await why.locator('button', { hasText: 'Get it' }).click();
-    await expect(why).toContainText("which couldn't be found");
+    await expect(why).toContainText("IPFS node doesn't have it");
 });
 
-fresh("says how many of the node's packages couldn't be read, and asks again", async ({ page }) => {
+fresh("says why a package in the node didn't load, and asks again", async ({ page }) => {
     await nodeHas(page, many(2), [{ cid: `bafybei${'d'.repeat(52)}`, error: 'timed out' }]);
     const line = page.locator('#maplist .ml-unread');
-    await expect(line).toHaveText("1 package in your node couldn't be read. Try again");
+    await expect(line).toHaveText('…dddddddd: timed out Try again');
     const again = page.waitForRequest('**/@revival/node');
     await line.getByRole('button').click();
     await again;

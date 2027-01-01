@@ -124,7 +124,9 @@ test('edits a theorem, and a copy of one in another package, in the draft asked 
     // kant-vs-mill's own, copied to my-beliefs.
     await click(page, 't:kant-vs-mill::Debate.Clash.clash');
     await expect(page.locator('#side .badge')).toHaveText('⊥ Contradiction');
-    await page.locator('[data-act="refute"]', { hasText: 'my-beliefs' }).click();
+    const words = 'Import as proof by contradiction to my-beliefs';
+    await page.locator('[data-act="refute"]', { hasText: words }).click();
+    await expect(page.locator('#side h2')).toHaveText(words);
     await expect(page.locator('#f-name')).toHaveValue('clash_refuted');
     await expect(page.locator('#f-status')).toContainText('rests on no axioms');
     await page.locator('#f-add').click();
@@ -238,7 +240,7 @@ test("says what a module needs when that can't be had, never as if it were empty
     );
     await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
-    await expect(side).toContainText("Can't be read yet");
+    await expect(side).toContainText('Missing dependency');
     await expect(side).toContainText(ONE.slice(-8));
     await expect(side).not.toHaveText(/\b0\b|no theorems/i);
     there = true;
@@ -254,7 +256,7 @@ test("compares what can be read, and says which package can't be", async ({ page
     ]);
     await everywhere(page, 'Shared');
     await expect(row(page, '…3pwbxwiy')).toContainText('1 theorem: one');
-    await expect(row(page, '…ipzrtxga')).toContainText("Can't be read yet: it needs …nf6hlzq4");
+    await expect(row(page, '…ipzrtxga')).toContainText('Missing dependency …nf6hlzq4');
     await expect(row(page, '…ipzrtxga')).not.toContainText('The same theorems');
     await expect(page.locator('#mapside')).not.toContainText('compared with');
 });

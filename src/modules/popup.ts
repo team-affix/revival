@@ -1,4 +1,6 @@
 // A module's pop-up: plain data in, HTML out. view.ts gathers the data, and answers the buttons: each says what it does in data-act, and what to in data-id, data-pkg or data-name.
+import type { Lacking } from '../packages/data';
+import { type Reason, reasonHtml } from '../packages/words';
 import { esc } from '../ui/html';
 import { reading } from '../ui/words';
 
@@ -32,16 +34,14 @@ export type ModuleImport =
 /** Whether Unilog could read the module, and if not, why. */
 export type ModuleReading =
     | { k: 'read'; axioms: number; inferences: number }
-    /** Its package depends on packages (`needs`: their CIDs, short) that are being fetched. `cancel`: that can be stopped. */
-    | { k: 'getting'; needs: string[]; cancel?: boolean }
-    /** They aren't here. `why` is what came of fetching them; without it, that hasn't been tried, or was cancelled. */
-    | { k: 'needs'; needs: string[]; why?: 'not-found' | 'no-node' }
-    /** Nothing in the tree holds one of its imports, and no package is missing that might: `imports` says which. */
-    | { k: 'lacks' }
+    /** Its package depends on packages that aren't here. */
+    | Lacking
+    /** Nothing in the tree holds `name`, which it imports, and no package is missing that might: only `in` hold it. */
+    | { k: 'lacks'; name: string; in: PackageRef[] }
     /** Several packages in the tree hold a module called `name`: this one, or one it imports. */
     | { k: 'ambiguous'; name: string; in: PackageRef[] }
-    /** A module it imports, directly or not, couldn't be read. Nothing is wrong with this one. */
-    | { k: 'blocked'; by: ModuleRef }
+    /** A module it imports, directly or not, didn't load. Nothing is wrong with this one. */
+    | { k: 'blocked'; by: ModuleRef; why: ModuleReading }
     /** Its file's path can't be a module's name. */
     | { k: 'misnamed'; message: string }
     /** It doesn't check. `file` is as the person knows it: a path in the package. */
@@ -82,7 +82,7 @@ const pkgLink = (p: PackageRef) =>
 
 /** An import that Unilog can't follow: its name, and why. While what the package needs isn't here, that is why. */
 function lost(i: Exclude<ModuleImport, { k: 'found' }>, m: ModuleView): string {
-    const waiting = m.reading.k === 'getting' || m.reading.k === 'needs';
+    const waiting = m.reading.k === 'getting' || m.reading.k === 'missing';
     const why =
         i.k === 'ambiguous'
             ? `is in ${i.in.length} packages, so Unilog can't tell which is meant: ${list(i.in.map(pkgLink))}.`
@@ -108,7 +108,18 @@ function imports(m: ModuleView): string {
     );
 }
 
-/** How many theorems it holds; or, when Unilog couldn't read it, why. Never a count of what couldn't be read. */
+/** Why it didn't load. Undefined when it did, or when its path is what is wrong. */
+function reasonOf(r: ModuleReading): Reason | undefined {
+    const names = (ps: PackageRef[]) => ps.map((p) => p.title);
+    if (r.k === 'getting' || r.k === 'missing' || r.k === 'broken') return r;
+    if (r.k === 'lacks')
+        return r.in.length ? { k: 'elsewhere', name: r.name, in: names(r.in) } : { k: 'nowhere', name: r.name };
+    if (r.k === 'ambiguous') return { ...r, in: names(r.in) };
+    const why = r.k === 'blocked' && reasonOf(r.why);
+    return why && r.k === 'blocked' ? { k: 'imports', name: r.by.name, why } : undefined;
+}
+
+/** How many theorems it holds; or, when Unilog couldn't load it, why. Never a count of what it didn't load. */
 function readingLine(m: ModuleView): string {
     const r = m.reading;
     if (r.k === 'read') {
@@ -120,31 +131,19 @@ function readingLine(m: ModuleView): string {
         const where = `${esc(r.file ?? m.file)}${r.line ? `, line ${r.line}` : ''}`;
         return `<div class="mod-reading bad" role="status"><b>Doesn't check</b>: <code>${where}</code>.<pre>${esc(r.message)}</pre></div>`;
     }
-    const cant = (why: string) => `<div class="mod-reading wait" role="status"><b>Can't be read</b>: ${why}</div>`;
-    if (r.k === 'lacks') return cant('an import is missing.');
-    // Which import, and why, is under Imports: only the module's own name needs saying here.
-    if (r.k === 'ambiguous' && r.name !== m.name) return cant('an import is in more than one package.');
-    if (r.k === 'ambiguous')
-        return cant(
-            `${r.in.length} packages hold a module named <code>${esc(r.name)}</code>: ${list(r.in.map(pkgLink))}.`,
-        );
-    if (r.k === 'blocked') return cant(`it depends on ${chip(r.by)}, which can't be read. Nothing is wrong here.`);
     if (r.k === 'misnamed')
         return `<div class="mod-reading bad" role="status"><b>Can't be a module</b><pre>${esc(r.message)}</pre></div>`;
-    const some = r.needs.length > 2 ? r.needs.slice(0, 2) : r.needs;
-    const more = r.needs.length - some.length;
-    const needs = list([...some.map((n) => `<code>${esc(n)}</code>`), ...(more ? [`${more} more`] : [])]);
     const button = (act: string, text: string) =>
         ` <button type="button" class="linkish" data-act="${act}" data-pkg="${esc(m.pkg.id)}">${text}</button>`;
-    if (r.k === 'getting')
-        return `<div class="mod-reading wait" role="status">Getting what it needs: ${needs}…${r.cancel ? button('get-cancel', 'Cancel') : ''}</div>`;
-    const why = r.why
-        ? { 'not-found': `, which couldn't be found`, 'no-node': ', and no IPFS node answers' }[r.why]
-        : '';
-    return (
-        `<div class="mod-reading wait" role="status"><b>Can't be read yet</b>: it needs ${needs}${why}.` +
-        `${button('get', r.why ? 'Try again' : 'Get it')}</div>`
-    );
+    const does =
+        r.k === 'getting'
+            ? button('pkg-cancel', 'Cancel')
+            : r.k === 'missing'
+              ? button('get', Object.keys(r.why).length ? 'Try again' : 'Get it')
+              : r.k === 'blocked'
+                ? ` ${chip(r.by)}`
+                : '';
+    return `<div class="mod-reading wait" role="status">${reasonHtml(reasonOf(r)!)}${does}</div>`;
 }
 
 /** Deleting it: refused while a module imports it, which would stop checking; else asked twice. */

@@ -163,43 +163,12 @@ test('the drafts folder is chosen with the folder picker, which can make a new f
     await expect(page.locator('#picker [data-pick="choose"]')).toBeDisabled();
 });
 
-test('closing the last draft takes it off the map, and it can be opened again', async ({ page }) => {
-    const dir = sampleInHome('my-beliefs');
-    await openFolder(page, dir);
-    await setPanel(page);
-    await page.locator('#pside [data-act="close-ws"]').click();
-    await expect(page.locator('#map .a-package.draft')).toHaveCount(0);
-    await openFolder(page, dir);
-    await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);
-});
-
 test('shows a change made on disk, in a folder that is open', async ({ page }) => {
     const dir = sampleInHome('my-beliefs');
     await openFolder(page, dir);
     await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);
     fs.appendFileSync(path.join(dir, 'Beliefs.ul'), '\nsaved_in_an_editor : \\X. lies X => wrong X;\n');
     await expect(drafts(page)).toHaveText([/my-beliefs\s*7/]);
-});
-
-test('search finds a draft that is not on the map by its name, and opens it', async ({ page }) => {
-    const [mine, other] = [sampleInHome('my-beliefs'), sampleInHome('kant-vs-mill')];
-    await openFolder(page, other);
-    await expect(drafts(page)).toHaveCount(1);
-    await openFolder(page, mine);
-    await expect(drafts(page)).toHaveCount(2);
-    await setPanel(page);
-    await page.locator('#pside [data-act="close-ws"]').click();
-    await expect(drafts(page)).toHaveText([/kant-vs-mill\s*3/]);
-    await page.fill('#q', 'my-bel');
-    await page.keyboard.press('Enter');
-    await expect(drafts(page)).toHaveText([/kant-vs-mill\s*3/, /my-beliefs\s*6/]);
-    // With a draft on the map there is no first screen: why another won't open is said under the search.
-    await setPanel(page);
-    await page.locator('#pside [data-act="close-ws"]').click();
-    fs.rmSync(mine, { recursive: true });
-    await page.fill('#q', 'my-bel');
-    await page.locator('#results [data-act="open-draft"]').click();
-    await expect(page.locator('#results .bad')).toContainText(mine);
 });
 
 test('the folder picker is in the window however many folders there are', async ({ page }) => {

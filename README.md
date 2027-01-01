@@ -21,7 +21,7 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
   opens on it, with every draft it knows and every package your node has. On a
   phone, the tree and the map are two tabs.
 - **The tree,** on the left: every draft and package, the modules in each, and the theorems in those. `Ethics.Core` is
-  under `Ethics`, when its package has that module. One filter finds packages by nickname or CID, modules and theorems by
+  under `Ethics`, when its package has that module. One filter finds packages by CID, modules and theorems by
   name. A click shows the same pop-up as on the map.
 - **Creating.** Right-click a module, in the tree or on the map, for **Create theorem under this** and **Create module
   under this**; a draft has the second. Right-click where there is nothing for **New draft**, **Open a draft folder…** and
@@ -42,8 +42,8 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
   When a draft's `unilog.json` has the `unilog` command look for its modules elsewhere than Revival does, the map says
   so.
 - **Packages.** **Pin** pins a package in your IPFS node, with everything it depends on; **Unpin** unpins that
-  package alone, and what it depends on stays pinned. A package can have a nickname, which shows wherever the package does: only
-  this browser has it, and it is never written in the package, in the node or on disk.
+  package alone, and what it depends on stays pinned. A package has no name:
+  it shows as the end of its CID, with the modules it holds.
 - **Writing.** New and edited theorems, checked by Unilog as they are typed, and new modules: each written to
   the folder on disk. A theorem or module you have started writing is there again, as you left it, when you come back
   to it: only **Cancel** throws it away. Until it is saved it lives in the window alone, so the browser asks before you
@@ -53,7 +53,7 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
 - **Rebase.** Swap a package in another package's tree for a different one: every package in between is rebuilt
   with the new one, from the bottom up, each checked by Unilog before it is packed. The first that doesn't check
   stops the rebase.
-- **Refutations.** A contradiction found in one draft added to another, as one implication that rests on no
+- **Import as proof by contradiction to** another draft: a contradiction found in one draft, as one implication that rests on no
   axioms.
 
 **Revival is a viewer over the file system.** What it shows is what is on disk, with one exception: a module that stops
@@ -87,11 +87,11 @@ draft), **Open the samples**, or **New draft**. Open as many folders as you like
 draft, beside the others. You never type a path: every folder, the drafts folder too, is chosen in the
 folder picker, which starts in your home folder and can make a new folder.
 
-**Close the draft** takes a draft off the map, and it stays off until you open it again. Its files stay as they are.
+Every draft Revival knows always shows. One whose folder is gone doesn't, and shows again at the next start once the
+folder is back. One whose folder is there but doesn't load says why.
 
 Revival has no settings file. The browser remembers your drafts folder (where **New draft** and **Unpack**
-make folders), the drafts you opened, closed and used last, and the nicknames you give
-packages. It remembers them for the address Revival is at, port included: at another, they aren't
+make folders), the drafts you opened, and the one you used last. It remembers them for the address Revival is at, port included: at another, they aren't
 there. The page asks the server it runs on to read and write folders, and to talk to your IPFS
 node, and to list drafts and the folders the folder picker shows, so it needs `npm run dev` (or `npm run build` then
 `npx vite preview`): in the desktop app, its main process will do this.

@@ -1,6 +1,5 @@
 // What the map shows, worked out from the packages: no drawing. What a package holds, how much and what it imports
 // are read from its files alone; only the modules whose boxes are open have their theorems loaded.
-import { nicknames } from '../model/nicknames';
 import { modulesAbove, outline, resolveImport } from '../model/modules';
 import { moduleOfPath, type Theorem } from '../model/source';
 import type { PackagesData } from '../packages/data';
@@ -24,7 +23,6 @@ export function createMapData(
     state: MapState,
 ) {
     const { browseLoad, colorOf, depsOf, filesOf, holderOf, isLocal, loadOf, modulesOf, titleOf, treeOf } = session;
-    const nicks = nicknames();
 
     /** A package's theorems, as the open drafts that hold it show them, the one worked in first; or else on its own. */
     const loadWith = (pkg: string): Load => holderOf(pkg) ?? browseLoad(pkg);
@@ -138,7 +136,6 @@ export function createMapData(
             key: pkgKey(pkg),
             pkg,
             title: titleOf(pkg),
-            nickname: draft ? undefined : nicks.get(pkg),
             color: colorOf(pkg),
             draft,
             current: pkg === session.mine,
@@ -170,7 +167,6 @@ export function createMapData(
                     key: modKey(pkg, name),
                     pkg,
                     title: titleOf(pkg),
-                    nickname: isLocal(pkg) ? undefined : nicks.get(pkg),
                     color: colorOf(pkg),
                     draft: isLocal(pkg),
                 });

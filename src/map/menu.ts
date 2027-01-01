@@ -50,7 +50,7 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
                 ? [{ act: 'edit', text: 'Edit', shows: true }]
                 : session.writable().map((ws) => ({
                       act: 'copy-in',
-                      text: `Edit a copy in ${titleOf(ws)}`,
+                      text: `Copy to draft ${titleOf(ws)}`,
                       of: { ws },
                       shows: true,
                   }));
@@ -66,10 +66,7 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
             ];
         }
         if (draft && local(pkg).lost !== undefined)
-            return [
-                { act: 'open-draft', text: 'Try again', of: { path: local(pkg).path }, shows: true },
-                { act: 'close-ws', text: 'Close the draft', of: { ws: pkg } },
-            ];
+            return [{ act: 'open-draft', text: 'Try again', of: { path: local(pkg).path }, shows: true }];
         if (draft) return [create('module')];
         const pinned = packages.pinning.has(pkg) ? undefined : packages.pinnedOf(pkg);
         return [
@@ -90,8 +87,7 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
     /** What was right-clicked, as the menu names it. */
     function nameOf(key: Key): string {
         const to = parseKey(key);
-        if (to.k !== 'p') return to.name;
-        return data.packages().find((p) => p.key === key)?.nickname ?? titleOf(to.pkg);
+        return to.k === 'p' ? titleOf(to.pkg) : to.name;
     }
 
     function close(back = false) {

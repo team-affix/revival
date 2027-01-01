@@ -1,11 +1,11 @@
 // Modules, for their pop-ups: every module on this computer, and what each imports. No drawing.
 import { type Held, importers, type Module, modulesIn } from '../model/modules';
-import { type Host, shortCid, WriteConflict } from '../model/packages';
+import { type Host, WriteConflict } from '../model/packages';
 import type { PackagesData } from '../packages/data';
 import { base, clean, type Load, type Session, writeFailed } from '../session/session';
 import type { ModuleImport, ModuleReading, ModuleRef, ModuleView, PackageRef } from './popup';
 
-/** A module, as its pop-up says it: what it imports, and how many theorems it holds or why it couldn't be read. */
+/** A module, as its pop-up says it: what it imports, and how many theorems it holds or why it didn't load. */
 export interface ModuleFacts extends Module {
     reading: ModuleReading;
 }
@@ -57,20 +57,24 @@ export function createModulesData(session: Session, packages: PackagesData) {
     const pkgRef = (id: string): PackageRef => ({ id, title: session.titleOf(id), color: session.colorOf(id) });
     const ref = (m: Module): ModuleRef => ({ id: m.id, name: m.name, pkg: pkgRef(m.pkg) });
 
-    function readingOf(m: Module, { mods, held }: Tree): ModuleReading {
+    function readingOf(m: Module, tree: Tree): ModuleReading {
+        const { mods, held } = tree;
         const s = m.status;
         // What isn't here may be all that is wrong with a module it imports, too.
         const lacks = s.k === 'blocked' ? s.why : s;
         if (lacks.k === 'lacks' && lacks.cids.length) {
-            const needs = lacks.cids.map(shortCid);
-            if (packages.getting.has(m.pkg)) return { k: 'getting', needs };
-            if (!packages.notFound.has(m.pkg)) return { k: 'needs', needs };
-            return { k: 'needs', needs, why: session.node?.error ? 'no-node' : 'not-found' };
+            return packages.lackingState(m.pkg, lacks.cids);
         }
-        if (s.k === 'blocked') return { k: 'blocked', by: ref(mods.get(s.by)!) };
+        if (s.k === 'blocked') {
+            const by = mods.get(s.by)!;
+            return { k: 'blocked', by: ref(by), why: readingOf(by, tree) };
+        }
         if (s.k === 'ambiguous') return { k: 'ambiguous', name: s.name, in: s.pkgs.map(pkgRef) };
         if (s.k === 'broken') return { k: 'broken', line: s.line, message: clean(s.message) };
-        if (s.k === 'lacks') return { k: 'lacks' };
+        if (s.k === 'lacks') {
+            const i = m.imports.find((i) => i.name === s.name);
+            return { k: 'lacks', name: s.name, in: i?.k === 'elsewhere' ? i.pkgs.map(pkgRef) : [] };
+        }
         if (s.k === 'misnamed') return s;
         const ds = held.get(`${base(m.pkg)}/${m.file}`) ?? [];
         const axioms = ds.filter((d) => d.kind === 'axiom').length;
@@ -93,7 +97,7 @@ export function createModulesData(session: Session, packages: PackagesData) {
         const m = mods.get(id);
         if (!m) return undefined;
         const ds = treeWith(m.pkg).held.get(`${base(m.pkg)}/${m.file}`) ?? [];
-        // While it can't be read, its first comment may just as well be a theorem's.
+        // While it doesn't load, its first comment may just as well be a theorem's.
         const about = m.reading.k === 'read' && aboutOf(filesOf(m.pkg)[m.file] ?? '', ds[0]?.desc ?? '');
         const imports = m.imports.map((i): ModuleImport => {
             if (i.k === 'missing') return i;

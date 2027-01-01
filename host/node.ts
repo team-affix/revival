@@ -173,6 +173,9 @@ const notPackages = new Set<string>();
 
 /** What Kubo says of a pin that can't hold a dpm.json at all: a file, a picture, or data that isn't files. */
 const NOT_A_FOLDER = /wrong kind|key not found|is a directory|invalid segment/i;
+const notAPackage = (e: unknown) => e instanceof ManifestError || NOT_A_FOLDER.test((e as Error).message);
+/** What an error says when neither the node nor anyone it reaches has the package. */
+const NOT_THERE = /the node doesn't have it|deadline exceeded/;
 
 /** A package's own Unilog files and its dependencies, read from the node: written to a temporary folder. */
 async function packageOf(kubo: Kubo, cid: string): Promise<Package> {
@@ -284,7 +287,7 @@ async function holds(kubo: Node): Promise<NodeStatus> {
         } catch (e) {
             const error = (e as Error).message;
             // Pinned, but not a DPM package: not Revival's business. Any other failure is said, and tried again next time.
-            if (e instanceof ManifestError || NOT_A_FOLDER.test(error)) notPackages.add(cid);
+            if (notAPackage(e)) notPackages.add(cid);
             else unread.push({ cid, error });
         }
     });
@@ -301,6 +304,7 @@ export async function getTree(cid: string, bundled: Map<string, Package>, signal
     const kubo = node(signal, 60);
     const packages: Package[] = [];
     const missing: string[] = [];
+    const why: Record<string, string> = {};
     const seen = new Set<string>();
     const get = async (c: string): Promise<void> => {
         if (seen.has(c)) return;
@@ -309,16 +313,19 @@ export async function getTree(cid: string, bundled: Map<string, Package>, signal
         try {
             if (!isCid(c)) throw new Error(`Not a CID: ${c}`);
             p = known.get(c) ?? bundled.get(c) ?? (await packageOf(kubo, c));
-        } catch {
+        } catch (e) {
             signal?.throwIfAborted();
             missing.push(c);
+            const error = (e as Error).message;
+            if (!isCid(c) || notAPackage(e)) why[c] = 'not a Unilog package';
+            else if (!NOT_THERE.test(error)) why[c] = error;
             return;
         }
         packages.push(p);
         await Promise.all(p.deps.map(get)); // side by side: one nobody has takes a minute to give up on
     };
     await get(cid);
-    return { packages, missing };
+    return { packages, missing, ...(Object.keys(why).length && { why }) };
 }
 
 /** Copies of packages on this computer: each one's folder, by CID. */

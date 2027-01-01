@@ -2,6 +2,8 @@
 // nothing is drawn here. What is linked pulls together and everything pushes apart, as in any graph; but nothing is
 // left to chance, so the same things always lie the same way.
 
+import { shortCid } from '../model/packages';
+import { reasonText } from '../packages/words';
 import { modKey, parseKey, pkgKey, type Key, type ModuleBox, type PackageBox, type TheoremBox } from './types';
 
 export interface Spot {
@@ -43,7 +45,7 @@ export const sizeOf = (p: PackageBox) => 22 + Math.min(30, Math.sqrt(p.count) * 
 export const sizeOfModule = (m: ModuleBox, p: PackageBox) => 14 + Math.min(20, Math.sqrt(countOf(m, p)) * 2.4);
 /** The widest a name is drawn, and the line under it. A longer one is cut short. */
 export const WIDEST = { package: 190, module: 180, theorem: 220 };
-const nameOf = (p: PackageBox) => p.nickname ?? p.title;
+const nameOf = (p: PackageBox) => p.title;
 
 /** Which modules are in a package and in each of its modules, and how many theorems are in each, with those. */
 const nests = new WeakMap<PackageBox, { in: Map<Key, ModuleBox[]>; up: Map<Key, Key>; count: Map<Key, number> }>();
@@ -68,10 +70,10 @@ export const countOf = (m: ModuleBox, p: PackageBox) => nestOf(p).count.get(m.ke
 /** A module's name as it is written in what it is in: Ethics.Core is Core in Ethics. */
 export const nameIn = (m: ModuleBox) =>
     m.parent ? m.name.slice((parseKey(m.parent) as { name: string }).name.length + 1) : m.name;
-/** Whether an open module says something: that it has no theorems, or that they can't be read. */
+/** Whether an open module says something: that it has no theorems, or why they don't show. */
 export const moduleHasNote = (m: ModuleBox, p: PackageBox) =>
     !m.theorems.length && (m.count > 0 || !modulesIn(m.key, p).length);
-/** What an open one says, besides what is in it: why a package can't be read, or what is wrong with a draft. */
+/** What an open one says, besides what is in it: why a package doesn't load, or what is wrong with a draft. */
 export const hasNote = (p: PackageBox) => p.read.k !== 'ok' || !!p.problem || !!p.lost;
 
 /** Two numbers from -0.5 to 0.5, always the same for the same text: where chance would do, but must not. */
@@ -416,11 +418,13 @@ function circleRound(bodies: Pick<Body, 'x' | 'y' | 'r' | 'room'>[], pad: number
 
 /** The line under a closed package's name. */
 export function underName(p: PackageBox): string {
-    if (p.lost) return "Its folder can't be read";
+    if (p.lost) return p.lost;
     if (p.problem) return "Doesn't check";
-    if (p.read.k === 'getting') return 'Getting what it needs…';
     if (p.read.k === 'bad') return "Doesn't check";
-    if (p.read.k !== 'ok') return `Needs ${p.read.needs.length} more package${p.read.needs.length === 1 ? '' : 's'}`;
+    // There is room for the dependency's CID, and not for why: that is in the tree, and inside once it is open.
+    if (p.read.k === 'missing')
+        return `Missing ${p.read.needs.length === 1 ? shortCid(p.read.needs[0]!) : `${p.read.needs.length} dependencies`}`;
+    if (p.read.k !== 'ok') return reasonText(p.read);
     return p.modules.map((m) => m.name).join(', ') || 'Empty';
 }
 
@@ -646,7 +650,7 @@ export class MapLayout {
         return this.inside(p.key, p, [], 8, note, nameOf(p).length * 8.6);
     }
     private moduleInside(m: ModuleBox, p: PackageBox): Inside {
-        const note = moduleHasNote(m, p) ? { w: 190, h: 20 } : null;
+        const note = moduleHasNote(m, p) ? { w: 190, h: m.count ? 54 : 20 } : null;
         return this.inside(m.key, p, m.theorems, 9, note, nameIn(m).length * 7.6);
     }
     /** What is in something open: theorems, and modules. */
@@ -959,9 +963,8 @@ function untangle(packages: PackageBox[], bodies: ReadonlyMap<Key, Body>, stay: 
 
 function closedRoom(p: PackageBox): Room {
     const r = sizeOf(p);
-    const isCid = !p.draft && !p.nickname;
     const w =
-        Math.min(WIDEST.package, Math.max(nameOf(p).length * (isCid ? 8.2 : 8.6) + 8, underName(p).length * 7 + 12)) /
+        Math.min(WIDEST.package, Math.max(nameOf(p).length * (p.draft ? 8.6 : 8.2) + 8, underName(p).length * 7 + 12)) /
         2;
     return { x0: -Math.max(w, r + 9), x1: Math.max(w, r + 9), y0: -r - 9, y1: r + 50 };
 }

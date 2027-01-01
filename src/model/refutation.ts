@@ -1,4 +1,4 @@
-// Adding a contradiction's refutation to a draft: one theorem, true by logic alone, that its axioms can't all be true.
+// A contradiction, imported as proof by contradiction to a draft: one theorem, true by logic alone, that its axioms can't all be true.
 import type { Decl, ProofTree } from '../unilog';
 
 export interface Refutation {
