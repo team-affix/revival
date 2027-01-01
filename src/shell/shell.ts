@@ -272,6 +272,9 @@ export function startApp(host: Host): void {
         }
         if (e.target === $('q') && results.key(e)) return;
         if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('.stage')) enterPop(e.target);
+        // On the map, Enter is a click (box-pick), but not with a key held: then the map adds the theorem itself.
+        const adds = (e.key === 'Enter' || e.key === ' ') && (e.shiftKey || e.ctrlKey || e.metaKey);
+        if (adds && e.target instanceof Element && e.target.matches('.map-th')) enterPop(e.target);
         if (e.key === 'Escape') {
             $('results').hidden = true;
             $('tip').hidden = true;
