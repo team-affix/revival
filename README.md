@@ -13,19 +13,21 @@ What version 1 does is in [the design](docs/design/revival-v1.md).
 Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser for now:
 
 - **The first screen.** Only while there is nothing to put on the map, Revival says what it is for and what there is to
-  go on with: **New draft**, **Open a draft folder…**, **Open the samples**, and the packages pinned in your IPFS
+  go on with: **New draft**, **Open a draft folder…**, and the packages pinned in your IPFS
   node, or why none show.
 - **The map.** Everything on one page: every package you look at is a box, with its modules as boxes inside it, and
   their theorems inside those. A closed box says how much it holds, and opens where it is. Lines show what depends on
   what: between packages, modules and theorems, as far as they are open. Revival
-  opens on it, with every draft it knows and every package your node has. On a
-  phone, the tree and the map are two tabs.
+  opens on it, with every draft it knows and every package your node has. A package that isn't pinned has a glowing
+  halo. A dependency that can't be had is there too: **Unavailable**, and why. On a phone, the tree and the map are two
+  tabs.
 - **The tree,** on the left: every draft and package, the modules in each, and the theorems in those. `Ethics.Core` is
   under `Ethics`, when its package has that module. One filter finds packages by CID, modules and theorems by
-  name. A click shows the same pop-up as on the map.
+  name. A click on a row selects it, and shows the same pop-up as on the map; a click on its arrow expands or collapses
+  it. What is expanded and selected in the tree is so on the map, and the other way round. **Collapse all** collapses
+  both. While the tree is filtered, its arrows change the filtered tree alone, and the map stays as it is.
 - **Creating.** Right-click a module, in the tree or on the map, for **Create theorem under this** and **Create module
-  under this**; a draft has the second. Right-click where there is nothing for **New draft**, **Open a draft folder…** and
-  **Open the samples**. A long press does the same, and so do the Menu key and Shift+F10.
+  under this**; a draft has the second. Right-click where there is nothing for **New draft** and **Open a draft folder…**. A long press does the same, and so do the Menu key and Shift+F10.
 - **Comparing.** From the pop-up of a module that several packages hold: each of them is lit up on the map, and a
   panel says how they differ: what each adds, lacks or states differently.
 - **Search.** Start typing anywhere, or click the magnifying glass in the header: the search opens over the header. It
@@ -37,11 +39,11 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
   exactly as Unilog has them; under More, the proposition laid out as a rule, one antecedent per line, and the proof step
   by step. Shift (or ctrl, or cmd) and a click, or shift and a drag to draw a box, selects several theorems at once,
   each with its own pop-up.
-- **Modules.** Every module of the open sets and of the packages in your node. Looking at one gets what it needs and
-  doesn't have, through your node. A draft's module can be deleted, with its file, unless another imports it.
+- **Modules.** Every module of the open sets and of the packages in your node. A draft's module can be deleted, with its file, unless another imports it.
   When a draft's `unilog.json` has the `unilog` command look for its modules elsewhere than Revival does, the map says
   so.
-- **Packages.** **Pin** pins a package in your IPFS node, with everything it depends on; **Unpin** unpins that
+- **Packages.** What your drafts and your pinned packages depend on is fetched by itself, all the way down, through your
+  node, as Revival starts and when any of that changes: it isn't pinned. **Pin** pins a package in your IPFS node, with everything it depends on; **Unpin** unpins that
   package alone, and what it depends on stays pinned. A package has no name:
   it shows as the end of its CID, with the modules it holds.
 - **Writing.** New and edited theorems, checked by Unilog as they are typed, and new modules: each written to
@@ -62,14 +64,13 @@ is wrong with it. Every change it makes (a theorem, a module, a draft's dependen
 which Revival then reads again; and since it watches every folder it opened, a file saved in any other editor
 shows the same way. If a file changed just before Revival writes to it, Revival makes its change to what the file holds
 now and checks that; where both changed the same thing, it writes nothing, says so, and keeps what you typed. A change
-is refused only for a problem it causes: one that was there already, in another module, doesn't stop it. The folders are real DPM projects, read through DPM's own library: their `dpm.json` files, the
-packages `dpm install` put in their `deps/<cid>/`, and real CIDs.
+is refused only for a problem it causes: one that was there already, in another module, doesn't stop it. The folders are real DPM projects, read through DPM's own library: their `dpm.json` files,
+and real CIDs.
 
 **IPFS:** Revival talks to the Kubo node the `dpm` command talks to (`dpm node`, normally `ipfs daemon` on this
-computer). The DPM packages pinned in it, and what they depend on as far as it has it, are listed beside the ones installed
-in open folders. Pinning, packing,
-drafts made from packages, drafts with dependencies and rebasing need it; viewing and writing don't, and Revival
-says when no node answers. The footer shows whether it does, and where it is, checked every few seconds.
+computer). **What a package holds always comes from the node**, never from a `deps/` folder: `dpm install` fills those for the
+`unilog` command, and Revival doesn't read them. Without a node, your drafts are there to read and write, and what they
+depend on is unavailable. The footer shows whether it does, and where it is, checked every few seconds.
 
 ## Run it
 
@@ -81,9 +82,9 @@ npm run dev        # http://localhost:5173
 ```
 
 Revival opens on the map: every draft in your drafts folder or opened before, and every package pinned in your node, each a
-closed box (one draft alone is opened). Opening it only reads. For anything else, right-click where there is
+closed box (one draft alone is opened). It then fetches what those depend on, if your node doesn't have it. For anything else, right-click where there is
 nothing, in the tree or on the map: **Open a draft folder…** to choose one in the folder picker (draft folders are marked
-draft), **Open the samples**, or **New draft**. Open as many folders as you like: each is a
+draft), or **New draft**. Open as many folders as you like: each is a
 draft, beside the others. You never type a path: every folder, the drafts folder too, is chosen in the
 folder picker, which starts in your home folder and can make a new folder.
 
@@ -98,7 +99,7 @@ node, and to list drafts and the folders the folder picker shows, so it needs `n
 
 ## Your own folders
 
-A folder Revival opens is a DPM project (`dpm init` makes one), with its dependencies installed (`dpm install`).
+A folder Revival opens is a DPM project (`dpm init` makes one).
 **New draft** makes one for you, in your drafts folder. A new draft has no modules yet: right-click it, and
 **Create module under this** makes one, named as you like. Write in Revival or in your editor (module `A.B` is the file `A/B.ul`): either way, it is the
 files on disk. Revival keeps the draft's `unilog.json` listing its modules, so that `unilog check` checks them.
@@ -110,47 +111,6 @@ that depends on the old one use the new one instead, **Rebase** it, from its pop
 swap out and what to swap it for. Each package in between is rebuilt and packed, so the rebase leaves new
 packages in your node even if it stops partway: those are the ones that checked.
 
-## The samples
-
-`samples/` holds real DPM packages, made with Kubo and the `dpm` command:
-
-| Path | What it is |
-| --- | --- |
-| `samples/sets/<folder>/` | The folders **Open the samples** opens: each a DPM project (`dpm.json`, `unilog.json`, its modules), with its dependencies installed by `dpm install` in `deps/<cid>/`. |
-| `samples/pinned/<cid>/` | Packages that no sample folder depends on. With no IPFS node, they stand in for what one would hold. |
-| `samples/sources/<label>/` | The published packages' own folders, before `dpm pack`. The label is only a folder name: a package has no name, and Revival never reads these. |
-| `samples/make.json` | Which package depends on which, by label, for the script below. |
-
-A package can hold any number of modules, and the samples have both kinds:
-
-| Package (label) | Its modules |
-| --- | --- |
-| `logic` | `Logic.Prelude`, `Logic.Quantifiers` (which imports `Logic.Prelude`, in the same package) |
-| `ethics-cases` | `Ethics.MurdererAtTheDoor`, `Ethics.Trolley` |
-| `arithmetic` (pinned) | `Arithmetic.Peano`, `Arithmetic.Order` |
-| `ethics-core`, `kant`, `mill` | one each: `Ethics.Core`, `Ethics.Kant`, `Ethics.Mill` |
-| `my-beliefs` (a folder) | `Beliefs`, `Trolley` |
-| `kant-vs-mill` (a folder) | `Debate.Clash` |
-
-Depending on a package puts all of its modules in the set, whichever of them are imported: my-beliefs depends
-on `logic` and imports neither of its modules, yet both are in its set; kant-vs-mill holds `Ethics.Trolley`,
-though only `Ethics.MurdererAtTheDoor` is imported.
-
-**Open the samples** opens a fresh copy of each folder in `samples/sets/`, in your system's temporary folder:
-changing them never changes Revival's own. To pack them, make drafts from the sample packages, or rebase them, put
-the sample packages in your IPFS node first (each gets the CID it has here):
-
-```bash
-npm run samples:pin      # dpm pack on each sample package, into the node dpm talks to
-```
-
-To change a published package, edit it in `samples/sources/`, then make the samples again. Its CID changes, and
-so do the CIDs of everything that depends on it:
-
-```bash
-IPFS_BIN=/path/to/ipfs npm run samples   # needs Kubo; runs its own offline node, then checks each set with Unilog
-```
-
 ## Check it
 
 ```bash
@@ -161,8 +121,8 @@ npm run e2e        # browser tests (Playwright): builds the app and drives it in
 ```
 
 `npm run e2e` needs Playwright's Chromium once: `npx playwright install chromium`. With Kubo installed
-(`$IPFS_BIN`, or `ipfs` on the PATH), it runs an offline IPFS node of its own holding the sample packages, and
-tests packing, drafts made from packages and rebasing too; without Kubo, those tests are skipped.
+(`$IPFS_BIN`, or `ipfs` on the PATH), it runs an offline IPFS node of its own holding the packages in `test/fixtures/`:
+the tests use real packages and a real node.
 
 ## How it is built
 
@@ -173,7 +133,7 @@ bottom of a phone's screen.
 | Path | What it is |
 | --- | --- |
 | `src/unilog/` | Unilog as Revival uses it: loading a package's files from memory, proofs step by step, search. |
-| `host/` | What runs in Node: reading and writing package folders through DPM's library (`host/disk.ts`); the IPFS node, through DPM: new drafts, dependencies, packing, unpacking and rebasing, with Unilog checking each rebuilt package (`host/node.ts`); and the Vite plugin that answers the page and says when an opened folder changes (`host/vite.ts`). The desktop app's main process will do the same. |
+| `host/` | What runs in Node: reading and writing draft folders through DPM's library (`host/disk.ts`); the IPFS node, through DPM: new drafts, dependencies, packing, unpacking and rebasing, with Unilog checking each rebuilt package (`host/node.ts`); and the Vite plugin that answers the page and says when an opened folder changes (`host/vite.ts`). The desktop app's main process will do the same. |
 | `src/host.ts` | The page's side of that. |
 | `src/model/` | Packages, modules, a theorem's place in its file and changes to it, what a change breaks, and refutations. No page code. |
 | `src/session/` | What Revival has open, in memory: loading it with Unilog, checking and saving changes, the IPFS node's packages, and search. No page code. |
@@ -183,8 +143,7 @@ bottom of a phone's screen.
 | `src/ui/words.ts` | Propositions in words, laid out as rules, and proofs step by step. |
 | `src/style.css`, `src/styles/` | The styles, one file for each part of the window. |
 | `public/` | The logo, as SVG and as a PNG with a transparent background: ⊥ as the ground and stem of a sprout, its leaves an ∨, with ∴ in bloom. |
-| `samples/` | Real DPM packages to open (above). `scripts/make-samples.mjs` makes them; `scripts/pin-samples.mjs` puts them in an IPFS node. |
-| `test/`, `e2e/` | Unit tests and browser tests. |
+| `test/`, `e2e/` | Unit tests and browser tests, with the drafts and packages they use in `test/fixtures/`. Revival itself ships none. |
 
 Unilog and DPM are dependencies, from their GitHub releases. Unilog also runs in the page, where it reads files
 through small stand-ins for Node's `fs` and `path` (`src/unilog/fs.ts`, `src/unilog/path.ts`). DPM's library uses
