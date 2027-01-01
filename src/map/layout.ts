@@ -73,6 +73,10 @@ export const nameIn = (m: ModuleBox) =>
 /** Whether an open module says something: that it has no theorems, or why they don't show. */
 export const moduleHasNote = (m: ModuleBox, p: PackageBox) =>
     !m.theorems.length && (m.count > 0 || !modulesIn(m.key, p).length);
+/** Whether a package is fetched still, or can't be had: nothing of it is known but its CID. */
+export const isAway = (p: PackageBox) => p.here.k !== 'ok';
+/** Whether it glows, as what isn't pinned does: what is unavailable isn't, unless the node says so. */
+export const glows = (p: PackageBox) => p.pinned === false || (p.here.k === 'unavailable' && !p.pinned);
 /** What an open one says, besides what is in it: why a package doesn't load, or what is wrong with a draft. */
 export const hasNote = (p: PackageBox) => p.read.k !== 'ok' || !!p.problem || !!p.lost;
 
@@ -418,9 +422,15 @@ function circleRound(bodies: Pick<Body, 'x' | 'y' | 'r' | 'room'>[], pad: number
 
 /** The line under a closed package's name. */
 export function underName(p: PackageBox): string {
+    if (isAway(p)) return p.here.k === 'unavailable' ? 'Unavailable' : 'Fetching';
     if (p.lost) return p.lost;
     if (p.problem) return "Doesn't check";
     if (p.read.k === 'bad') return "Doesn't check";
+    const [gone] = p.unavailable;
+    if (gone)
+        return p.unavailable.length > 1
+            ? `${p.unavailable.length} dependencies unavailable`
+            : `${shortCid(parseKey(gone).pkg)} is unavailable`;
     // There is room for the dependency's CID, and not for why: that is in the tree, and inside once it is open.
     if (p.read.k === 'missing')
         return `Missing ${p.read.needs.length === 1 ? shortCid(p.read.needs[0]!) : `${p.read.needs.length} dependencies`}`;
@@ -464,6 +474,8 @@ export class MapLayout {
      * are instead, while one of them is being dragged.
      */
     place(packages: PackageBox[], open: ReadonlySet<Key>, at?: ReadonlyMap<Key, Spot>): Map<Key, Place> {
+        // One that isn't here any more is a circle with nothing in it, though it was open.
+        packages = packages.map((p) => (p.open && isAway(p) ? { ...p, open: false } : p));
         this.findBase(packages);
         const order = [...open];
         const first = (p: PackageBox) => order.indexOf(p.key);
@@ -966,7 +978,10 @@ function closedRoom(p: PackageBox): Room {
     const w =
         Math.min(WIDEST.package, Math.max(nameOf(p).length * (p.draft ? 8.6 : 8.2) + 8, underName(p).length * 7 + 12)) /
         2;
-    return { x0: -Math.max(w, r + 9), x1: Math.max(w, r + 9), y0: -r - 9, y1: r + 50 };
+    // Why it is unavailable is a line more.
+    const why = p.here.k === 'unavailable' ? p.here.reason.length * 7 + 12 : 0;
+    const x = Math.max(w, r + 9, why / 2);
+    return { x0: -x, x1: x, y0: -r - 9, y1: r + (why ? 66 : 50) };
 }
 function moduleRoom(m: ModuleBox, p: PackageBox): Room {
     const r = sizeOfModule(m, p);

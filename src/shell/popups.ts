@@ -116,7 +116,7 @@ export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>,
             if (pop.id === 'mapside' && !phone.matches) {
                 // What it says is about boxes all over the map: it stays at the right, and the map keeps clear of it.
                 const v = pop.parentElement!;
-                const y = $('maphead').offsetHeight + 8;
+                const y = 8;
                 const low = v.clientWidth < 680; // too narrow for both side by side: it goes under the map
                 pop.style.maxHeight = low ? '42%' : `${v.clientHeight - y - 8}px`;
                 pop.style.left = `${v.clientWidth - pop.offsetWidth - 8}px`;

@@ -118,6 +118,22 @@ describe('the map', () => {
         expect(spots(place(layout, [nested()], new Set([e, top])))).toEqual(spots(shut));
     });
 
+    it('closes a package that is not here any more, where it was, with its arrows', () => {
+        const all = (here: PackageBox['here']) => {
+            const [a, b] = [box('a', 0, [2]), box('b', null, [3, 2])];
+            return [
+                { ...a, deps: [b.key] },
+                { ...b, here, modules: here.k === 'ok' ? b.modules : [] },
+            ];
+        };
+        const layout = new MapLayout();
+        const open = new Set(allOf('b'));
+        const was = place(layout, all({ k: 'ok' }), open).get(pkgKey('b'))!;
+        const gone = place(layout, all({ k: 'unavailable', reason: 'could not be located' }), open);
+        expect(gone.get(pkgKey('b'))).toMatchObject({ open: false, x: was.x, y: was.y });
+        expect(arrowsOf(gone).map((l) => [l.from, l.to])).toEqual([[pkgKey('a'), pkgKey('b')]]);
+    });
+
     it('takes no arrow through something open that it has nothing to do with', () => {
         const all = [box('a', 0, [3]), box('o', 0, [12, 4]), box('b', null, [2])];
         all[0]!.deps = [all[2]!.key];

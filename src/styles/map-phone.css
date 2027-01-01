@@ -76,9 +76,6 @@
         flex: none;
         height: 0;
     }
-    body[data-tab] #maphead {
-        padding: 8px 10px;
-    }
     /* The pop-up leaves what it is about in sight above it. */
     body[data-tab] :is(#side, #pside, #mside, #mapside):not(:has(form)) {
         max-height: 46dvh;
