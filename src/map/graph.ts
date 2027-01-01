@@ -115,18 +115,24 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     }
     /** How much of the map is above the pop-up: on a phone, that is over its lower part. */
     function clearHeight(): number {
-        if (!narrow.matches) return size.h;
         const top = map.getBoundingClientRect().top;
+        const panel = panelRect();
+        if (!narrow.matches) return panel && isLow(panel) ? panel.top - top : size.h;
         const pops = [...document.querySelectorAll('#side, #mside, #pside, #mapside')]
             .map((e) => e.getBoundingClientRect())
             .filter((r) => r.height);
         return Math.max(90, Math.min(size.h, ...pops.map((r) => r.top - top)));
     }
-    /** How much of the map is left of the panel about a module everywhere, which stays at the right. */
+    /** The panel about a module everywhere stays at the right, or along the bottom if there is little room. */
+    function panelRect(): DOMRect | null {
+        const r = narrow.matches ? null : document.querySelector('#mapside')?.getBoundingClientRect();
+        return r?.width ? r : null;
+    }
+    const isLow = (panel: DOMRect) => panel.top - map.getBoundingClientRect().top > size.h * 0.3;
+    /** How much of the map is left of it. */
     function clearWidth(): number {
-        const panel = narrow.matches ? null : document.querySelector('#mapside')?.getBoundingClientRect();
-        if (!panel?.width) return size.w;
-        return Math.max(240, Math.min(size.w, panel.left - map.getBoundingClientRect().left));
+        const panel = panelRect();
+        return panel && !isLow(panel) ? Math.min(size.w, panel.left - map.getBoundingClientRect().left) : size.w;
     }
     const allPackages = () => [...places.values()].filter((p) => !p.up).map((p) => p.key);
     function fitAll(now = false) {
