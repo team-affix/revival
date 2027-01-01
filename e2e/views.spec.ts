@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, theorem } from './map-fixtures';
+import { expect, test, theorem } from './fixtures';
 
 /** Where the map is panned and zoomed to. */
 const view = (page: Page) => page.locator('#map .map-world').evaluate((e: HTMLElement) => e.style.transform);

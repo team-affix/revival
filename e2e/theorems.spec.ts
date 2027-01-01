@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { expect, more, setPanel, test, theorem } from './map-fixtures';
+import { expect, more, setPanel, test, theorem } from './fixtures';
 
 test('a theorem is checked as it is typed, and its proposition filled in from its proof', async ({ page }) => {
     await page.locator('#new-btn').click();

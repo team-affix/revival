@@ -196,7 +196,7 @@ Each pop-up's ×, **Edit** and **More** are its own theorem's. (On a phone, only
 the sheet along the bottom.) The wheel goes through a pop-up to the map under it: a zoom
 doesn't stop when the pointer passes over one. Only a wheel that starts over a pop-up with more to show than fits
 scrolls the pop-up, and a pinch always zooms. Only theorems of the set being worked in can be selected together. The map keeps where
-it was panned and zoomed to while the cards are shown, and two clicks on its background bring all of it into view. Once opened, More stays open for that kind
+it was panned and zoomed to while the cards are shown, and two clicks on its background frame it again. Once opened, More stays open for that kind
 of thing. A click never moves the map: what you clicked stays where it was, and only the pop-up appears. (Going
 to a theorem from elsewhere, such as a search result or a link in a pop-up, brings it into view only if it is out of
 view.) The pop-up follows what it is about as the map moves, pans or zooms; on a phone it is a sheet along
@@ -571,7 +571,7 @@ which has no CID until it is packed. Every open set has one, drawn as a box on t
 - **Looking at a package** (its panel, or its theorems) gets what it depends on and this computer lacks, through your
   IPFS node, as `dpm install` would: `dpm pack` keeps a package, not what it depends on. Nothing is pinned. If something
   can't be had, Revival says which modules can't be read, and what is missing.
-- **Start a draft from it**, on any package in the Packages view (which shows the packages your node keeps, even
+- **Start a draft from it**, on any package (the left column lists the packages your node keeps, even
   with nothing open), makes a new folder in your drafts folder with the package's files (`dpm unpack <cid>`, in the
   empty folder, then `dpm install`). Change it and pack it: a new package, made from the old one, which stays as
   it is. This is how a package is "edited": nothing published ever changes.
@@ -579,7 +579,7 @@ which has no CID until it is packed. Every open set has one, drawn as a box on t
 ### Rebasing
 
 A package depends on others by CID, so a new version of one of them changes nothing for the packages that use the
-old one. **Rebase** brings it in: on a package in the Packages view, choose a package in its tree to swap out,
+old one. **Rebase** brings it in: from a package's pop-up, choose a package in its tree to swap out,
 and what to swap it for. Revival rebuilds every package in the tree that depends on the swapped one, directly or
 not, from the bottom up: each gets the same files, with its `dpm.json` pointing at the rebuilt packages, and is
 checked by Unilog in its new tree before it is packed. The rebuilt root is the result.

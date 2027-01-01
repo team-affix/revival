@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { shortCid as short } from '../src/model/packages';
 import type { Page } from '@playwright/test';
-import { expect, fresh, more, test } from './map-fixtures';
+import { expect, fresh, more, test } from './fixtures';
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) <= 720, 'Checked on wide windows; map-page.spec checks phones.');
 
