@@ -1,4 +1,4 @@
-/* The map: boxes inside boxes, and the arrows between them. src/map/graph.ts draws it. */
+/* The map: a graph of circles that open where they are, and the arrows between them. src/map/graph.ts draws it. */
 #mapcanvas {
     display: flex;
     flex-direction: column;
@@ -29,6 +29,7 @@
 }
 .map-world,
 .map-world .map-lines,
+.map-world .map-blobs,
 .map-things,
 .map-box,
 .map-inside,
@@ -65,7 +66,8 @@
     display: none;
 }
 
-/* Arrows: under everything, so that a closed box hides those that pass it */
+/* Arrows: under everything but the outlines of what is open */
+.map-blobs,
 .map-lines {
     overflow: visible;
     width: 1px;
@@ -95,72 +97,37 @@
     opacity: 0.2;
 }
 
-/* A box. Its colour is its package's, in --c */
-.map-box {
-    box-sizing: border-box;
-    border: 1.5px solid var(--c);
-    border-radius: 14px;
-    background: var(--bg);
+/* What is open: an outline round all that is in it. Its colour is its package's, in --c */
+.map-blob {
+    fill: color-mix(in srgb, var(--c) 7%, transparent);
+    stroke: color-mix(in srgb, var(--c) 50%, transparent);
+    stroke-width: 1.6;
 }
-.map-box.a-module {
-    border-radius: 24px;
-    border-color: color-mix(in srgb, var(--c) 55%, transparent);
-    background: color-mix(in srgb, var(--c) 9%, var(--bg));
+.map-blob.a-module {
+    fill: color-mix(in srgb, var(--c) 9%, transparent);
+    stroke-width: 1.2;
 }
-.map-box.draft.a-package {
-    border-style: dashed;
-    border-width: 2px;
+.map-blob.draft.a-package {
+    stroke: var(--c);
+    stroke-width: 2;
+    stroke-dasharray: 9 7;
 }
-.map-box.current.a-package {
-    border-width: 3px;
+.map-blob.current.a-package {
+    stroke-width: 3;
 }
-.map-box.unread.a-package {
-    border-style: dotted;
-    border-width: 2px;
+.map-blob.sel {
+    stroke: var(--ink);
+    stroke-width: 2.5;
 }
-.map-box.broken.a-package {
-    border-color: var(--bad);
+.map-blob.held {
+    stroke: var(--accent);
+    stroke-width: 3;
 }
-.map-box.open {
-    /* Arrows pass under it */
-    background: color-mix(in srgb, var(--c) 6%, transparent);
-    /* What is in it is drawn without asking what is outside */
-    contain: layout;
+.map-blob.dim {
+    opacity: 0.3;
 }
-.map-box.open:not(.broken) {
-    border-color: color-mix(in srgb, var(--c) 50%, transparent);
-}
-.growing .map-box.open {
-    overflow: hidden;
-}
-/* The border is outside of what is placed in the box */
-.map-box > .map-inside,
-.map-box > .map-head {
-    margin: -1.5px;
-}
-.map-box.draft.a-package > *,
-.map-box.unread.a-package > * {
-    margin: -2px;
-}
-.map-box.current.a-package > * {
-    margin: -3px;
-}
-.map-box.sel {
-    outline: 2.5px solid var(--ink);
-    outline-offset: 2px;
-}
-.map-box.held {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-}
-.map-box:not(.open) > .map-head {
-    height: calc(100% + 4px);
-}
-.map-head {
-    display: flex;
-    align-items: center;
-    height: 36px;
-}
+
+/* A package or a module has no size of its own: everything of it is placed from its middle. */
 .map-toggle,
 .map-face,
 .map-th {
@@ -169,54 +136,87 @@
     color: inherit;
     cursor: pointer;
 }
-.map-toggle {
-    flex: none;
-    width: 32px;
-    height: 100%;
-    padding: 0;
-    font-size: 15px;
-    color: var(--soft);
-    border-radius: 12px;
-}
-.map-toggle:hover {
-    color: var(--ink);
-    background: color-mix(in srgb, var(--ink) 8%, transparent);
-}
 .map-face {
-    flex: 1;
-    min-width: 0;
-    height: 100%;
+    position: absolute;
+    top: calc(-1 * var(--r));
+    width: var(--w);
+    translate: -50%;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 10px;
-    padding: 0 12px 0 0;
-    text-align: left;
-    border-radius: 12px;
+    gap: 7px;
+    padding: 0;
+    /* Beside the circle there is nothing of it */
+    pointer-events: none;
+}
+.map-face > * {
+    pointer-events: auto;
 }
 .map-count {
     flex: none;
     display: grid;
     place-items: center;
-    min-width: 30px;
-    height: 30px;
+    width: calc(2 * var(--r));
+    height: calc(2 * var(--r));
     box-sizing: border-box;
-    padding: 0 6px;
-    border-radius: 99px;
+    border-radius: 50%;
     background: var(--c);
     color: var(--on);
-    font-size: 13px;
+    font-size: 17px;
     font-weight: 700;
 }
 .a-module > .map-head .map-count {
-    min-width: 24px;
-    height: 24px;
-    font-size: 12px;
+    border: 2px solid var(--c);
+    background: color-mix(in srgb, var(--c) 30%, var(--bg));
+    color: var(--ink);
+    font-size: 13px;
 }
-.broken.a-package > .map-head .map-count {
+.a-module > .map-head .map-face {
+    gap: 4px;
+}
+.map-box.draft.a-package:not(.open) .map-count {
+    outline: 2.5px dashed var(--c);
+    outline-offset: 4px;
+}
+.map-box.current.a-package:not(.open) .map-count {
+    box-shadow: 0 0 26px color-mix(in srgb, var(--c) 65%, transparent);
+}
+.map-box.a-package:not(.open) .map-count {
+    font-variant-numeric: tabular-nums;
+}
+/* Nothing in it, or nothing that can be read: a ring */
+.map-box.empty.a-package:not(.open) > .map-head .map-count,
+.map-box.unread.a-package:not(.open) > .map-head .map-count {
+    border: 2.5px solid var(--c);
+    background: var(--bg);
+    color: var(--c);
+}
+.map-box.unread.a-package:not(.open) > .map-head .map-count {
+    border-style: dotted;
+}
+.map-box.broken.a-package:not(.open) > .map-head .map-count {
     background: var(--bad);
 }
+.map-face:hover .map-count {
+    filter: brightness(1.12);
+}
+.map-toggle {
+    position: absolute;
+    left: calc(-1 * var(--r) - 30px);
+    top: -14px;
+    width: 26px;
+    height: 28px;
+    padding: 0;
+    font-size: 15px;
+    color: var(--soft);
+    border-radius: 50%;
+}
+.map-toggle:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
 .map-who {
-    min-width: 0;
+    max-width: 100%;
 }
 .map-who b,
 .map-who small {
@@ -224,10 +224,18 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    line-height: 1.35;
+    line-height: 1.3;
+    text-align: center;
+    text-shadow:
+        0 0 3px var(--bg),
+        0 0 3px var(--bg);
 }
 .map-who b {
     font-size: 14px;
+}
+.a-module > .map-head .map-who b {
+    font-size: 12.5px;
+    font-weight: 600;
 }
 .map-who b.cid {
     font-family: var(--mono);
@@ -238,29 +246,57 @@
     font-size: 12px;
     color: var(--soft);
 }
-.map-box.open > .map-head .map-who {
+/* The name of what is open is over it, with ▾ before it */
+.map-box.open > .map-head {
+    position: absolute;
+    left: var(--mid);
+    top: var(--top);
+    translate: -50%;
     display: flex;
-    align-items: baseline;
-    gap: 8px;
+    align-items: center;
+    height: 28px;
+    max-width: var(--w);
+    color: color-mix(in srgb, var(--c) 80%, var(--ink));
 }
-.map-box.open.a-package > .map-head .map-who b:not(.cid) {
-    font-size: 15px;
+.map-box.open > .map-head > * {
+    position: static;
+    translate: none;
+    width: auto;
 }
-.map-box.open.a-module > .map-head .map-who b {
-    font-size: 13px;
+.map-box.open > .map-head > .map-toggle {
+    flex: none;
+    width: 28px;
+    height: 28px;
+}
+.map-box.open > .map-head > .map-face {
+    min-width: 0;
+    padding-right: 8px;
+}
+.map-box.sel:not(.open) > .map-head .map-count {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+}
+.map-box.held:not(.open) > .map-head .map-count {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
 }
 .map-note {
     position: absolute;
-    left: 14px;
-    right: 14px;
-    bottom: 12px;
+    left: var(--mid);
+    top: calc(var(--low) - 18px);
+    translate: -50% -100%;
     z-index: 1;
+    width: 260px;
     font-size: 13px;
-    line-height: 1.4;
-    max-height: 64px;
+    line-height: 1.35;
+    max-height: 54px;
     overflow: auto;
+    text-align: center;
     color: var(--soft);
     cursor: auto;
+}
+.a-module > .map-note {
+    width: 190px;
 }
 .map-box.broken > .map-note {
     color: var(--bad);
@@ -272,7 +308,11 @@
     flex-direction: column;
     align-items: center;
     gap: 3px;
-    padding: 4px 2px 0;
+    width: max-content;
+    max-width: 220px;
+    padding: 3px 0 0;
+    /* Its mark's middle is its place */
+    translate: -50% -13px;
     border-radius: 10px;
 }
 .map-th i {
@@ -321,25 +361,16 @@
     font-weight: 700;
 }
 
-/* While something is picked, the rest fades: a closed box whole, an open one without what is in it */
+/* While something is picked, the rest fades */
 .map-th.dim,
-.map-box.dim:not(.open),
 .map-box.dim > .map-head,
 .map-box.dim > .map-note {
     opacity: 0.28;
 }
-.map-box.dim:not(.open) > .map-head {
-    opacity: 1;
-}
-.map-box.dim.open {
-    border-color: color-mix(in srgb, var(--c) 18%, transparent);
-    background: none;
-}
 .map-th.dim:hover,
 .map-th.dim:focus-visible,
-.map-box.dim:hover,
-.map-box.dim:focus-within,
-.map-box.dim:hover > .map-head {
+.map-box.dim > .map-head:hover,
+.map-box.dim > .map-head:focus-within {
     opacity: 1;
 }
 .map-world :focus-visible {
@@ -348,15 +379,19 @@
 }
 
 @media (pointer: coarse), (max-width: 720px) {
-    .map-toggle {
+    .map-toggle,
+    .map-box.open > .map-head > .map-toggle {
         width: 44px;
-    }
-    .map-box.open > .map-head {
         height: 44px;
+    }
+    .map-toggle {
+        left: calc(-1 * var(--r) - 44px);
+        top: -22px;
     }
 }
 @media (prefers-reduced-motion: no-preference) {
     .map-box,
+    .map-blob,
     .map-th {
         animation: map-in 0.25s;
     }
