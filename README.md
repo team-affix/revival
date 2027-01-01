@@ -47,7 +47,7 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
 - **Rebase.** Swap a package in another package's tree for a different one: every package in between is rebuilt
   with the new one, from the bottom up, each checked by Unilog before it is packed. The first that doesn't check
   stops the rebase.
-- **Refutations.** A contradiction found in one belief set added to another, as one implication that rests on no
+- **Refutations.** A contradiction found in one draft added to another, as one implication that rests on no
   axioms.
 
 **Revival is a viewer over the file system.** What it shows is what is on disk, with one exception: a module that stops
@@ -77,8 +77,8 @@ npm run dev        # http://localhost:5173
 Revival opens on the map: every draft in your drafts folder or opened before, and every package pinned in your node, each a
 closed box (one draft alone is opened). Opening it only reads. Anything else is opened or made from
 **+ Open or create**, in the left column: **Open a draft folder…** and choose one in the folder picker (draft
-folders are marked draft), press **Open the samples**, or make a **New draft**. Open as many folders as you like: each opens as a
-belief set, beside the others. You never type a path: every folder, the drafts folder too, is chosen in the
+folders are marked draft), press **Open the samples**, or make a **New draft**. Open as many folders as you like: each is a
+draft, beside the others. You never type a path: every folder, the drafts folder too, is chosen in the
 folder picker, which starts in your home folder and can make a new folder.
 
 **Close the draft** takes a draft off the map, and it stays off until you open it again. Its files stay as they are.

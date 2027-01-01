@@ -263,7 +263,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
 
     // ---------- Adding a refutation ----------
 
-    /** Adds a refutation of the selected contradiction to belief set t: opens New theorem there, filled in. */
+    /** Adds a refutation of the selected contradiction to draft t: opens New theorem there, filled in. */
     function addRefutation(t: string) {
         const S = currentLoad(),
             src = session.mine;
