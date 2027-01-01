@@ -34,10 +34,10 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
             return [
                 { act: 'new-pkg', text: 'New draft' },
                 { act: 'pick-open', text: 'Open a draft folder…' },
-                { act: 'open-samples', text: 'Open the samples' },
             ];
         const to = parseKey(key);
         const { pkg } = to;
+        if (!session.known(pkg)) return []; // it isn't here: its pop-up says why
         const draft = isLocal(pkg);
         const create = (what: 'theorem' | 'module', module?: string): Item => ({
             act: `create-${what}`,

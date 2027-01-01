@@ -114,10 +114,10 @@ export interface PackageBox {
     /** The packages it depends on: those on the map, the unavailable ones too. */
     deps: Key[];
     /** Whether the node has it pinned. Undefined for a draft, and while no node says. */
-    pinned?: boolean;
+    pinned?: boolean | undefined;
     /** Whether it is here. One that isn't has no modules, and can't be expanded. */
     here: PackageState;
-    /** Of those it depends on, itself or through another, the ones that are unavailable. */
+    /** Of those it depends on, itself or through another, the ones that are unavailable: some may not be on the map. */
     unavailable: Key[];
     count: number;
     open: boolean;
