@@ -28,8 +28,8 @@ test('a dependency removed from the node goes from there to unavailable, by itse
     const box = page.locator(`#map [data-box="p:${high}"]`).first();
     await expect(box).toBeVisible();
     own.remove(low);
-    // Revival asks the node again every 15 seconds: nothing is clicked.
-    await expect.poll(() => page.content(), { timeout: 30_000 }).toContain('could not be located');
+    // Revival asks the node again every few seconds: nothing is clicked.
+    await expect.poll(() => page.content(), { timeout: 10_000 }).toContain('could not be located');
     await expect(row(high)).toBeVisible();
 });
 

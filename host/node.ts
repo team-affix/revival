@@ -162,7 +162,7 @@ const notPackages = new Set<string>();
 const NOT_A_FOLDER = /wrong kind|key not found|is a directory|invalid segment/i;
 const notAPackage = (e: unknown) => e instanceof ManifestError || NOT_A_FOLDER.test((e as Error).message);
 /** What an error says when neither the node nor anyone it reaches has the package. */
-const NOT_THERE = /the node doesn't have it|deadline exceeded/;
+const NOT_THERE = /the node doesn't have it|deadline exceeded|failed to fetch all nodes/;
 
 /** A package's own Unilog files and its dependencies, read from the node: written to a temporary folder. */
 async function packageOf(kubo: Kubo, cid: string): Promise<Package> {

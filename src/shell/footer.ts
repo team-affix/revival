@@ -3,9 +3,8 @@ import type { Search } from './results';
 import { $, field } from '../ui/html';
 import type { App } from './page';
 
-/** How often the node is asked whether it answers, in milliseconds, and how many of those times for its packages too. */
+/** How often the node is asked whether it answers, and for its packages, in milliseconds. */
 const PING = 5000;
-const ASK = 3;
 
 export function createFooter({ session, nav, parts, packages }: App, results: Search) {
     /** Asks the node for its packages. Then draws Revival again if that changed anything, unless `draw` is false. */
@@ -17,7 +16,7 @@ export function createFooter({ session, nav, parts, packages }: App, results: Se
         if (draw && changed) nav.redraw();
     }
 
-    let pings = 0;
+    let asking = false;
     /** The footer: whether the IPFS node answers, and where it is. Why it doesn't is in its tooltip. */
     function drawLink() {
         const { api, version, error } = session.link!;
@@ -41,7 +40,10 @@ export function createFooter({ session, nav, parts, packages }: App, results: Se
         drawLink();
         setTimeout(() => void watchNode(), PING);
         // What is in it changes too: another program pins a package, or its garbage collection takes one away.
-        if (changed || ++pings % ASK === 0) await askNode();
+        // One that is slow to say isn't asked again meanwhile.
+        if (asking && !changed) return;
+        asking = true;
+        await askNode().finally(() => (asking = false));
     }
     return { askNode, watchNode };
 }
