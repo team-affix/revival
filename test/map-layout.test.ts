@@ -18,8 +18,6 @@ const box = (pkg: string, depth: number | null, counts: number[]): PackageBox =>
     read: { k: 'ok' },
     here: { k: 'ok' },
     unavailable: [],
-    here: { k: 'ok' },
-    unavailable: [],
     modules: counts.map((count, m) => ({
         key: modKey(pkg, `M${m}`),
         name: `M${m}`,
@@ -123,12 +121,15 @@ describe('the map', () => {
     it('closes a package that is not here any more, where it was, with its arrows', () => {
         const all = (here: PackageBox['here']) => {
             const [a, b] = [box('a', 0, [2]), box('b', null, [3, 2])];
-            return [{ ...a, deps: [b.key] }, { ...b, here, modules: here.k === 'ok' ? b.modules : [] }];
+            return [
+                { ...a, deps: [b.key] },
+                { ...b, here, modules: here.k === 'ok' ? b.modules : [] },
+            ];
         };
         const layout = new MapLayout();
         const open = new Set(allOf('b'));
         const was = place(layout, all({ k: 'ok' }), open).get(pkgKey('b'))!;
-        const gone = place(layout, all({ k: 'unavailable', why: 'could not be located' }), open);
+        const gone = place(layout, all({ k: 'unavailable', reason: 'could not be located' }), open);
         expect(gone.get(pkgKey('b'))).toMatchObject({ open: false, x: was.x, y: was.y });
         expect(arrowsOf(gone).map((l) => [l.from, l.to])).toEqual([[pkgKey('a'), pkgKey('b')]]);
     });

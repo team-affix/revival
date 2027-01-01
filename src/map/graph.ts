@@ -293,7 +293,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             p,
             name,
             open ? '' : String(count),
-            `<b${cid}>${esc(name)}</b>${open ? '' : `<small>${esc(underName(pkg))}</small>`}${pkg.here.k === 'unavailable' ? `<small>${esc(pkg.here.why)}</small>` : ''}`,
+            `<b${cid}>${esc(name)}</b>${open ? '' : `<small>${esc(underName(pkg))}</small>`}${pkg.here.k === 'unavailable' ? `<small>${esc(pkg.here.reason)}</small>` : ''}`,
         );
     }
     function moduleHead(p: Place) {
@@ -1028,7 +1028,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         if (module)
             return `<b>${esc(module.name)}</b><small>${plural(countOf(module, pkg))} · in ${where(pkg)}</small>`;
         if (isAway(pkg))
-            return `<b>${esc(app.session.cidOf(pkg.pkg))}</b><small>${esc(underName(pkg))}${pkg.here.k === 'unavailable' ? `: ${esc(pkg.here.why)}` : ''}</small>`;
+            return `<b>${esc(app.session.cidOf(pkg.pkg))}</b><small>${esc(underName(pkg))}${pkg.here.k === 'unavailable' ? `: ${esc(pkg.here.reason)}` : ''}</small>`;
         const holds = pkg.modules.map((m) => m.name);
         const more = holds.length > 12 ? ` and ${holds.length - 12} more` : '';
         return `<b>${esc(pkg.draft ? pkg.pkg : app.session.cidOf(pkg.pkg))}</b><small>Holds ${esc(holds.slice(0, 12).join(', ') || 'no modules')}${more} · ${plural(pkg.count)}${pkg.draft ? ' · not published' : pkg.pinned === false ? ' · not pinned' : ''}</small>`;
