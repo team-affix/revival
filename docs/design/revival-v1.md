@@ -152,7 +152,7 @@ So the files are the only record. If you edit `Stances.ul` by hand, or write a m
 
 ### The main window
 
-Revival has three views, switched at the top of the left column: **Beliefs**, the statements themselves (below);
+Revival has three views, switched at the top of the left column: **Theorems**, the statements themselves (below);
 **Modules**, the modules that hold them and what each imports ([below](#modules)); and **Packages**, the
 packages that hold the modules and what each depends on ([below](#packages)).
 
@@ -186,7 +186,7 @@ packages that hold the modules and what each depends on ([below](#packages)).
 click was. There is no side panel: the graph has the whole window. A click on a theorem, a module, a package,
 a card or a set's name opens a **pop-up beside it**, which says what it is, in a line or two, with what can be
 done with it (**Show its theorems**, **Edit**, **Pack**), and **More** has the rest. For a theorem, the pop-up
-shows its proposition, its proof (for an inference) and its name, exactly as Unilog has them; More has the
+says it in a plain sentence, then shows its proposition, its proof (for an inference) and its name, exactly as Unilog has them; More has the
 proposition laid out, the proof step by step, its description, where it is, what it rests on and what uses it.
 Unilog's syntax is drawn exactly as typed: `=>` is two characters, never a font's arrow. **Several theorems at
 once:** shift (or ctrl, or cmd) and a click adds a theorem to what is selected, or takes it out; shift and a drag
@@ -197,7 +197,8 @@ the sheet along the bottom.) The wheel goes through a pop-up to the graph under 
 doesn't stop when the pointer passes over one. Only a wheel that starts over a pop-up with more to show than fits
 scrolls the pop-up, and a pinch always zooms. Only theorems of the set being worked in can be selected together. Each view (Theorems, Modules, Packages, and the
 cards) keeps where it was panned and zoomed to: switching away and back leaves it as it was, and only showing
-other theorems (another scope or set) frames the graph afresh. Once opened, More stays open for that kind
+other theorems (another scope or set) frames the graph afresh. The graph opens on the draft being worked in, at a size
+to read, not on everything at once: the rest is a drag or a zoom away. Once opened, More stays open for that kind
 of thing. A click never moves the graph: what you clicked stays where it was, and only the pop-up appears. (Going
 to a theorem from elsewhere, such as a search result or a link in a pop-up, brings it into view only if it is out of
 view.) The pop-up follows what it is about as the graph moves, pans or zooms; on a phone it is a sheet along
@@ -367,9 +368,11 @@ closing it. The panel also opens prefilled from **Disagree, and say what I belie
 The top of the window is one search box and nothing else (also **Ctrl+K**), ready to type in when Revival opens: the
 logo, the views and **+ New theorem** are in the left column. It searches everything on this computer that Revival
 knows: every open set and its dependencies, and every package your IPFS node keeps, **with nothing open too**.
-Choosing a result (**Enter** takes the first) goes to it: in the open set that has it, or else in its package, looked
+Up and down go through the results, **Enter** goes to one (the first, if none is chosen), and **Escape** puts them away.
+Choosing a result goes to it: in the open set that has it, or else in its package, looked
 at on its own. While a theorem is being written, it searches only what the proof can use, and a result is put in the
-proof. When the node doesn't answer, the results say that its packages weren't searched. Results are grouped by how
+proof. Pasting the CID of a package that isn't here offers to get it through your IPFS node, to look at; the node isn't asked
+to keep it. When the node doesn't answer, the results say that its packages weren't searched. Results are grouped by how
 they matched:
 
 - **Names:** declarations whose name contains the words (`lying` finds `lying_is_wrong`), and modules and
@@ -498,13 +501,24 @@ Revival finds what an import names the way Unilog does: in the importing package
 depends on. Selecting a module shows its package (with its full CID), its file, its axioms and inferences, what
 it imports and what imports it, each a link, and **Show its theorems**.
 
+- **What isn't here.** Looking at a module gets what it needs and this computer lacks, through your IPFS node. Until
+  then Revival says that it can't be read yet, and what it needs, never that it has no theorems.
+- **Deleting.** A draft's module can be deleted, with its file and the theorems in it, once Revival is told twice, unless
+  another module imports it.
+- **Where the `unilog` command looks.** Revival finds a draft's modules from its top folder, as anything that depends on
+  the package will. When the "roots" in the draft's `unilog.json` make the command look elsewhere, the page says so.
+- **Nothing to show.** With no modules, the page says why (no node answers, it doesn't let Revival list what it keeps, it
+  keeps nothing, or the draft has none yet), with what to do about it.
+
 This is where packages and modules part ways. A package can depend on a package that none of its modules
 imports: in the samples, the package holding `Ethics.Kant` depends on the one holding `Ethics.Core`, but
 `Ethics.Kant` imports nothing. The Packages view shows that dependency; the Modules view shows no arrow.
 
 ### Packages
 
-A view of the packages themselves, drawn as a live graph you can move around in, not a list. Like the
+A view of the packages themselves, drawn as a live graph you can move around in. Past 25 packages
+its names would be too small to read, so it is a list instead (as it always is on a phone), to filter by name, theorem or
+CID. Like the
 theorems graph it is force-directed: drag a package and the rest follow, pan, zoom. Dependencies flow left to
 right from the open package, and pinned packages outside the tree float in a band above it:
 
@@ -536,7 +550,12 @@ right from the open package, and pinned packages outside the tree float in a ban
 - **Selecting a package** opens its details: name and CID, its modules, how many beliefs and arguments it
   holds, what it depends on, which packages in your tree depend on it, any conflict involving it, and its
   statements as cards.
-- **Actions:** **Browse** (its statements, without believing them), **Adopt** (drag it into your tree, or the
+- **Keep** has your IPFS node keep a package, and everything it depends on. **Stop keeping**, clicked twice, lets go of that
+  package alone: what it depends on stays kept, since something else may need it. A package says whether it is **Kept**
+  or **Not kept**: the node may throw away one it doesn't keep, when it makes room.
+- **Nicknames.** A package can be given a nickname, to tell it from others on the Packages page. It is yours alone: it stays in
+  this browser, and is never in the package, in the node or on disk.
+- **Actions,** the rest of them, not all built: **Browse** (its statements, without believing them), **Adopt** (drag it into your tree, or the
   button: shows what it would add, then installs it with DPM), **Drop** (with the offer to keep the rest of
   what it says), **Open in Revival** (make it the root), and **Copy CID**.
 - **Zooming in** on a package shows its modules as nodes, and zooming into a module shows its statements, so
@@ -544,16 +563,18 @@ right from the open package, and pinned packages outside the tree float in a ban
 
 ### Starting, opening and moving
 
-Revival opens straight into its main window, with nothing open: the views are there, empty, and there is no
-separate first screen. The Packages view already shows the packages your IPFS node keeps, or says why there are none. There is one way to open or make anything, **+ Open or create** at the top of the list
-of open sets, and it offers:
+Revival opens in its main window, with nothing open. Where the graph will be, the Theorems view shows a first screen:
+one sentence on what Revival is for, **New draft** and **Open the samples**, the drafts in your drafts folder, and the
+packages your IPFS node keeps, or why it shows none. The Packages and Modules views already show what the node keeps.
+**+ Open or create**, at the end of the list of open sets, opens or makes anything at any time, and it offers:
 
 - **Open a draft folder…:** a draft on disk, chosen in the folder picker, which marks each draft folder. Further packages open beside it,
   each in a box of its own ([above](#belief-sets-side-by-side)).
 - **New draft:** a new package folder, made in your drafts folder ([below](#drafts-and-packages-made-from-packages)).
 - **Open the samples.**
 
-To work from a package by CID, choose it in the Packages view and **Start a draft from it**.
+To work from a package by CID, choose it in the Packages view (paste the CID in the search to get one that isn't
+here) and **Start a draft from it**.
 
 Nobody types a path. Every folder Revival asks for (a folder to open, the drafts folder) is chosen in the
 **folder picker**: a dialog that starts in the home folder (or where it was last), lists the folders in each
@@ -566,7 +587,8 @@ Since the package is the whole state, moving to another computer means opening i
 
 Revival keeps nothing of its own on disk: no settings file, and no list of what was open. It starts with nothing
 open, every time, and what you open lives in memory until you close it or Revival. Everything that lasts is in
-the package folders, and in your IPFS node. The browser remembers one thing: your drafts folder.
+the package folders, and in your IPFS node. The browser remembers two things: your drafts folder, and the nicknames you
+give packages. It keeps them for the address Revival is at, port included.
 
 ### Drafts, and packages made from packages
 

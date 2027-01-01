@@ -75,6 +75,41 @@ test('shift and a click selects several theorems, each with its own pop-up besid
     await expect.poll(popNames(page)).toEqual(['harm_is_wrong', 'honesty_matters', 'lie_harms', 'lie_is_wrong'].sort());
 });
 
+test('a pop-up takes the keyboard at once, not from what is gone to next', async ({ page }) => {
+    // At once: before any other event, however busy the browser is.
+    const focused = (sel: string) =>
+        page.evaluate((sel) => {
+            const el = document.querySelector<HTMLElement>(sel)!;
+            el.focus();
+            if (el.closest('.stage')) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            else el.click(); // what Enter does on a button
+            return Promise.resolve().then(() => document.activeElement?.id);
+        }, sel);
+    expect(await focused('#stage .node.mine')).toBe('side');
+    await page.keyboard.press('Escape');
+    await page.locator('#modes [data-mode="cards"]').click();
+    expect(await focused('#cards .card')).toBe('side');
+});
+
+test('with little room, every pop-up is still in the window, which stays where it is', async ({ page }) => {
+    await page.evaluate(() => {
+        document.addEventListener('scroll', () => (document.body.dataset.scrolled = 'yes'), true);
+    });
+    await settle(page, 'harm_is_wrong');
+    for (const [i, name] of ['harm_is_wrong', 'lie_is_wrong', 'honesty_matters'].entries()) {
+        await nodeOf(page, name).focus();
+        await page.keyboard.press(i ? 'Shift+Enter' : 'Enter');
+        // The last chosen's pop-up has the keyboard before the next is chosen.
+        await expect(side(page)).toBeFocused();
+        await expect(popups(page)).toHaveCount(i + 1);
+    }
+    for (const pop of await popups(page).all()) await expect(pop).toBeInViewport({ ratio: 1 });
+    // Two frames: a scroll is told of in the next.
+    await page.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))));
+    await expect(page.locator('body')).not.toHaveAttribute('data-scrolled');
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
 test('the pop-ups stand beside their own theorems, cover none of one another, and follow the graph', async ({
     page,
 }) => {

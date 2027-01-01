@@ -195,15 +195,18 @@ export function startApp(host: Host): void {
         }
         // A set's name does nothing while something is being written, but a form nothing was typed in is just put away.
         if (dataset.ws && untouched()) theorems.forms.closeForm();
+        const byKeyboard = e.detail === 0 && t.closest('#cards'); // asked now: the cards are drawn again
         theorems.click(t, e);
+        if (byKeyboard) enterPop(t);
     });
     // What was chosen with the keyboard, in a graph, the cards or the search: the pop-up takes the keyboard, and Escape
     // gives it back.
     let cameFrom: { el: Element; id?: string } | null = null;
     function enterPop(from: Element) {
         const id = from.closest<SVGElement>('.node')?.dataset.id;
-        // The pop-up shows itself once it has something in it, just after this.
-        setTimeout(() => {
+        // The pop-up shows itself once it has something in it, just after this, and takes the keyboard before anything
+        // else is pressed: any later, it would take it from what was gone to since.
+        queueMicrotask(() => {
             const pop = pops.find(shown);
             if (!pop || state.form) return;
             cameFrom = { el: from, id };
@@ -231,7 +234,7 @@ export function startApp(host: Host): void {
             theorems.saveNow();
         }
         if (e.target === $('q') && results.key(e)) return;
-        if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('.stage, #cards')) enterPop(e.target);
+        if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('.stage')) enterPop(e.target);
         if (e.key === 'Escape') {
             $('results').hidden = true;
             $('tip').hidden = true;
