@@ -79,6 +79,12 @@ export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>,
         const spots = whole ? [...around(r), ...around(name)] : around(r);
         const over = (s: { x: number; y: number }, b: DOMRect) =>
             s.x < b.right && b.left < s.x + w && s.y < b.bottom && b.top < s.y + h;
+        /** How much of something it would cover: none is 0, and a corner of it less than all of it. */
+        const covers = (s: { x: number; y: number }, b: DOMRect) => {
+            const wide = Math.min(s.x + w, b.right) - Math.max(s.x, b.left);
+            const high = Math.min(s.y + h, b.bottom) - Math.max(s.y, b.top);
+            return wide > 0 && high > 0 ? 0.5 + (0.5 * wide * high) / (b.width * b.height) : 0;
+        };
         const box = (by.closest<HTMLElement>('[data-box]') ?? by.querySelector<HTMLElement>('[data-box]'))?.dataset.box;
         const was = went.get(pop);
         const clear = (s: { x: number; y: number }) => !over(s, r);
@@ -93,7 +99,7 @@ export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>,
                 (s) =>
                     (over(s, name) ? 1e8 : 0) +
                     (over(s, r) ? 1e6 : 0) +
-                    others.reduce((sum, [b, much]) => sum + (over(s, b) ? much : 0), 0),
+                    others.reduce((sum, [b, much]) => sum + covers(s, b) * much, 0),
             );
             side = cost.indexOf(Math.min(...cost));
             went.set(pop, { box: box ?? '', side });

@@ -426,14 +426,10 @@ export function underName(p: PackageBox): string {
     if (p.lost) return p.lost;
     if (p.problem) return "Doesn't check";
     if (p.read.k === 'bad') return "Doesn't check";
-    const [gone] = p.unavailable;
-    if (gone)
-        return p.unavailable.length > 1
-            ? `${p.unavailable.length} dependencies unavailable`
-            : `${shortCid(parseKey(gone).pkg)} is unavailable`;
     // There is room for the dependency's CID, and not for why: that is in the tree, and inside once it is open.
-    if (p.read.k === 'missing')
-        return `Missing ${p.read.needs.length === 1 ? shortCid(p.read.needs[0]!) : `${p.read.needs.length} dependencies`}`;
+    const gone = p.read.k === 'missing' ? p.read.needs : p.unavailable.map((k) => parseKey(k).pkg);
+    if (gone.length)
+        return gone.length > 1 ? `${gone.length} dependencies unavailable` : `${shortCid(gone[0]!)} is unavailable`;
     if (p.read.k !== 'ok') return reasonText(p.read);
     return p.modules.map((m) => m.name).join(', ') || 'Empty';
 }
@@ -979,7 +975,7 @@ function closedRoom(p: PackageBox): Room {
         Math.min(WIDEST.package, Math.max(nameOf(p).length * (p.draft ? 8.6 : 8.2) + 8, underName(p).length * 7 + 12)) /
         2;
     // Why it is unavailable is a line more.
-    const why = p.here.k === 'unavailable' ? p.here.reason.length * 7 + 12 : 0;
+    const why = p.here.k === 'unavailable' ? Math.min(WIDEST.package, p.here.reason.length * 7 + 12) : 0;
     const x = Math.max(w, r + 9, why / 2);
     return { x0: -x, x1: x, y0: -r - 9, y1: r + (why ? 66 : 50) };
 }

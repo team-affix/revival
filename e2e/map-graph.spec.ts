@@ -1,5 +1,6 @@
 import { expect, test as base, type Page } from '@playwright/test';
-import { openDrafts } from './fixtures';
+import { hasKubo } from '../scripts/kubo.mjs';
+import { openDrafts, ownRevival } from './fixtures';
 
 // The map itself, on the one page: its boxes open where they are, and what is picked stands out.
 
@@ -288,7 +289,7 @@ test('the pointer on a theorem says what it means, and the legend what its mark 
     await page.mouse.move(0, 0);
     await expect(page.locator('#tip')).toBeHidden();
     await closeAll(page);
-    await expect(page.locator('#map .map-legend')).toBeHidden();
+    await expect(page.locator('#map .map-legend').getByText('Axiom')).toBeHidden();
 });
 
 test('on a phone, what is picked is above its pop-up', async ({ page }) => {
@@ -304,3 +305,41 @@ test('on a phone, what is picked is above its pop-up', async ({ page }) => {
         })
         .toBe(true);
 });
+
+base(
+    'a package that is not pinned glows, and still does once nobody has it, as a circle that says so',
+    async ({ page }) => {
+        base.skip(!hasKubo(), 'needs Kubo');
+        const own = await ownRevival();
+        try {
+            const core = await own.pack({ 'Core.ul': 'a : p x;\n' }, [], false);
+            const top = await own.pack({ 'Top.ul': 'import Core;\nb : p y;\n' }, [core]);
+            await page.goto(own.url);
+            const [c, t] = [box(page, `p:${core}`), box(page, `p:${top}`)];
+            const count = c.locator('.map-count');
+            await expect(count).toHaveText('1');
+            // A glow, and none round what is pinned.
+            await expect(count).toHaveCSS('box-shadow', /px/);
+            await expect(t.locator('.map-count')).toHaveCSS('box-shadow', 'none');
+            const legend = page.locator('#map .map-legend');
+            await expect(legend.getByText('Not pinned')).toBeVisible();
+            await expect(legend.getByText('Unavailable')).toBeHidden();
+            await toggle(page, `p:${core}`).click();
+            await expect(page.locator('#map .map-halo:not([r="0"])')).toHaveCount(1);
+
+            own.remove(core);
+            await page.reload();
+            await expect(count).toHaveText('?', { timeout: 20_000 });
+            await expect(count).toHaveCSS('box-shadow', /px/);
+            await expect(face(page, `p:${core}`)).toContainText('could not be located');
+            await expect(toggle(page, `p:${core}`)).toHaveCount(0);
+            await expect(t).toContainText('is unavailable');
+            await expect(legend.getByText('Unavailable')).toBeVisible();
+            await expect(page.locator('#map .map-line.box:not(.dim):not(.hl)')).toHaveAttribute('d', /^M/);
+            await face(page, `p:${core}`).dblclick();
+            await expect(c).not.toHaveClass(/\bopen\b/);
+        } finally {
+            await own.stop();
+        }
+    },
+);

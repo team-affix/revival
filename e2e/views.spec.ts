@@ -12,6 +12,8 @@ test('everything is in the window, by readable names, after a resize too', async
                 readable: names.length > 5 && Math.min(...names) > 7,
             };
         });
+    // As Revival starts: a draft opened beside others is gone to.
+    await page.reload();
     await expect.poll(look).toEqual({ out: 0, readable: true });
     await page.setViewportSize({ width: 1150, height: 800 });
     await expect.poll(look).toEqual({ out: 0, readable: true });
