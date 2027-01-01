@@ -15,6 +15,7 @@
 // A button can call for an action by itself, wherever it is, with data-act and data-box or data-module: see acts in
 // page.ts. Others go to something with nav.go (src/shell/page.ts), which goes there on the map.
 import type { TheoremName } from '../model/modules';
+import type { PackageState } from '../model/packages';
 import type { ReadState } from '../packages/data';
 import type { App } from '../shell/page';
 
@@ -97,8 +98,6 @@ export interface ModuleBox {
     /** Only while it and all it is in are open: none when they don't load, and then the package's `read` says why. */
     theorems: TheoremBox[];
 }
-/** Whether what a package holds is known: its node has given it, is looking for it, or couldn't get it, and why not. */
-export type Here = { k: 'ok' } | { k: 'fetching' } | { k: 'unavailable'; why: string };
 export interface PackageBox {
     key: Key;
     /** The draft's name or the CID. */
@@ -115,10 +114,10 @@ export interface PackageBox {
     /** The packages it depends on: those on the map, the unavailable ones too. */
     deps: Key[];
     /** Whether the node has it pinned. Undefined for a draft, and while no node says. */
-    pinned?: boolean;
+    pinned?: boolean | undefined;
     /** Whether it is here. One that isn't has no modules, and can't be expanded. */
-    here: Here;
-    /** Of those it depends on, itself or through another, the ones that are unavailable. */
+    here: PackageState;
+    /** Of those it depends on, itself or through another, the ones that are unavailable: some may not be on the map. */
     unavailable: Key[];
     count: number;
     open: boolean;

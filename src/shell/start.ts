@@ -28,8 +28,7 @@ export function startScreen(s: Start): string {
     return (
         `<div class="start"><p class="start-what">Write down what you believe, see what follows from it, and argue with what others believe.</p>` +
         `<div class="start-do"><button type="button" class="primary" data-act="new-pkg">New draft</button>` +
-        `<button type="button" class="ghost" data-act="pick-open">Open a draft folder…</button>` +
-        `<button type="button" class="ghost" data-act="open-samples">Open the samples</button></div>` +
+        `<button type="button" class="ghost" data-act="pick-open">Open a draft folder…</button></div>` +
         `<p class="start-note" id="start-status" role="status"></p>` +
         (s.draftsError ? note(`Drafts folder: ${esc(s.draftsError)}`) : '') +
         nodePart(s) +

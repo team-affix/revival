@@ -1,14 +1,13 @@
-// Which drafts are on the map: those Revival knows, found as it starts; a folder; and
-// the samples.
+// Which drafts are on the map: those Revival knows, found as it starts, and any folder that is opened.
 import { type Draft, NoFolder } from '../model/packages';
 import { $, esc } from '../ui/html';
 import type { Acts, App } from './page';
 import { draftsArea, type Picker } from './picker';
-import { forgetDraft, rememberDraft, rememberedDrafts, lastDraft } from './remembered';
+import { rememberDraft, rememberedDrafts, lastDraft } from './remembered';
 
 /** `write`: starts a theorem in the set being worked in. */
 export function createOpen({ host, session, state, nav }: App, picker: Picker, write: () => void) {
-    const { addPackages, local, refresh, takeIn, writable } = session;
+    const { local, refresh, takeIn, writable } = session;
     const paths = () => [...session.locals.values()].map((f) => f.path);
 
     /** Says how opening goes: in a pop-up, on the first screen, or under the search. */
@@ -44,9 +43,8 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
         } catch (e) {
             noDrafts = (e as Error).message;
         }
-        const remembered = rememberedDrafts();
         const has = new Set(paths());
-        const all = [...new Set([...inArea, ...remembered].map((d) => d.path))].filter((p) => !has.has(p));
+        const all = [...new Set([...inArea.map((d) => d.path), ...rememberedDrafts()])].filter((p) => !has.has(p));
         const read = await Promise.allSettled(all.map((path) => host.open(path)));
         if (ask !== asked) return; // another drafts folder was chosen meanwhile
         state.noDrafts = noDrafts;
@@ -55,11 +53,7 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
             const path = all[i]!;
             if (here.has(path)) return [];
             if (r.status === 'fulfilled') return [takeIn(r.value)];
-            if (r.reason instanceof NoFolder) {
-                // A copy of a sample is cleared away with the other temporary files, and won't be back.
-                if (remembered.some((k) => k.path === path && k.sample)) forgetDraft(path);
-                return [];
-            }
+            if (r.reason instanceof NoFolder) return [];
             const why = (r.reason as Error).message;
             const name = path.split(/[\\/]/).pop() || path;
             return [takeIn({ folder: { name, path, deps: [], files: {}, lost: why }, packages: [] })];
@@ -77,10 +71,10 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
     // ---------- Opening ----------
 
     /** Opens folders, each beside the others, and works in the first. */
-    function show(names: string[], sample = false) {
+    function show(names: string[]) {
         for (const n of names) {
             state.opened.add(n);
-            rememberDraft(local(n).path, sample ? { sample } : {});
+            rememberDraft(local(n).path);
         }
         for (const n of names) if (!session.open.includes(n)) session.open.push(n);
         refresh();
@@ -101,29 +95,12 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
             openStatus((e as Error).message, true);
         }
     }
-    async function openSamples() {
-        openStatus('Opening the samples…');
-        try {
-            // The copies made before, while they are there: what was written in them is in them.
-            const had = rememberedDrafts().filter((k) => k.sample);
-            const again = await Promise.allSettled(had.map((k) => host.open(k.path)));
-            const there = again.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-            if (there.length && there.length === had.length) return show(there.map(takeIn), true);
-            again.forEach((r, i) => r.status === 'rejected' && forgetDraft(had[i]!.path));
-            const { folders, pinned } = await host.samples();
-            addPackages(pinned);
-            show(folders.map(takeIn), true);
-        } catch (e) {
-            openStatus((e as Error).message, true);
-        }
-    }
     async function pickAndOpen() {
         const dir = await picker.pickDraft();
         if (dir) await openPath(dir);
     }
 
     const acts: Acts = {
-        'open-samples': () => void openSamples(),
         'open-draft': (el) => void openPath(el.dataset.path ?? ''),
         'pick-open': () => void pickAndOpen(),
     };

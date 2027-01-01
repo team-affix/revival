@@ -57,6 +57,23 @@ describe('what is on the map', () => {
             [LACKS, null],
         ]);
     });
+    it('is what a draft depends on that is not here too, with an arrow to it and nothing in it', () => {
+        const { data, session } = app({ mine });
+        const folder = { name: 'other', path: '/other', deps: [LACKS, cid('f')], files: {} };
+        session.work(session.takeIn({ folder, packages: [] }));
+        session.node = { api: '', error: 'refused', packages: [] };
+        data.stale();
+        const box = (pkg: string) => data.packages().find((p) => p.pkg === pkg);
+        expect(box('other')!.deps).toEqual([pkgKey(LACKS), pkgKey(cid('f'))]);
+        expect(box('other')!.unavailable).toEqual([pkgKey(cid('f')), pkgKey(cid('e'))]);
+        expect(box(cid('f'))).toMatchObject({
+            depth: 1,
+            here: { k: 'unavailable', reason: 'no IPFS node answers' },
+            modules: [],
+        });
+        expect(box(cid('e'))).toBeUndefined(); // only LACKS, which isn't pinned, depends on it
+        expect(box(LACKS)).toMatchObject({ here: { k: 'ok' }, deps: [], unavailable: [pkgKey(cid('e'))] });
+    });
 });
 
 describe('boxes', () => {
