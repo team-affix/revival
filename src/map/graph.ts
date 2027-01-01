@@ -467,12 +467,14 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         const everywhere = picked?.k === 'everywhere' && data.modules().find((m) => m.name === picked.module);
         held = drawnFor(everywhere ? everywhere.holders.map((h) => h.key) : []);
         sel = drawnFor(picked?.k === 'one' ? [picked.key, ...state.also] : []);
-        const main = [...sel, ...held];
         // Of theorems, all that leads to them and from them; of a box, what goes in and out of it.
+        // Of a module wherever it is, none: what uses it has faded.
         const chain = picked?.k === 'one' && picked.key.startsWith('t:');
         strong = new Set(
             links.filter((l) =>
-                chain ? bright?.has(l.from) && bright.has(l.to) : main.some((k) => under(l.from, k) !== under(l.to, k)),
+                chain
+                    ? bright?.has(l.from) && bright.has(l.to)
+                    : [...sel].some((k) => under(l.from, k) !== under(l.to, k)),
             ),
         );
     }
