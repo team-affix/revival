@@ -24,10 +24,10 @@ export interface Place extends Spot {
     module?: ModuleBox;
     theorem?: TheoremBox;
     room: Room;
-    /** The circle of a theorem, or of what is closed. */
+    /** Its circle: of what is open, round all that is in it. */
     r: number;
-    /** The outline of what is open, round all that is in it, from its middle. */
-    blob?: Spot[];
+    /** What it says in place of what isn't in it, or under that: how far down from its middle that starts. */
+    note?: number;
 }
 /** An arrow, from what uses to what is used: its ends are drawn. */
 export interface Arrow {
@@ -40,7 +40,7 @@ export interface Arrow {
 export const DOT = 10;
 /** Circles grow with what is in them: by area, or a large one would hide the rest. */
 export const sizeOf = (p: PackageBox) => 22 + Math.min(30, Math.sqrt(p.count) * 3.4);
-const sizeOfModule = (m: ModuleBox) => 14 + Math.min(20, Math.sqrt(m.count) * 2.4);
+export const sizeOfModule = (m: ModuleBox) => 14 + Math.min(20, Math.sqrt(m.count) * 2.4);
 /** The widest a name is drawn, and the line under it. A longer one is cut short. */
 export const WIDEST = { package: 190, module: 180, theorem: 220 };
 const nameOf = (p: PackageBox) => p.nickname ?? p.title;
@@ -64,13 +64,43 @@ function scatter(text: string): [number, number] {
 interface Body extends Spot {
     key: Key;
     room: Room;
-    /** Its edge: what an outline goes round. */
-    edge: Spot[];
+    /** Its circle. */
+    r: number;
+    /** It is open: nothing but its circle, so that others lie close round it. */
+    round?: boolean;
     /** It stays where it is. */
     fixed?: boolean;
 }
 type Pull = [Body, Body];
 
+/** How far to move `b` from `a`, each way, for them to be `gap` apart. Null when they are. */
+function push(a: Body, b: Body, gap: number): [number, number] | null {
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    if (a.round || b.round) {
+        if (!a.round) {
+            const back = push(b, a, gap);
+            return back && [-back[0], -back[1]];
+        }
+        // From the middle of `a` to what is nearest of `b`.
+        const { x0, y0, x1, y1 } = b.room;
+        const [nx, ny] = b.round
+            ? [dx, dy]
+            : [Math.max(dx + x0, Math.min(0, dx + x1)), Math.max(dy + y0, Math.min(0, dy + y1))];
+        const d = Math.hypot(nx, ny);
+        const over = a.r + (b.round ? b.r : 0) + gap - d;
+        if (over <= 0) return null;
+        const long = Math.hypot(dx, dy);
+        if (d < 1) return long < 1 ? [over, 0] : [(dx / long) * over, (dy / long) * over];
+        return [(nx / d) * over, (ny / d) * over];
+    }
+    // How far over each other they are, each way, and the way apart from middle to middle.
+    const wide = (dx >= 0 ? a.room.x1 - b.room.x0 : b.room.x1 - a.room.x0) + gap - Math.abs(dx);
+    const tall = (dy >= 0 ? a.room.y1 - b.room.y0 : b.room.y1 - a.room.y0) + gap - Math.abs(dy);
+    if (wide <= 0 || tall <= 0) return null;
+    const [px, py] = wide < tall ? [dx < 0 ? -wide : wide, dy * 0.12] : [dx * 0.12, dy < 0 ? -tall : tall];
+    const most = Math.min(wide, tall) / (Math.hypot(px, py) || 1);
+    return [px * most, py * most];
+}
 /** Moves apart whatever covers anything, a little: whether anything did. Only neighbours are compared. */
 function part(bodies: Body[], gap: number, firm: number): boolean {
     let side = 60;
@@ -83,17 +113,10 @@ function part(bodies: Body[], gap: number, firm: number): boolean {
         for (let i = -1; i <= 1; i++)
             for (let j = -1; j <= 1; j++)
                 for (const a of grid.get(at(b.x + i * side, b.y + j * side)) ?? []) {
-                    const [dx, dy] = [b.x - a.x, b.y - a.y];
-                    // How far over each other they are, each way, and the way apart from middle to middle.
-                    const wide = (dx >= 0 ? a.room.x1 - b.room.x0 : b.room.x1 - a.room.x0) + gap - Math.abs(dx);
-                    const tall = (dy >= 0 ? a.room.y1 - b.room.y0 : b.room.y1 - a.room.y0) + gap - Math.abs(dy);
-                    if (wide <= 0 || tall <= 0 || (a.fixed && b.fixed)) continue;
+                    const way = a.fixed && b.fixed ? null : push(a, b, gap);
+                    if (!way) continue;
                     met = true;
-                    let [px, py] =
-                        wide < tall ? [dx < 0 ? -wide : wide, dy * 0.12] : [dx * 0.12, dy < 0 ? -tall : tall];
-                    const most = Math.min(wide, tall);
-                    const long = Math.hypot(px, py) || 1;
-                    [px, py] = [(px / long) * most * firm, (py / long) * most * firm];
+                    const [px, py] = [way[0] * firm, way[1] * firm];
                     const share = a.fixed ? 0 : b.fixed ? 1 : 0.5;
                     a.x -= px * share;
                     a.y -= py * share;
@@ -186,7 +209,7 @@ function clear(bodies: Body[], gap: number): void {
     for (const b of bodies) {
         if (b.fixed) continue;
         const { x, y } = b;
-        for (let i = 1; placed.some((a) => meet(a, b, 4)); i++) {
+        for (let i = 1; placed.some((a) => push(a, b, 4)); i++) {
             b.x = x + Math.cos(i * 2.4) * 12 * Math.sqrt(i);
             b.y = y + Math.sin(i * 2.4) * 12 * Math.sqrt(i);
         }
@@ -226,62 +249,125 @@ function pack(bodies: Body[], pulls: Pull[], wide: number): void {
     for (let i = 0; i < 12 && part(bodies, 6, 0.9); i++);
 }
 
-const corners = ({ x0, y0, x1, y1 }: Room): Spot[] => [
-    { x: x0, y: y0 },
-    { x: x1, y: y0 },
-    { x: x0, y: y1 },
-    { x: x1, y: y1 },
-];
-/** The edge of a circle, and of the name under it. */
-const edgeOf = (r: number, room: Room): Spot[] => [
-    ...Array.from({ length: 16 }, (_, i) => ({
-        x: Math.cos((i * Math.PI) / 8) * r,
-        y: Math.sin((i * Math.PI) / 8) * r,
-    })),
-    ...corners({ ...room, y0: r + 4 }),
-];
-/** How many sides an outline has. */
-const SIDES = 48;
-/** The outline round these, `pad` off or more: it bends the same way all round, and has no corners. */
-function outline(items: Pick<Body, 'x' | 'y' | 'edge'>[], pad: number): Spot[] {
-    const turn = (Math.PI * 2) / SIDES;
-    const ways = Array.from({ length: SIDES }, (_, i) => ({ x: Math.cos(i * turn), y: Math.sin(i * turn) }));
-    // How far it all reaches each way.
-    const far = ways.map((u) => {
-        let most = -Infinity;
-        for (const { x, y, edge } of items)
-            for (const p of edge) most = Math.max(most, (x + p.x) * u.x + (y + p.y) * u.y);
-        return most + pad;
-    });
-    // The middle of how far it reaches that way and the ways beside it: that is what makes it round.
-    const at = (of: number[], i: number) => of[(i + SIDES) % SIDES]!;
-    const soft = far.map((_, i) => {
-        let [sum, all] = [0, 0];
-        for (let j = -3; j <= 3; j++) {
-            sum += at(far, i + j) * (4 - Math.abs(j));
-            all += 4 - Math.abs(j);
-        }
-        return sum / all;
-    });
-    const more = Math.max(0, ...far.map((d, i) => d - pad * 0.75 - soft[i]!));
-    return ways.map((u, i) => {
-        const d = soft[i]! + more;
-        const along = (at(soft, i + 1) - at(soft, i - 1)) / (2 * turn);
-        return { x: d * u.x - along * u.y, y: d * u.y + along * u.x };
-    });
-}
-function roomOf(blob: Spot[], title: string, size: number): Room {
-    const room = { x0: 0, y0: 0, x1: 0, y1: 0 };
-    for (const { x, y } of blob) {
-        room.x0 = Math.min(room.x0, x);
-        room.x1 = Math.max(room.x1, x);
-        room.y0 = Math.min(room.y0, y);
-        room.y1 = Math.max(room.y1, y);
+/**
+ * Draws them all in round the middle, so that what is in a circle fills it: each, from the middle out, takes the free
+ * spot that is nearest to the middle and to where it was.
+ */
+function gather(bodies: Body[], gap: number): void {
+    // So many are laid close already: only what has grown makes room.
+    if (bodies.length > 120) {
+        if (bodies.some((b) => b.round)) clear(bodies, 4);
+        return;
     }
-    // Its name is over it, in the middle, and ▾ before that.
-    const w = (title.length * size) / 2 + 30;
-    const mid = (room.x0 + room.x1) / 2;
-    return { x0: Math.min(room.x0, mid - w), x1: Math.max(room.x1, mid + w), y0: room.y0 - 28, y1: room.y1 };
+    const size = (b: Body) => (b.round ? b.r : Math.hypot(b.room.x1 - b.room.x0, b.room.y1 - b.room.y0) / 2);
+    /** From the middle to what is furthest from it, of this at a spot. */
+    const reach = (b: Body, x: number, y: number) =>
+        b.round
+            ? Math.hypot(x, y) + b.r
+            : Math.hypot(Math.max(x + b.room.x1, -x - b.room.x0), Math.max(y + b.room.y1, -y - b.room.y0));
+    const far = (b: Body) => (b.round ? -b.r : Math.hypot(b.x, b.y));
+    const placed: Body[] = [];
+    for (const b of [...bodies].sort((a, b) => far(a) - far(b))) {
+        const was = { x: b.x, y: b.y };
+        const step = Math.max(6, size(b) / 7);
+        let [best, x, y] = [Infinity, b.x, b.y];
+        for (let i = 0; i < 4000; i++) {
+            const out = step * Math.sqrt(i);
+            // From here on all of them are worse.
+            if (out > best) break;
+            [b.x, b.y] = [Math.cos(i * 2.399963) * out, Math.sin(i * 2.399963) * out];
+            const cost = reach(b, b.x, b.y) + 0.3 * Math.hypot(b.x - was.x, b.y - was.y);
+            if (cost < best && !placed.some((a) => push(a, b, gap))) [best, x, y] = [cost, b.x, b.y];
+        }
+        [b.x, b.y] = [x, y];
+        placed.push(b);
+    }
+    clear(bodies, gap * 0.6);
+}
+
+type Circle = Spot & { r: number };
+/** The smallest circle round these spots. */
+function smallest(points: Spot[]): Circle {
+    const out = (c: Circle, p: Spot) => Math.hypot(p.x - c.x, p.y - c.y) > c.r + 1e-6;
+    const two = (a: Spot, b: Spot): Circle => ({
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        r: Math.hypot(a.x - b.x, a.y - b.y) / 2,
+    });
+    const three = (a: Spot, b: Spot, c: Spot): Circle => {
+        const [bx, by, cx, cy] = [b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y];
+        const d = 2 * (bx * cy - by * cx);
+        if (Math.abs(d) < 1e-9) return [two(a, b), two(a, c), two(b, c)].sort((p, q) => q.r - p.r)[0]!;
+        const [x, y] = [
+            (cy * (bx * bx + by * by) - by * (cx * cx + cy * cy)) / d,
+            (bx * (cx * cx + cy * cy) - cx * (bx * bx + by * by)) / d,
+        ];
+        return { x: a.x + x, y: a.y + y, r: Math.hypot(x, y) };
+    };
+    // The furthest out first: then hardly any of the others is outside.
+    const mid = points.reduce((m, p) => ({ x: m.x + p.x / points.length, y: m.y + p.y / points.length }), {
+        x: 0,
+        y: 0,
+    });
+    const ps = points
+        .map((p) => [Math.hypot(p.x - mid.x, p.y - mid.y), p] as const)
+        .sort((a, b) => b[0] - a[0])
+        .map(([, p]) => p);
+    let c: Circle = { ...ps[0]!, r: 0 };
+    for (let i = 1; i < ps.length; i++) {
+        if (!out(c, ps[i]!)) continue;
+        c = { ...ps[i]!, r: 0 };
+        for (let j = 0; j < i; j++) {
+            if (!out(c, ps[j]!)) continue;
+            c = two(ps[i]!, ps[j]!);
+            for (let k = 0; k < j; k++) if (out(c, ps[k]!)) c = three(ps[i]!, ps[j]!, ps[k]!);
+        }
+    }
+    return c;
+}
+/**
+ * A circle round these and their names, `pad` off: names may come nearer. Hardly larger than the smallest one, with as
+ * much room over them as under them, and room for its own name, half as wide as `title`, over them.
+ */
+function circleRound(bodies: Pick<Body, 'x' | 'y' | 'r' | 'room'>[], pad: number, title: number): Circle {
+    const points = bodies.flatMap(({ x, y, r, room }) => {
+        const points: Spot[] = [];
+        if (r)
+            for (let i = 0; i < 16; i++)
+                points.push({
+                    x: x + Math.cos((i * Math.PI) / 8) * (r + pad),
+                    y: y + Math.sin((i * Math.PI) / 8) * (r + pad),
+                });
+        // The name is under its circle, or over it.
+        const wide = room.y1 > r ? [room.x0 - 5, room.x1 + 5] : room.y0 < -r ? [-NAME.in, NAME.in] : [];
+        const high = room.y1 > r ? [room.y1 - 16, room.y1 + 3] : [room.y0 - 6];
+        for (const w of wide) for (const h of high) points.push({ x: x + w, y: y + h });
+        return points;
+    });
+    // Of very many, those that are furthest out in some direction say enough: `round` is round all of them.
+    const outer = new Set<Spot>(points.length > 1000 ? [] : points);
+    for (let i = 0; i < 64 && points.length > 1000; i++) {
+        const [dx, dy] = [Math.cos((i * Math.PI) / 32), Math.sin((i * Math.PI) / 32)];
+        let far = points[0]!;
+        for (const p of points) if (p.x * dx + p.y * dy > far.x * dx + far.y * dy) far = p;
+        outer.add(far);
+    }
+    const least = smallest([...outer]);
+    const ys = points.map((p) => p.y);
+    const [top, low] = [Math.min(...ys), Math.max(...ys)];
+    const round = (y: number): Circle => {
+        let r = 0;
+        for (const p of points) {
+            r = Math.max(r, Math.hypot(p.x - least.x, p.y - y));
+            if (Math.abs(p.x - least.x) < title + 12) r = Math.max(r, y - p.y + NAME.up + 6);
+        }
+        return { x: least.x, y, r };
+    };
+    for (let t = 1; t > 0; t -= 0.25) {
+        const c = round(least.y + ((top - NAME.up + low) / 2 - least.y) * t);
+        if (c.r < least.r * 1.12) return c;
+    }
+    return round(least.y);
 }
 
 /** The line under a closed package's name. */
@@ -294,12 +380,14 @@ export function underName(p: PackageBox): string {
     return p.modules.map((m) => m.name).join(', ') || 'Empty';
 }
 
+/** The name of what is open is on the top of its circle: how far up that reaches, and about how far in. */
+const NAME = { up: 13, in: 40 };
 /** What is inside something open: where each thing is, from the middle. */
 interface Inside {
     spots: Map<Key, Spot>;
-    blob: Spot[];
+    r: number;
     room: Room;
-    edge: Spot[];
+    note?: number;
 }
 
 export class MapLayout {
@@ -331,12 +419,12 @@ export class MapLayout {
                 key: p.key,
                 ...(at?.get(p.key) ?? this.base.get(p.key)!),
                 room: closedRoom(p),
-                edge: [],
+                r: sizeOf(p),
             });
         for (const p of packages.filter((p) => p.open).sort((a, b) => first(a) - first(b))) {
             const got = this.packageInside(p);
             insides.set(p.key, got);
-            bodies.get(p.key)!.room = got.inside.room;
+            Object.assign(bodies.get(p.key)!, { room: got.inside.room, r: got.inside.r });
             if (!at) makeRoom([...bodies.values()], bodies.get(p.key)!);
         }
         const out = new Map<Key, Place>();
@@ -344,13 +432,21 @@ export class MapLayout {
         for (const pkg of packages) {
             const { x, y, room } = bodies.get(pkg.key)!;
             const got = insides.get(pkg.key);
-            put({ x, y, room, key: pkg.key, open: pkg.open, pkg, r: got ? 0 : sizeOf(pkg), blob: got?.inside.blob });
+            put({
+                x,
+                y,
+                room,
+                key: pkg.key,
+                open: pkg.open,
+                pkg,
+                r: got?.inside.r ?? sizeOf(pkg),
+                note: got?.inside.note,
+            });
             if (!got) continue;
             for (const module of pkg.modules) {
                 const s = got.inside.spots.get(module.key)!;
                 const own = got.modules.get(module.key);
                 const mid = { x: x + s.x, y: y + s.y };
-                const r = own ? 0 : sizeOfModule(module);
                 put({
                     ...mid,
                     room: own?.room ?? moduleRoom(module),
@@ -359,8 +455,8 @@ export class MapLayout {
                     open: module.open,
                     pkg,
                     module,
-                    r,
-                    blob: own?.blob,
+                    r: own?.r ?? sizeOfModule(module),
+                    note: own?.note,
                 });
                 for (const theorem of own ? module.theorems : []) {
                     const t = own!.spots.get(theorem.key)!;
@@ -394,7 +490,7 @@ export class MapLayout {
         const apart = Math.min(210, Math.max(150, 0.55 * Math.sqrt((1100 * 640) / packages.length)));
         const bodies = packages.map((p, i): Body => {
             const was = this.base.get(p.key);
-            if (was) return { key: p.key, ...was, room: closedRoom(p), edge: [], fixed: true };
+            if (was) return { key: p.key, ...was, room: closedRoom(p), r: sizeOf(p), fixed: true };
             const near = p.deps.map((d) => this.base.get(d)).find((s) => !!s);
             const [dx, dy] = scatter(p.key);
             const far = apart * 0.6 * Math.sqrt(i + 0.5);
@@ -404,7 +500,7 @@ export class MapLayout {
                 x: mid.x + dx * apart * 0.6,
                 y: mid.y + dy * apart * 0.6,
                 room: closedRoom(p),
-                edge: [],
+                r: sizeOf(p),
             };
         });
         const by = new Map(bodies.map((b) => [b.key, b]));
@@ -423,49 +519,41 @@ export class MapLayout {
             p.modules.map((m) => [m.key, m.count, m.open, m.imports, m.open && this.known.get(m.key)?.what]),
         ]);
         const inside = this.remember(p.key, what, () => {
-            const closed = (m: ModuleBox): Body => ({
-                key: m.key,
-                x: 0,
-                y: 0,
-                room: moduleRoom(m),
-                edge: edgeOf(sizeOfModule(m), moduleRoom(m)),
-            });
             // As with packages: places for all of them closed, and then room made for what is open.
             const spots = this.find(
-                p.key,
-                p.modules.map(closed),
+                p.modules.map((m) => ({ key: m.key, x: 0, y: 0, room: moduleRoom(m), r: sizeOfModule(m) })),
                 p.modules.map((m) => [m.key, m.imports]),
                 82,
             );
-            for (const m of p.modules) {
-                const own = modules.get(m.key);
-                if (!own) continue;
-                const b = spots.find((s) => s.key === m.key)!;
-                b.room = own.room;
-                b.edge = own.edge;
-                makeRoom(spots, b);
+            const grown = spots.filter((b) => modules.has(b.key));
+            for (const g of grown) {
+                const own = modules.get(g.key)!;
+                const more = own.r - g.r;
+                Object.assign(g, { r: own.r, room: own.room, round: true });
+                for (const b of spots) {
+                    const d = Math.hypot(b.x - g.x, b.y - g.y);
+                    if (b === g || !d) continue;
+                    b.x += ((b.x - g.x) / d) * more;
+                    b.y += ((b.y - g.y) / d) * more;
+                }
             }
-            return around(spots, 20, hasNote(p) ? { w: 260, h: 40 } : null, nameOf(p), 8.6);
+            // Where somebody put it, it stays.
+            if (this.moved.has(p.key)) clear(spots, 16);
+            else if (grown.length) gather(spots, 16);
+            const note = hasNote(p) ? { w: 220, h: 54 } : spots.length ? null : { w: 160, h: 20 };
+            return around(spots, 16, note, nameOf(p).length * 8.6);
         });
         return { inside, modules };
     }
     private moduleInside(m: ModuleBox, p: PackageBox): Inside {
         const what = JSON.stringify([m.theorems.map((t) => [t.key, t.uses]), p.read.k]);
         return this.remember(m.key, what, () => {
-            const dots = m.theorems.map((t): Body => ({
-                key: t.key,
-                x: 0,
-                y: 0,
-                room: theoremRoom(t),
-                edge: edgeOf(DOT, theoremRoom(t)),
-            }));
             const spots = this.find(
-                m.key,
-                dots,
+                m.theorems.map((t) => ({ key: t.key, x: 0, y: 0, room: theoremRoom(t), r: DOT })),
                 m.theorems.map((t) => [t.key, t.uses]),
                 62,
             );
-            return around(spots, 16, spots.length ? null : { w: 190, h: 24 }, m.name, 7.6);
+            return around(spots, 12, spots.length ? null : { w: 190, h: 20 }, m.name.length * 7.6);
         });
     }
     private remember(key: Key, what: string, make: () => Inside): Inside {
@@ -475,8 +563,10 @@ export class MapLayout {
         this.known.set(key, { what, inside });
         return inside;
     }
+    /** What somebody moved something in. */
+    private readonly moved = new Set<Key>();
     /** Places inside something, each thing where it was before if it was there. */
-    private find(up: Key, bodies: Body[], links: [Key, Key[]][], apart: number): Body[] {
+    private find(bodies: Body[], links: [Key, Key[]][], apart: number): Body[] {
         const fresh = bodies.filter((b) => !this.inner.has(b.key)).length;
         const keep = fresh <= bodies.length / 2;
         for (const [i, b] of bodies.entries()) {
@@ -491,7 +581,8 @@ export class MapLayout {
             );
         }
         const by = new Map(bodies.map((b) => [b.key, b]));
-        if (fresh) settle(bodies, pullsOf(links, by), apart, 1.35);
+        if (fresh) settle(bodies, pullsOf(links, by), apart, 1);
+        if (fresh && !keep) gather(bodies, 12);
         for (const b of bodies) {
             this.inner.set(b.key, { x: b.x, y: b.y });
             b.fixed = false;
@@ -505,9 +596,11 @@ export class MapLayout {
             key: p.key,
             ...this.inner.get(p.key)!,
             room: p.room,
-            edge: [],
+            r: p.r,
+            round: p.open && !!p.up,
             fixed: p.key === key,
         }));
+        this.moved.add(boxOf(key)!);
         const at = this.inner.get(key)!;
         follow(bodies, arrows, key, { x: at.x + by.x, y: at.y + by.y });
         for (const b of bodies) this.inner.set(b.key, { x: b.x, y: b.y });
@@ -520,7 +613,8 @@ export class MapLayout {
             x: p.x,
             y: p.y,
             room: p.room,
-            edge: [],
+            r: p.r,
+            round: p.open && !!p.up,
             fixed: p.key === key,
         }));
         follow(bodies, arrows, key, to);
@@ -531,7 +625,14 @@ export class MapLayout {
         const bodies = this.shown.map((p): Body => {
             const [b, from, to] = [this.base.get(p.key)!, was.get(p.key), now.get(p.key)];
             const by = from && to ? { x: to.x - from.x, y: to.y - from.y } : { x: 0, y: 0 };
-            return { key: p.key, x: b.x + by.x, y: b.y + by.y, room: closedRoom(p), edge: [], fixed: p.key === key };
+            return {
+                key: p.key,
+                x: b.x + by.x,
+                y: b.y + by.y,
+                room: closedRoom(p),
+                r: sizeOf(p),
+                fixed: p.key === key,
+            };
         });
         clear(bodies, 6);
         for (const b of bodies) this.base.set(b.key, whole(b));
@@ -571,31 +672,24 @@ const pullsOf = (links: [Key, Key[]][], by: Map<Key, Body>): Pull[] =>
         [...new Set(to)].flatMap((k): Pull[] => (k !== from && by.has(k) ? [[by.get(from)!, by.get(k)!]] : [])),
     );
 
-/** The middle of it all becomes the middle. `note` is the room of what it says, under the rest. */
-function around(
-    bodies: Body[],
-    pad: number,
-    note: { w: number; h: number } | null,
-    title: string,
-    size: number,
-): Inside {
-    const items: Pick<Body, 'x' | 'y' | 'edge'>[] = [...bodies];
+/** The middle of the circle round it all becomes the middle. `note` is the room of what it says, under the rest. */
+function around(bodies: Body[], pad: number, note: { w: number; h: number } | null, title: number): Inside {
+    const items: Parameters<typeof circleRound>[0] = [...bodies];
+    let low = -(note?.h ?? 0) / 2;
     if (note) {
-        const low = bodies.reduce((y, b) => Math.max(y, b.y + b.room.y1 + 8), -Infinity);
-        const edge = corners({ x0: -note.w / 2, x1: note.w / 2, y0: 0, y1: note.h });
-        items.push({ x: 0, y: bodies.length ? low : 0, edge });
+        for (const b of bodies) low = Math.max(low, b.y + b.room.y1 + 10);
+        // As the name of a circle of no size.
+        items.push({ x: 0, y: low, r: 0, room: { x0: -note.w / 2, x1: note.w / 2, y0: 0, y1: note.h } });
     }
-    const blob = outline(items, pad);
-    const mid = roomOf(blob, '', 0);
-    const [cx, cy] = [(mid.x0 + mid.x1) / 2, (mid.y0 + 28 + mid.y1) / 2];
-    const shifted = blob.map((p) => ({ x: p.x - cx, y: p.y - cy }));
-    const w = (title.length * size) / 2 + 16;
-    const room = roomOf(shifted, title, size);
+    const c = circleRound(items, pad, title / 2);
+    // ▾ is before the name.
+    const wide = title / 2 + 26;
+    const r = Math.max(c.r, wide);
     return {
-        spots: new Map(bodies.map((b) => [b.key, { x: b.x - cx, y: b.y - cy }])),
-        blob: shifted,
-        room,
-        edge: [...shifted, { x: -w, y: room.y0 + 4 }, { x: w, y: room.y0 + 4 }],
+        spots: new Map(bodies.map((b) => [b.key, { x: b.x - c.x, y: b.y - c.y }])),
+        r,
+        room: { x0: -r, x1: r, y0: -r - NAME.up, y1: r },
+        ...(note ? { note: low - c.y } : {}),
     };
 }
 
@@ -610,12 +704,12 @@ function makeRoom(bodies: Body[], grown: Body): void {
         [ux, uy] = d < 1 ? [1, 0] : [ux / d, uy / d];
         // Only what touches something that moved, or what grew. What was near each other before may stay so.
         for (
-            let on = placed.find((a) => meet(a, b, a === grown ? GAP : 4));
+            let on = placed.find((a) => meet(a, b, a === grown ? GAP : 8));
             on;
-            on = placed.find((a) => meet(a, b, a === grown ? GAP : 4))
+            on = placed.find((a) => meet(a, b, a === grown ? GAP : 8))
         ) {
             // As far along its way as it takes to be clear of that one.
-            const gap = (on === grown ? GAP : 4) + 0.5;
+            const gap = (on === grown ? GAP : 8) + 0.5;
             const x = ux > 0 ? on.x + on.room.x1 + gap - b.room.x0 - b.x : on.x + on.room.x0 - gap - b.room.x1 - b.x;
             const y = uy > 0 ? on.y + on.room.y1 + gap - b.room.y0 - b.y : on.y + on.room.y0 - gap - b.room.y1 - b.y;
             const go = Math.min(Math.abs(ux) > 1e-3 ? x / ux : Infinity, Math.abs(uy) > 1e-3 ? y / uy : Infinity);

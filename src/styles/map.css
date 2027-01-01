@@ -101,31 +101,29 @@
     opacity: 0.2;
 }
 
-/* What is open: an outline round all that is in it. Its colour is its package's, in --c */
+/* What is open: the circle it was, grown round all that is in it. Its colour is its package's, in --c */
 .map-blob {
     fill: color-mix(in srgb, var(--c) 7%, transparent);
-    stroke: color-mix(in srgb, var(--c) 50%, transparent);
-    stroke-width: 1.6;
+    stroke: color-mix(in srgb, var(--c) 38%, transparent);
+    stroke-width: 1.2;
+    vector-effect: non-scaling-stroke;
 }
 .map-blob.of-module {
-    fill: color-mix(in srgb, var(--c) 9%, transparent);
-    stroke-width: 1.2;
+    fill: color-mix(in srgb, var(--c) 13%, transparent);
+    stroke: none;
 }
 .map-blob.draft.of-package {
-    stroke: var(--c);
-    stroke-width: 2;
-    stroke-dasharray: 9 7;
-}
-.map-blob.current.of-package {
-    stroke-width: 3;
+    stroke: color-mix(in srgb, var(--c) 80%, transparent);
+    stroke-width: 1.6;
+    stroke-dasharray: 6 5;
 }
 .map-blob.sel {
     stroke: var(--ink);
-    stroke-width: 2.5;
+    stroke-width: 2;
 }
 .map-blob.held {
     stroke: var(--accent);
-    stroke-width: 3;
+    stroke-width: 2.5;
 }
 .map-blob.dim {
     opacity: 0.3;
@@ -322,6 +320,10 @@
     max-width: 100%;
     color: color-mix(in srgb, var(--c) 80%, var(--ink));
 }
+.map-box.open > .map-head.far {
+    scale: min(var(--larger), 1.5);
+    max-width: none;
+}
 .map-box.open > .map-head > * {
     position: static;
     translate: none;
@@ -330,12 +332,13 @@
 }
 .map-box.open > .map-head > .map-toggle {
     flex: none;
-    width: 24px;
+    width: 20px;
+    /* The name is in the middle, not both of them */
+    margin-left: -20px;
     height: 28px;
 }
 .map-box.open > .map-head > .map-face {
     min-width: 0;
-    padding-right: 8px;
 }
 .map-box.sel:not(.open) > .map-head .map-count {
     outline: 3px solid var(--ink);
@@ -348,10 +351,10 @@
 .map-note {
     position: absolute;
     left: 50%;
-    bottom: 16px;
+    top: calc(var(--y) + var(--note));
     translate: -50%;
     z-index: 1;
-    width: 260px;
+    width: 220px;
     font-size: 13px;
     line-height: 1.35;
     max-height: 54px;

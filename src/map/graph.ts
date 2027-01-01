@@ -10,6 +10,8 @@ import {
     hasNote,
     MapLayout,
     onCurve,
+    sizeOf,
+    sizeOfModule,
     type Place,
     type Spot,
     standsFor,
@@ -42,7 +44,7 @@ interface Drawing {
     /** Only a box: where its title is, and what is in it. */
     head?: HTMLElement;
     inside?: HTMLElement;
-    blob?: SVGPathElement;
+    blob?: SVGCircleElement;
 }
 
 /** Where the packages were, for the next time Revival is opened: it is this browser that remembers. */
@@ -112,7 +114,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     const look = () => {
         world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;
         // From far off, names are drawn larger, and what is under them not at all: they stay readable.
-        const larger = Math.round(Math.min(1.7, Math.max(1, 0.85 / cam.s)) * 20) / 20;
+        const larger = Math.round(Math.min(1.45, Math.max(1, 0.85 / cam.s)) * 20) / 20;
         if (larger === nameSize) return;
         nameSize = larger;
         for (const d of drawn.values()) if (d.head) enlarge(d.head);
@@ -129,7 +131,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         };
         step(start);
     }
-    function sizeOf(keys: Key[]) {
+    function boundsOf(keys: Key[]) {
         const rs = keys.map((k) => places.get(k)).filter((r) => !!r);
         if (!rs.length) return null;
         const x = Math.min(...rs.map((r) => r.x + r.room.x0)),
@@ -142,7 +144,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
      * Shows all of these, no larger than `most`; if they'd be smaller than `least`, from their top left.
      */
     function frame(keys: Key[], least: number, { most = 1, gently = false, now: atOnce = false, high = false } = {}) {
-        const all = sizeOf(keys);
+        const all = boundsOf(keys);
         if (!all || !size.w) return;
         const { x, y, w, h } = all;
         const H = clearHeight();
@@ -196,12 +198,14 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         fitted = size;
         // With too much to show and still read it, the draft worked in, and as much as there is room for round it. On a
         // phone that is where no pop-up covers it.
-        const all = sizeOf(allPackages());
+        const all = boundsOf(allPackages());
+        // To see all of it, theorems may be a little smaller than reading them takes: packages' names stay large.
+        const low = narrow.matches ? least() : 0.42;
         const draft = allPackages().find((k) => places.get(k)!.pkg.current);
-        if (all && draft && Math.min((size.w - 56) / all.w, (size.h - 56) / all.h) < least())
+        if (all && draft && Math.min((size.w - 56) / all.w, (size.h - 56) / all.h) < low)
             return frame([draft], least(), { now, gently, most: least(), high: narrow.matches });
         // Few things are shown larger: the window is theirs. Until the node answers, its packages may still come.
-        frame(allPackages(), least(), { now, gently, most: app.session.node ? 1.35 : 1 });
+        frame(allPackages(), low, { now, gently, most: app.session.node ? 1.35 : 1 });
     }
     /** Somebody moved the view: it stays as they left it. */
     function taken() {
@@ -273,12 +277,6 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.style.transform = `translate(${x}px,${y}px)`;
     };
 
-    /** A closed curve through the middles of an outline's sides. */
-    function soft(ps: Spot[]): string {
-        const n = (x: number) => Math.round(x * 10) / 10;
-        const mid = (a: Spot, b: Spot) => `${n((a.x + b.x) / 2)} ${n((a.y + b.y) / 2)}`;
-        return `M${mid(ps.at(-1)!, ps[0]!)}${ps.map((p, i) => `Q${n(p.x)} ${n(p.y)} ${mid(p, ps[(i + 1) % ps.length]!)}`).join('')}z`;
-    }
     function drawBox(p: Place) {
         let d = drawn.get(p.key);
         if (!d) {
@@ -288,7 +286,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             el.innerHTML =
                 '<div class="map-head"></div><div class="map-note" hidden></div><div class="map-inside"></div>';
             const [head, , inside] = [...el.children] as HTMLElement[];
-            const blob = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            const blob = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
             blobs.append(blob);
             d = { el, said: '', face: el, head: head!, inside: inside!, blob };
             enlarge(head!);
@@ -304,7 +302,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.style.setProperty('--y', `${-room.y0}px`);
         el.style.width = `${room.x1 - room.x0}px`;
         el.style.height = `${room.y1 - room.y0}px`;
-        d.blob!.setAttribute('d', p.blob ? soft(p.blob) : '');
+        d.blob!.setAttribute('r', p.open ? `${r}` : '0');
+        el.style.setProperty('--note', `${p.note ?? 0}px`);
         d.blob!.setAttribute(
             'class',
             `map-blob ${p.module ? 'of-module' : 'of-package'}${p.pkg.draft ? ' draft' : ''}${p.pkg.current ? ' current' : ''}`,
@@ -438,17 +437,34 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             // No room, or not allowed: it is laid out again next time, much the same.
         }
     }
+    /** Where each is on the map, and how large, of its full size: of what is in something that grows, both change. */
+    const real = new Map<Key, Spot & { s: number }>();
     /** Shows what isn't a theorem where it is now, `f` of the way to its place, and the arrows. */
     function show(ps: Place[], onTheWay = false) {
+        for (const p of places.values()) {
+            if (p.theorem) continue;
+            const at = now.get(p.key)!,
+                up = p.up && now.get(p.up),
+                box = p.up && real.get(p.up);
+            // What is in something that is still growing is as small as that is.
+            real.set(
+                p.key,
+                up && box
+                    ? { x: box.x + (at.x - up.x) * box.s, y: box.y + (at.y - up.y) * box.s, s: box.s * at.f }
+                    : { x: at.x, y: at.y, s: at.f },
+            );
+        }
         for (const p of ps) {
             const at = now.get(p.key)!,
                 up = p.up && now.get(p.up),
                 d = drawn.get(p.key)!;
             put(d.el, up ? { x: at.x - up.x, y: at.y - up.y } : at);
+            // The name goes up with the top of the circle.
+            d.head!.style.transform = p.open && at.f < 1 ? `translateY(${p.r * (1 - at.f)}px)` : '';
             if (!p.open) continue;
-            const s = at.f < 1 ? ` scale(${at.f})` : '';
-            d.blob!.setAttribute('transform', `translate(${at.x} ${at.y})${s}`);
-            d.inside!.style.transform = s;
+            const { x, y, s } = real.get(p.key)!;
+            d.blob!.setAttribute('transform', `translate(${x} ${y}) scale(${s})`);
+            d.inside!.style.transform = at.f < 1 ? `scale(${at.f})` : '';
         }
         drawLinks(onTheWay);
     }
@@ -463,7 +479,10 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             const a = was.get(p.key);
             const goal = p.up && places.get(p.up),
                 up = p.up && from.get(p.up);
-            const f = !p.open || (a && openNow.has(p.key)) ? 1 : first ? 1 : 0.3;
+            const f =
+                !p.open || (a && openNow.has(p.key)) || first
+                    ? 1
+                    : (p.module ? sizeOfModule(p.module) : sizeOf(p.pkg)) / p.r;
             const spread = first ? 0.55 : 1;
             const start =
                 a ??
@@ -504,32 +523,17 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
 
     // ---------- Arrows ----------
 
-    /** An end of an arrow: where it is, and whether a spot, from there, is in it. */
+    /** An end of an arrow: where it is, and how far its edge is from there. */
     function endOf(key: Key) {
         const p = places.get(key)!;
-        const { r, blob } = p;
-        let at: Spot;
         if (p.theorem) {
-            const up = now.get(p.up!)!,
-                goal = places.get(p.up!)!;
-            at = { x: up.x + (p.x - goal.x) * up.f, y: up.y + (p.y - goal.y) * up.f };
-        } else at = now.get(key)!;
-        // A draft's ring is its edge.
-        const edge = p.pkg.draft && !p.up ? r + 7 : r;
-        const covers = (x: number, y: number) => (blob ? within(blob, x, y) : x * x + y * y < edge * edge);
-        return { x: at.x, y: at.y, covers, edge: blob ? 0 : edge };
-    }
-    /** Whether a spot is inside an outline that bends one way all round. */
-    const within = (ps: Spot[], x: number, y: number) => {
-        let side = 0;
-        for (const [i, a] of ps.entries()) {
-            const b = ps[(i + 1) % ps.length]!;
-            const turn = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
-            if (side * turn < 0) return false;
-            side ||= turn;
+            const [up, goal] = [real.get(p.up!)!, places.get(p.up!)!];
+            return { x: up.x + (p.x - goal.x) * up.s, y: up.y + (p.y - goal.y) * up.s, edge: p.r * up.s, open: false };
         }
-        return true;
-    };
+        const { x, y, s } = real.get(key)!;
+        // A closed draft's ring is its edge.
+        return { x, y, edge: (p.pkg.draft && !p.up && !p.open ? p.r + 7 : p.r) * s, open: p.open };
+    }
     /** What each arrow was last drawn as, and between where. */
     const drawnAs = new WeakMap<Arrow, { at: [number, number, number, number]; line: string; head: string }>();
     /**
@@ -562,7 +566,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             const on = (t: number) => onCurve(a, b, l.bend, t);
             /** Where the curve comes out of an end, going from it. */
             const leave = (e: typeof a, from: number, to: number) => {
-                if (e.edge) {
+                if (!e.open) {
                     // So near its end the curve is all but straight.
                     const t = e.edge / (long * Math.sqrt(1 + 4 * l.bend * l.bend));
                     const p = on(from + (to - from) * t);
@@ -572,7 +576,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
                 for (let i = 0; i < 10; i++) {
                     const t = (x + y) / 2;
                     const p = on(t);
-                    if (e.covers(p.x - e.x, p.y - e.y)) x = t;
+                    if (Math.hypot(p.x - e.x, p.y - e.y) < e.edge) x = t;
                     else y = t;
                 }
                 return y;
@@ -627,7 +631,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             ),
         );
     }
-    function lightUp(key: Key, el: HTMLElement, blob?: SVGPathElement) {
+    function lightUp(key: Key, el: HTMLElement, blob?: SVGCircleElement) {
         blob?.classList.toggle('dim', !!bright && !bright.has(key));
         blob?.classList.toggle('sel', sel.has(key));
         blob?.classList.toggle('held', held.has(key));
