@@ -25,13 +25,12 @@ const many = (n: number) =>
         pinned: i !== 1,
         files: { [`Topic/T${i > 1 ? i : 0}.ul`]: `about_${i} : \\X. p${i} X;\nshared : a;\n` },
     }));
-/** The map with nothing open, these packages in the node, and all of them in the left column. */
+/** The map with nothing open, these packages in the node, and so in the tree. */
 async function nodeHas(page: Page, packages: object[], unread: object[] = []) {
     const api = 'http://127.0.0.1:5001';
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages, unread } }));
     await page.reload();
-    await page.locator('#maplist .ml-all').click();
 }
 const row = (page: Page, cid: string) => page.locator(`#maplist .ml-go[data-box="p:${cid}"]`);
 
@@ -45,7 +44,6 @@ fresh('a nickname is there after a reload, in the list and on the map, as it was
     await page.keyboard.press('Enter');
     await expect(page.locator('#pside .pkg-nick')).toHaveText('my <core>');
     await page.reload();
-    await page.locator('#maplist .ml-all').click();
     await expect(row(page, cid)).toContainText('my <core>');
     await expect(row(page, cid)).toContainText(short(cid));
     await row(page, cid).click();

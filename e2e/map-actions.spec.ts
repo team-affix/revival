@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus } from '../src/model/packages';
-import { chooseArea, expect, fresh, inHome, pick, sampleInHome, setPanel } from './fixtures';
+import { clickInTree, chooseArea, expect, fresh, inHome, pick, sampleInHome, setPanel } from './fixtures';
 
 const ETHICS_CORE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
 const ETHICS_CASES = 'bafybeidmeilt7ubb2u24rrm4zfqsq6uxc4vx43y7rjwnyadiexkeg7v3mu';
@@ -114,7 +114,7 @@ test("adds a module from the draft's pop-up, as a file with its description", as
 test('deletes a theorem, from the map and from its file, and nothing else', async ({ page }) => {
     const dir = await openSample(page);
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'first : a;\nsecond : b;\n');
-    await page.locator('#maplist .ml-go', { hasText: 'Spare' }).click();
+    await clickInTree(page, 'Spare');
     await page.locator('#mside [data-act="box-toggle"]').first().click();
     const second = box(page, 't:my-beliefs::Spare.second');
     await second.click();
@@ -135,7 +135,7 @@ test('the left column goes where it says while a theorem is being written, and w
     await openSample(page);
     await page.locator('#new-btn').click();
     await page.fill('#f-name', 'half_written');
-    await page.locator('#maplist .ml-go', { hasText: 'Trolley' }).first().click();
+    await clickInTree(page, 'Trolley');
     await expect(page.locator('#mside h2')).toContainText('Trolley');
     await expect(page.locator('#form')).toBeHidden();
     await page.locator('#new-btn').click();
@@ -246,7 +246,7 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
     // The root: the kant-vs-mill draft, packed. Its Debate.Clash uses wrong_excludes_permitted, from Ethics.Core.
     await page.locator('#maplist [data-act="open-ws"]').click();
     await page.locator('#side [data-act="open-samples"]').click();
-    await page.locator('#maplist .ml-go', { hasText: 'kant-vs-mill' }).click();
+    await clickInTree(page, 'kant-vs-mill', 'p');
     await expect(current(page)).toContainText('kant-vs-mill');
     const root = await pack(page);
 

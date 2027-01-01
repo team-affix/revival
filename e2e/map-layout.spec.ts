@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { clickTheorem, expect, phone, showList, test, theorem } from './fixtures';
+import { clickInTree, clickTheorem, expect, phone, showList, test, theorem } from './fixtures';
 
 test('fits the window without scrolling sideways', async ({ page }) => {
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -9,9 +9,8 @@ test('fits the window without scrolling sideways', async ({ page }) => {
 test('the pop-up of a module or a package is off its whole box, not only its name', async ({ page }) => {
     test.skip(phone(page), 'on a phone it is a sheet along the bottom');
     await page.setViewportSize({ width: 1440, height: 900 });
-    const module = page.locator('#maplist .ml-go', { hasText: 'Ethics.Core' }).first();
-    const key = (await module.getAttribute('data-box'))!;
-    await module.click();
+    await clickInTree(page, 'Ethics.Core');
+    const key = (await page.locator('#maplist .ml-row.on > .ml-go').getAttribute('data-box'))!;
     for (const [box, pop] of [
         [key, '#mside'],
         [`p:${key.slice(2).split('::')[0]}`, '#pside'],
@@ -146,13 +145,13 @@ test('the header, the left column and the footer start at the same left edge', a
     test.skip(page.viewportSize()!.width <= 860, 'On narrower windows the left column is a row.');
     await page.setViewportSize({ width: 1900, height: 1000 }); // wide, where they would drift apart
     const left = async (what: string) => (await page.locator(what).first().boundingBox())!.x;
-    const column = await left('#maplist .ml-row .dot');
+    const column = (await left('#maplist button.ml-fold')) + 9; // where its chevron is drawn
     expect(Math.abs((await left('.brand .mark')) + 2 - column)).toBeLessThanOrEqual(1);
     expect(Math.abs((await left('#link')) - column)).toBeLessThanOrEqual(1);
 });
 
 test('the left column is the same on the map and the cards, and goes to what is clicked in it', async ({ page }) => {
-    const set = page.locator('#maplist .ml-row', { hasText: 'kant-vs-mill' });
+    const set = page.locator('#maplist .ml-p', { hasText: 'kant-vs-mill' });
     const tab = (to: string) => page.locator(`${phone(page) ? '#tabs' : '#maphead'} [data-tab="${to}"]`).click();
     const rows = async () => {
         await showList(page);
@@ -161,14 +160,14 @@ test('the left column is the same on the map and the cards, and goes to what is 
     const onMap = await rows();
     await tab('cards');
     expect(await rows()).toEqual(onMap);
-    await set.locator('.ml-go').click();
+    await set.locator('> .ml-go').click();
     await expect(page.locator('#mapview')).toBeVisible();
     await expect(page.locator('#pside h2')).toHaveText('kant-vs-mill');
     await showList(page);
     await expect(set).toHaveClass(/cur/);
     await tab('map');
     await showList(page);
-    await page.locator('#maplist .ml-go', { hasText: 'Debate.Clash' }).click();
+    await clickInTree(page, 'Debate.Clash');
     await expect(page.locator('#map')).toBeVisible();
     await expect(page.locator('#mside h2')).toHaveText('Debate.Clash');
 });

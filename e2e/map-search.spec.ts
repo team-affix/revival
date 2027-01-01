@@ -1,4 +1,4 @@
-import { expect, fresh, openSamples, test } from './fixtures';
+import { clickInTree, expect, fresh, openSamples, test } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const api = 'http://127.0.0.1:5001';
@@ -60,8 +60,7 @@ fresh('gets what a package depends on when it is looked at, and says so if it is
         asked++;
         return r.fulfill({ json: got });
     });
-    await page.locator('#maplist .ml-all').click();
-    await page.locator('#maplist .ml-go', { hasText: '…bbbbbbbb' }).click();
+    await clickInTree(page, '…bbbbbbbb', 'p');
     await expect(page.locator('#pside .note.bad').first()).toContainText("couldn't be found");
     await page.locator('#pside [data-act="show-pkg"]').click();
     await expect(page.locator('#map .a-package .map-note').first()).toContainText(

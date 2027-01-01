@@ -1,7 +1,7 @@
 // Where things go on the map: the panel about a module in every package stays clear of its boxes, a draft opened beside
 // others is gone to, and the search goes by nicknames too.
 import type { Page } from '@playwright/test';
-import { expect, fresh, pick, sampleInHome } from './fixtures';
+import { clickInTree, expect, fresh, pick, sampleInHome } from './fixtures';
 
 // Of no real package: the samples need the real ones.
 const ONE = `bafybei${'a'.repeat(44)}sharedb1`;
@@ -38,7 +38,8 @@ for (const [width, height, where] of [
     }) => {
         await page.setViewportSize({ width, height });
         await openFolder(page, sampleInHome('my-beliefs'));
-        await page.locator('#maplist [data-act="everywhere"][data-module="Topic.Shared"]').click();
+        await clickInTree(page, 'Topic.Shared');
+        await page.locator('#mside [data-act="everywhere"]').click();
         const panel = page.locator('#mapside');
         await expect(panel).toBeVisible();
         await expect

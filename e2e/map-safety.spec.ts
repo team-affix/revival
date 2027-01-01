@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus, Package } from '../src/model/packages';
-import { clickTheorem, expect, fresh, inHome, openFolder, sampleInHome, setPanel } from './fixtures';
+import { clickInTree, clickTheorem, expect, fresh, inHome, openFolder, sampleInHome, setPanel } from './fixtures';
 
 // What Revival promises whatever goes wrong: nothing written is lost, one bad file or package spoils nothing else,
 // and what couldn't be read is never passed off as empty.
@@ -139,9 +139,8 @@ fresh('a package with an oversized proposition empties neither the search nor th
         { cid: ONE, deps: [], files: { 'Huge.ul': `huge : ${'f ('.repeat(deep)}a${')'.repeat(deep)};\n` } },
         { cid: TWO, deps: [], files: { 'Notes.ul': 'small_one : a;\n' } },
     ]);
-    await page.locator('#maplist .ml-all').click();
-    await expect(page.locator('#maplist section', { has: page.locator('.ml-all') }).locator('.ml-row')).toHaveCount(2);
-    await moduleRow(page, 'Notes').first().click();
+    await expect(page.locator('#maplist .ml-p')).toHaveCount(2);
+    await clickInTree(page, 'Notes');
     await expect(page.locator('#map .map-th')).toHaveText(['small_one']);
     await expect(page.locator('#map .a-package')).toHaveCount(2);
     await page.fill('#q', 'small_one');
@@ -233,7 +232,7 @@ fresh('gets what a module needs when it is looked at, and never counts what it h
     await expect(listed).toBeVisible();
     await expect(listed).not.toHaveText(noCount);
     const asked = page.waitForRequest('**/@revival/get', { timeout: 5000 });
-    await listed.click();
+    await clickInTree(page, 'Uses');
     await asked;
     const node = moduleNode(page, 'Uses');
     await expect(node).toBeVisible();
@@ -250,7 +249,7 @@ fresh("says what a module needs when that can't be had, and tries again", async 
         r.fulfill({ json: there ? { packages: [uses, base], missing: [] } : { packages: [uses], missing: [ONE] } }),
     );
     await nodeWith(page, [uses]);
-    await moduleRow(page, 'Uses').click();
+    await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
     await expect(side).toContainText("Can't be read yet");
     await expect(side).toContainText(ONE.slice(-8));
@@ -265,7 +264,7 @@ fresh('shows the theorems of the module asked for, not of its whole package', as
         ['Logic/Prelude.ul', 'Logic/Quantifiers.ul'].map((f) => [f, read('samples/sources/logic', f)]),
     );
     await nodeWith(page, [{ cid: TWO, deps: [], files }]);
-    await moduleRow(page, 'Logic.Prelude').click();
+    await clickInTree(page, 'Logic.Prelude');
     await page.locator('#mside').getByRole('button', { name: 'Open it' }).click();
     // Prelude's 11.
     const shown = page.locator('#map .map-th');

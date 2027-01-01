@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodePackage, NodeStatus } from '../src/model/packages';
-import { expect, fresh, pick, sampleInHome } from './fixtures';
+import { clickInTree, expect, fresh, pick, sampleInHome } from './fixtures';
 
 /** The map, with nothing open. */
 const test = fresh.extend({
@@ -46,8 +46,10 @@ async function nodeWith(page: Page, packages: Omit<NodePackage, 'pinned'>[]) {
     await page.route('**/@revival/get', (r) => r.fulfill({ json: { packages: [], missing: [GONE] } }));
     await page.reload();
 }
-const everywhere = (page: Page, name: string) =>
-    page.locator(`#maplist [data-act="everywhere"][data-module="${name}"]`);
+async function everywhere(page: Page, name: string) {
+    await clickInTree(page, name);
+    await page.locator('#mside [data-act="everywhere"]').click();
+}
 
 test('compares one module in every package that holds it, and opens them all', async ({ page }) => {
     await nodeWith(page, [
@@ -57,7 +59,7 @@ test('compares one module in every package that holds it, and opens them all', a
     const dir = sampleInHome('my-beliefs');
     fs.mkdirSync(path.join(dir, 'Ethics'));
     await openFolder(page, dir);
-    await everywhere(page, 'Ethics.Core').click();
+    await everywhere(page, 'Ethics.Core');
     const side = page.locator('#mapside');
     await expect(side).toContainText('Module, in 3 packages');
     // What the draft uses is what the others are compared with.
@@ -134,7 +136,7 @@ test('edits a theorem, and a copy of one in another package, in the draft asked 
 
 test('writes a new theorem, taking names for its proof from the map', async ({ page }) => {
     await openSamples(page);
-    await page.locator('#maplist .ml-go', { hasText: 'Ethics.Kant' }).click();
+    await clickInTree(page, 'Ethics.Kant');
     await page.locator('#new-btn').click();
     await page.fill('#f-name', 'kant_says_lie_is_wrong');
     await page.locator('#f-proof').focus();
@@ -236,7 +238,7 @@ test("says what a module needs when that can't be had, never as if it were empty
     await page.route('**/@revival/get', (r) =>
         r.fulfill({ json: there ? { packages: [uses, base], missing: [] } : { packages: [uses], missing: [ONE] } }),
     );
-    await page.locator('#maplist .ml-go', { hasText: 'Uses' }).click();
+    await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
     await expect(side).toContainText("Can't be read yet");
     await expect(side).toContainText(ONE.slice(-8));
@@ -252,7 +254,7 @@ test("compares what can be read, and says which package can't be", async ({ page
         { cid: ONE, deps: [], files: { 'Shared.ul': 'one : a;\n' } },
         { cid: TWO, deps: [GONE], files: { 'Shared.ul': 'import Gone;\none : a;\n' } },
     ]);
-    await everywhere(page, 'Shared').click();
+    await everywhere(page, 'Shared');
     await expect(row(page, '…3pwbxwiy')).toContainText('1 theorem: one');
     await expect(row(page, '…ipzrtxga')).toContainText("Can't be read yet: it needs …nf6hlzq4");
     await expect(row(page, '…ipzrtxga')).not.toContainText('The same theorems');

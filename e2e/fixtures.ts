@@ -86,6 +86,14 @@ export async function chooseArea(page: Page, dir: string) {
 
 /** The drafts, in the tree. */
 export const drafts = (page: Page) => page.locator('#maplist .ml-p', { has: page.locator('> .ml-go > .is-draft') });
+/** Finds a module in the tree by its name, or a package by what it is called, and clicks it. */
+export async function clickInTree(page: Page, called: string, what: 'm' | 'p' = 'm') {
+    await showList(page);
+    await page.locator('#maplist .ml-filter').fill(called);
+    const row = page.locator(`#maplist .ml-${what} > .ml-go${what === 'm' ? `[data-box$="::${called}"]` : ''}`).first();
+    await row.click();
+    await page.locator('#maplist .ml-filter').fill('');
+}
 /** The draft being worked in, in the tree. */
 export const current = (page: Page) => page.locator('#maplist .ml-row.cur');
 /** Shows its pop-up: a click on its name. */
