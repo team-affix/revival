@@ -86,7 +86,10 @@
     body[data-tab]:not([data-tab='list']) #rail {
         display: none;
     }
-    /* A form opened from the list comes up over it. */
+    /* A form opened from the list comes up over it. What else a pop-up says is about the map, and would cover rows. */
+    body[data-tab='list'] :is(#side, #pside, #mside, #mapside, .also-pop):not(:has(form, #form)) {
+        display: none;
+    }
     body[data-tab='list'] #mapview {
         flex: none;
         height: 0;

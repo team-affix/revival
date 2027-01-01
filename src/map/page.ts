@@ -271,6 +271,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
             if (to.k === 't') openBox(modKey(to.pkg, moduleOf(to.name)));
             const what: Picked = { k: 'one', key: now };
             choose(what);
+            if (at.tab === 'list') at.tab = 'map'; // its pop-up is not there on the list
             return what;
         }
         if (was && was !== theorem && was !== pkg && was !== module) choose(null);
