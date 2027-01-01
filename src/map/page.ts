@@ -201,7 +201,9 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     // ---------- Going to something ----------
 
     function go(what: Picked) {
-        if (writing() && busy(what)) return;
+        // A theorem gone to while a proof is written goes in the proof. Anything else puts the form away, kept.
+        const theorem = what.k === 'one' && what.key.startsWith('t:');
+        if (theorem && writing() && busy(what)) return;
         nav.putFormAway();
         if (what.k === 'one') {
             const to = parseKey(what.key);
@@ -271,6 +273,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
             if (to.k === 't') openBox(modKey(to.pkg, moduleOf(to.name)));
             const what: Picked = { k: 'one', key: now };
             choose(what);
+            if (at.tab === 'list') at.tab = 'map'; // its pop-up is not there on the list
             return what;
         }
         if (was && was !== theorem && was !== pkg && was !== module) choose(null);
