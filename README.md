@@ -17,12 +17,16 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
 - **The map.** Everything on one page: every package you look at is a box, with its modules as boxes inside it, and
   their theorems inside those. A closed box says how much it holds, and opens where it is. Lines show what depends on
   what: between packages, modules and theorems, as far as they are open. Revival
-  opens on it, with every draft it knows and every package your node has. **Cards** shows the same boxes as text to read, all of it
-  or only the axioms or the inferences. On a phone, the list, the map and the cards are three tabs.
-- **The left column.** The open drafts, every module by name whichever packages hold it, and the packages, with one
-  filter over all three. A module that several packages hold unfolds to them.
-- **Comparing.** Picking a module that several packages hold lights up each of them on the map, and a panel says how
-  they differ: what each adds, lacks or states differently.
+  opens on it, with every draft it knows and every package your node has. On a
+  phone, the tree and the map are two tabs.
+- **The tree,** on the left: every draft and package, the modules in each, and the theorems in those. `Ethics.Core` is
+  under `Ethics`, when its package has that module. One filter finds packages by nickname or CID, modules and theorems by
+  name. A click shows the same pop-up as on the map.
+- **Creating.** Right-click a module, in the tree or on the map, for **Create theorem under this** and **Create module
+  under this**; a draft has the second. Right-click where there is nothing for **New draft**, **Open a draft folder…** and
+  **Open the samples**. A long press does the same, and so do the Menu key and Shift+F10.
+- **Comparing.** From the pop-up of a module that several packages hold: each of them is lit up on the map, and a
+  panel says how they differ: what each adds, lacks or states differently.
 - **Search.** One box over everything, by name, symbol or pattern: the open sets, the drafts in your drafts folder by
   name, and every package pinned in your IPFS node, with nothing open too. Up and down go through the results, Enter goes to
   one (the first, if none is chosen), Escape puts them away, and Ctrl+K comes back to the box. Paste the CID of a
@@ -75,9 +79,9 @@ npm run dev        # http://localhost:5173
 ```
 
 Revival opens on the map: every draft in your drafts folder or opened before, and every package pinned in your node, each a
-closed box (one draft alone is opened). Opening it only reads. Anything else is opened or made from
-**+ Open or create**, in the left column: **Open a draft folder…** and choose one in the folder picker (draft
-folders are marked draft), press **Open the samples**, or make a **New draft**. Open as many folders as you like: each is a
+closed box (one draft alone is opened). Opening it only reads. For anything else, right-click where there is
+nothing, in the tree or on the map: **Open a draft folder…** to choose one in the folder picker (draft folders are marked
+draft), **Open the samples**, or **New draft**. Open as many folders as you like: each is a
 draft, beside the others. You never type a path: every folder, the drafts folder too, is chosen in the
 folder picker, which starts in your home folder and can make a new folder.
 
@@ -93,8 +97,8 @@ node, and to list drafts and the folders the folder picker shows, so it needs `n
 ## Your own folders
 
 A folder Revival opens is a DPM project (`dpm init` makes one), with its dependencies installed (`dpm install`).
-**New draft** makes one for you, in your drafts folder. A new draft has no modules yet: **+ New module** adds one,
-named as you like. Write in Revival or in your editor (module `A.B` is the file `A/B.ul`): either way, it is the
+**New draft** makes one for you, in your drafts folder. A new draft has no modules yet: right-click it, and
+**Create module under this** makes one, named as you like. Write in Revival or in your editor (module `A.B` is the file `A/B.ul`): either way, it is the
 files on disk. Revival keeps the draft's `unilog.json` listing its modules, so that `unilog check` checks them.
 
 A draft becomes a package when you **Pack** it: its CID is what others depend on, and the draft stays open to keep
@@ -172,7 +176,7 @@ bottom of a phone's screen.
 | `src/model/` | Packages, modules, a theorem's place in its file and changes to it, what a change breaks, and refutations. No page code. |
 | `src/session/` | What Revival has open, in memory: loading it with Unilog, checking and saving changes, the IPFS node's packages, and search. No page code. |
 | `src/shell/` | The window: clicks and keys, where the pop-ups go, opening folders, the folder picker, search results and the footer. |
-| `src/map/` | The map, with the left column, the cards and the comparison of a module in several packages. `types.ts` says what its parts tell each other. |
+| `src/map/` | The map, with the tree, the menu of a right-click and the comparison of a module in several packages. `types.ts` says what its parts tell each other. |
 | `src/theorems/`, `src/modules/`, `src/packages/` | What is known of each, its pop-up and its forms. |
 | `src/ui/words.ts` | Propositions in words, laid out as rules, and proofs step by step. |
 | `src/style.css`, `src/styles/` | The styles, one file for each part of the window. |
