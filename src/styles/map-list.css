@@ -148,3 +148,11 @@
 #mapview:has(> #side #form) > :is(#pside, #mside, #mapside) {
     display: none;
 }
+#maplist .ml-unread {
+    margin: 12px 8px 0;
+}
+#maplist .ml-unread button {
+    display: inline;
+    min-height: 0;
+    padding: 0;
+}

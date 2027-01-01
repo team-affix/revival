@@ -47,6 +47,8 @@ export interface MapList {
     allOpen: boolean;
     /** Whether a module can be added to the current draft. */
     canAdd: boolean;
+    /** The packages the node keeps that couldn't be read, and why. */
+    unread?: { cid: string; error: string }[];
 }
 
 /** Whether every word typed is in one of the texts. */
@@ -129,10 +131,15 @@ export function rowsHtml(v: MapList, typed = ''): string {
         words.length ? '' : `<button type="button" class="add" data-act="${act}">+ ${text}</button>`;
     const unfolded = v.allOpen || words.length > 0;
     const all = `<button type="button" class="ml-all" data-act="list-all" aria-expanded="${unfolded}"${words.length ? ' disabled' : ''}>All packages <span>${packages.length}</span> ${unfolded ? '▾' : '▸'}</button>`;
+    const bad = words.length ? [] : (v.unread ?? []);
+    const unread = bad.length
+        ? `<p class="note ml-unread"><span title="${esc(bad.map((u) => `${u.cid}: ${u.error}`).join('\n'))}">${bad.length} package${bad.length === 1 ? '' : 's'} in your node couldn't be read.</span> <button type="button" class="linkish" data-act="node">Try again</button></p>`
+        : '';
     return (
         section('Drafts', drafts, add('open-ws', 'Open or create')) +
         section('Modules, in every package', modules, v.canAdd ? add('new-module', 'New module') : '') +
-        (packages.length ? section(all, unfolded ? packages : [], ' ') : '')
+        (packages.length ? section(all, unfolded ? packages : [], ' ') : '') +
+        unread
     );
 }
 
@@ -326,6 +333,7 @@ export function createMapList({ app, state, data }: MapContext): Part {
                 current: session.mine || undefined,
                 chosen: chosen(),
                 canAdd: !!session.mine && session.isLocal(session.mine),
+                unread: packages.unread,
             });
         },
     };
