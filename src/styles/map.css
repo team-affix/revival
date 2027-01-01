@@ -1,0 +1,12 @@
+/* The map: src/map/graph.ts. */
+#map {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+#mapcanvas {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    position: relative;
+}

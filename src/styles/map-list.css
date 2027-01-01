@@ -1,0 +1,5 @@
+/* The left column of the map: src/map/list.ts. */
+#maplist {
+    overflow: auto;
+    padding: 0 10px;
+}

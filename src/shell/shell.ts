@@ -1,6 +1,7 @@
 // Revival's window: it makes the session and the pages, moves between them, and sends each click and key to the page
 // it belongs to. Everything about a theorem (whether it checks, axiom or inference, what it proves, what it rests on)
 // comes from Unilog; the pages draw it and edit it.
+import { createMapPage } from '../map/page';
 import type { Host } from '../model/packages';
 import { createModulesView } from '../modules/view';
 import { createPackagesData } from '../packages/data';
@@ -23,9 +24,12 @@ import { createTip } from './tip';
 
 export function startApp(host: Host): void {
     const state = createState();
+    // The one page (src/map/) is shown instead of the other three while the address ends in ?map.
+    const onMap = new URLSearchParams(location.search).has('map');
     // The parts below need each other: what is made first calls what is made later only once everything is.
     const nav: Nav = {
         go(to) {
+            if (map) return map.go(to);
             if (to.view === 'theorems') return theorems.go(to);
             if (to.view === 'packages') {
                 if (state.view === 'packages') return packagesPage.choose(to.pkg);
@@ -63,17 +67,27 @@ export function startApp(host: Host): void {
     const modules = createModulesView(app, tip);
     const packagesPage = createPackagesView(app, tip);
     const packagesForms = createPackagesForms(app, picker, packagesPage);
+    const map = onMap
+        ? createMapPage(app, data, {
+              theorem: () => theorems.renderSide(),
+              module: modules.choose,
+              redrawModule: modules.renderSide,
+              package: packagesPage.choose,
+              redrawPackage: packagesPage.renderSide,
+              intoProof: (key) => theorems.forms.pick(key, false),
+              start: () => start.draw(),
+              formDrawn: () => theorems.forms.drawn(),
+          })
+        : undefined;
+    if (map) moveToMap();
     const pages = { beliefs: theorems, modules, packages: packagesPage };
 
     const opening = createOpen(app, picker, theorems.forms.openNew);
-    const start = createStart(app);
+    const start = createStart(app, map && (() => map.empty()));
     const results = createResults(app, data.writing, start.drafts);
     const footer = createFooter(app, results);
-    const { pops, shown } = createPopups(app, data, theorems.alsoPops, {
-        tgraph: theorems.view.tgraph,
-        pgraph: packagesPage.pgraph,
-        mgraph: modules.mgraph,
-    });
+    const graphs = { tgraph: theorems.view.tgraph, pgraph: packagesPage.pgraph, mgraph: modules.mgraph };
+    const { pops, shown } = createPopups(app, data, theorems.alsoPops, graphs, map);
     const acts: Acts = {
         ...opening.acts,
         ...results.acts,
@@ -82,6 +96,7 @@ export function startApp(host: Host): void {
         ...packagesPage.acts,
         ...packagesForms.acts,
         'all-packages': () => showAsked('packages'),
+        ...map?.acts,
         cancel: () => {
             theorems.forms.closeForm();
             start.draw(); // a drafts folder may have been chosen in the form
@@ -93,6 +108,10 @@ export function startApp(host: Host): void {
      * change of what it shows (`fit`) frames it afresh.
      */
     function setView(v: View, fit = false) {
+        if (map) {
+            state.view = 'map';
+            return render(fit);
+        }
         state.view = v;
         $('v-beliefs').classList.toggle('on', v === 'beliefs');
         $('v-modules').classList.toggle('on', v === 'modules');
@@ -107,9 +126,18 @@ export function startApp(host: Host): void {
     function render(fit = false) {
         document.body.classList.toggle('nothing-open', !session.mine);
         $('new-btn').title = session.mine ? '' : 'Theorems are written in a draft: this starts one';
-        pages[state.view].render(fit);
-        if (state.view !== 'beliefs') theorems.view.renderScopes(); // the left column is the same on every page
+        shownPage().render(fit);
+        if (!map && state.view !== 'beliefs') theorems.view.renderScopes(); // the left column is the same on every page
         start.draw();
+    }
+    const shownPage = () => (state.view === 'map' ? map! : pages[state.view]);
+    /** The one page has the other pages' pop-ups and first screen in it, and takes their place. */
+    function moveToMap() {
+        for (const id of ['scopes', 'beliefs', 'modules', 'packages']) $(id).hidden = true;
+        document.querySelector<HTMLElement>('.views')!.hidden = true;
+        for (const id of ['mapview', 'maplist']) $(id).hidden = false;
+        $('mapcanvas').prepend($('start'), $('unread'));
+        $('mapview').append($('side'), $('pside'), $('mside'));
     }
     /** Modules or Packages, and what the node keeps, asked again: `dpm pack` in a terminal, say, may have changed it. */
     function showAsked(v: 'modules' | 'packages') {
@@ -140,8 +168,9 @@ export function startApp(host: Host): void {
     function redraw(fit = false) {
         if (state.form) return start.draw(); // it is under the form
         // In the packages panel too (a rebase, a draft from a package): then only the graph is drawn.
-        if (document.querySelector('#pside form')) packagesPage.renderPkgGraph(false);
-        else render(fit);
+        if (!document.querySelector('#pside form')) render(fit);
+        else if (map) map.drawUnder();
+        else packagesPage.renderPkgGraph(false);
     }
 
     /** Whether the form that is open is as it was when it opened. */
@@ -187,6 +216,7 @@ export function startApp(host: Host): void {
         if (of && dataset.act && dataset.act !== 'unchoose')
             theorems.view.setChosen([...data.chosen().filter((k) => k !== of), of]);
         if (dataset.act) return acts[dataset.act]?.(t);
+        if (map?.click(t)) return;
         // The left column, from another page: a module is found in the modules' own graph; the rest is on Theorems.
         if (state.view !== 'beliefs' && t.closest('#scopes') && (dataset.ws || dataset.scope)) {
             if (state.view === 'modules' && dataset.scope === 'module')
@@ -241,7 +271,7 @@ export function startApp(host: Host): void {
             // Puts away what a pop-up shows, but never a form in it.
             const pop = pops.find(shown);
             if (!pop || state.form || pop.querySelector('form')) return;
-            pages[state.view].close();
+            shownPage().close();
             leavePop();
         }
     });
