@@ -207,7 +207,7 @@ fresh("doesn't call a draft packed once it has changed since", async ({ page }) 
         })
         .toBe(true);
 });
-/** Shows the panel of the belief set being worked in, if it isn't shown already. */
+/** Shows the panel of the draft being worked in, if it isn't shown already. */
 async function setPanelOpen(page: Page) {
     if (!(await page.locator('#pside [data-act="pack"]').isVisible())) await setPanel(page);
     await expect(page.locator('#pside [data-act="pack"]')).toBeVisible();

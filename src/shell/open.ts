@@ -90,7 +90,7 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
 
     // ---------- Opening and closing ----------
 
-    /** Opens folders, each as a belief set beside the others, and works in the first. */
+    /** Opens folders, each beside the others, and works in the first. */
     function show(names: string[], sample = false) {
         for (const n of names) {
             state.opened.add(n);

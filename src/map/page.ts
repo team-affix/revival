@@ -8,6 +8,7 @@ import type { Acts, App, Target } from '../shell/page';
 import { pkgOf } from '../session/session';
 import type { TheoremsData } from '../theorems/data';
 import { $ } from '../ui/html';
+import { modulesAbove } from '../model/modules';
 import { createMapCards } from './cards';
 import { createCompare } from './compare';
 import { createMapData } from './data';
@@ -80,20 +81,29 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         else redrawPopup(); // it says whether its box is open
         draw();
     }
-    /** Opens a box, and the package it is in. A package with one module opens that with it. */
+    /** Opens a box, and the modules and the package it is in. A package with one module opens that with it. */
     function openBox(key: Key) {
         const { k, pkg } = parseKey(key);
         if (k === 't') return;
         open.add(key).add(pkgKey(pkg));
+        if (k === 'm') for (const m of above(key)) open.add(m);
         if (!session.isLocal(pkg)) void packages.getMissing(pkg); // once: and it is drawn again when it has come
         const only = k === 'p' ? session.modulesOf(pkg) : [];
         if (only.length === 1) open.add(modKey(pkg, only[0]!));
+    }
+    /** The modules a module is nested in. */
+    function above(module: Key): Key[] {
+        const { pkg, ...m } = parseKey(module);
+        const names = new Set(session.known(pkg) ? session.modulesOf(pkg) : []);
+        return 'name' in m ? modulesAbove(m.name, names).map((n) => modKey(pkg, n)) : [];
     }
     const moduleOf = (theorem: string) => theorem.slice(0, theorem.lastIndexOf('.'));
     function within(key: Key, box: Key): boolean {
         const [a, b] = [parseKey(key), parseKey(box)];
         if (a.pkg !== b.pkg || a.k === 'p') return false;
-        return b.k === 'p' || (a.k === 't' && b.k === 'm' && moduleOf(a.name) === b.name);
+        if (b.k !== 'm') return b.k === 'p';
+        const module = modKey(a.pkg, a.k === 't' ? moduleOf(a.name) : a.name);
+        return (a.k === 't' && module === box) || above(module).includes(box);
     }
     function closeAll() {
         open.clear();
@@ -171,7 +181,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function pickAlso(keys: Key[], on?: boolean) {
         if (state.form) return;
         const was = at.picked?.k === 'one' && at.picked.key.startsWith('t:') ? [...at.also, at.picked.key] : [];
-        /** Whether it is in the belief set looked at: only its theorems are picked together. */
+        /** Whether it is in the draft looked at: only its theorems are picked together. */
         const joins = (k: Key) => {
             const to = parseKey(k);
             const d = to.k === 't' && currentLoad().byKey.get(to.name);
@@ -215,7 +225,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         if (what.k === 'one') {
             const to = parseKey(what.key);
             if (to.k === 't') openBox(modKey(to.pkg, moduleOf(to.name)));
-            else if (to.k === 'm') openBox(pkgKey(to.pkg));
+            else if (to.k === 'm') openBox(above(what.key)[0] ?? pkgKey(to.pkg));
         }
         choose(what);
         if (at.tab === 'list') at.tab = 'map';

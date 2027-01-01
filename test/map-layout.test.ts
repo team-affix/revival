@@ -20,6 +20,7 @@ const box = (pkg: string, depth: number | null, counts: number[]): PackageBox =>
         key: modKey(pkg, `M${m}`),
         name: `M${m}`,
         count,
+        names: [],
         imports: [],
         open: false,
         theorems: Array.from({ length: count }, (_, i) => ({
