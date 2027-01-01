@@ -12,7 +12,7 @@ identity counts toward anything.
 - **Revival is a desktop application, not a site.** You install it and it runs on your computer, on top of
   the same DPM, IPFS node and Unilog you would use from the command line. It is the friendly face of those
   tools: it shows what they find and does what you'd otherwise type. Your computer is a full IPFS peer, so it
-  can publish, keep copies and check everything itself. There is no Revival server.
+  can publish, pin and check everything itself. There is no Revival server.
 - **Every debate move is a DPM package.** Beliefs, arguments, attacks and revisions are packages that depend
   on the packages they answer, by CID. There is no debate database. A debate is the graph that packages
   form by citing each other.

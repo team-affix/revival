@@ -3,7 +3,7 @@
 //
 //   1. Packs each package in samples/sources/, dependencies first (`dpm pack`), after writing its dpm.json with
 //      the CIDs of what it depends on, and its unilog.json.
-//   2. In each belief set in samples/sets/, writes dpm.json and unilog.json, then runs `dpm install`, which fetches
+//   2. In each draft in samples/sets/, writes dpm.json and unilog.json, then runs `dpm install`, which fetches
 //      the whole tree into deps/<cid>/.
 //   3. Gets each package in "pinned" into samples/pinned/<cid>/ (`ipfs get`): it stands in for what your IPFS node
 //      holds, until Revival talks to Kubo itself.
@@ -79,7 +79,7 @@ try {
     };
     Object.keys(plan.packages).forEach(pack);
 
-    // 2. Belief sets, with their dependencies installed.
+    // 2. Drafts, with their dependencies installed.
     for (const [set, labels] of Object.entries(plan.sets)) {
         const dir = path.join(SAMPLES, 'sets', set);
         fs.rmSync(path.join(dir, 'deps'), { recursive: true, force: true });

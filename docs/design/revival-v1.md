@@ -207,7 +207,7 @@ name, whichever packages hold it, then the packages, with one filter over all of
 (Pack, Dependencies, Close). There are no hints under the map. A thin footer says one thing: whether the IPFS node the `dpm` command
 talks to answers, and where it is, checked every few seconds. The sketch above is older, and fuller than this.
 
-- **Left: what to show.** Scopes, so that a large belief set stays readable:
+- **Left: what to show.** Scopes, so that a large draft stays readable:
   - **The whole set** (its name): everything in the package and its dependencies, grouped by package and
     module. This is the default. It isn't called "what I believe": a package can just as well be someone else's
     position, written out to steelman it.
@@ -392,10 +392,9 @@ Version 1 finds conflicts without a prover:
 Each conflict shows the statements involved, side by side, with their stance buttons: *"These can't all be
 true. Change one?"* You can leave a conflict as it is. Revival marks it and never refuses a stance.
 
-### Belief sets side by side
+### Drafts side by side
 
-One Revival window can hold several belief sets: a belief set is a package together with everything it depends
-on. Each is a package folder somewhere on your computer, and Revival is a view into its source. Your own is one;
+One Revival window can show several drafts, each with everything it depends on. Each is a package folder somewhere on your computer, and Revival is a view into its source. Your own is one;
 another can be someone else's, opened to look for what's wrong with it. Revival opens them all the same way and
 doesn't know which is yours: you do. Seeing them next to each other, in one window, is the
 point: you reason about other people's beliefs and your own at the same time, and faults in theirs can show you
@@ -539,7 +538,7 @@ draft** and **Open the samples**, and the packages pinned in your IPFS node, or 
 **+ Open or create**, at the end of the list of drafts, opens or makes anything at any time, and it offers:
 
 - **Open a draft folder…:** a draft on disk, chosen in the folder picker, which marks each draft folder. Further packages open beside it,
-  each in a box of its own ([above](#belief-sets-side-by-side)).
+  each in a box of its own ([above](#drafts-side-by-side)).
 - **New draft:** a new package folder, made in your drafts folder ([below](#drafts-and-packages-made-from-packages)).
 - **Open the samples.**
 
@@ -560,7 +559,7 @@ in your IPFS node. The browser remembers your drafts folder, which drafts you op
 
 ### Drafts, and packages made from packages
 
-A **draft** is a package being written: a package folder on this computer, the root of an open belief set,
+A **draft** is a package being written: a package folder on this computer, the root of its tree,
 which has no CID until it is packed. Every open set has one, drawn as a box on the map.
 
 - **New draft** makes a folder in your **drafts folder** (which you choose once; the browser remembers it): a
@@ -694,7 +693,7 @@ Not in version 1. When it comes:
 - AI of any kind.
 - Proof search beyond simple steps.
 - Indexes, and finding replies to a statement.
-- Topic maps and live debates (in [the Revival experience](revival-experience.md)). Belief sets side by side
+- Topic maps and live debates (in [the Revival experience](revival-experience.md)). Drafts side by side
   are the start of comparing worldviews.
 - Identity, following and feeds.
 - Readings for symbols, and glosses.

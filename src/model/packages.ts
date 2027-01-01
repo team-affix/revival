@@ -20,7 +20,7 @@ export const CID_END = 8;
  */
 export const shortCid = (cid: string): string => `…${cid.slice(-CID_END)}`;
 
-/** A package folder on this computer, opened as a belief set. It isn't published, so its folder name stands for it. */
+/** A package folder on this computer, opened as a draft. It isn't published, so its folder name stands for it. */
 export interface Folder {
     name: string;
     /** Where it is on disk. */
@@ -148,7 +148,7 @@ export interface FolderList {
 export interface Host {
     /** Reads a package folder, by its path on this computer. */
     open(path: string): Promise<Opened>;
-    /** A fresh copy of the sample folders, and the packages that stand in for those an IPFS node holds. */
+    /** A fresh copy of the sample folders, and the packages that stand in for those pinned in an IPFS node. */
     samples(): Promise<{ folders: Opened[]; pinned: Package[] }>;
     /** Calls `changed` with a folder's path whenever a file in it changes on disk. */
     watch(changed: (path: string) => void): void;
