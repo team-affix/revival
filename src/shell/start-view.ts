@@ -2,51 +2,26 @@
 // What it says is in start.ts; here it is given what there is, and drawn again as more is found.
 import { $ } from '../ui/html';
 import type { App } from './page';
-import { draftsArea } from './picker';
-import { startScreen, type Start } from './start';
+import { startScreen, type StartDraft } from './start';
 
-export function createStart({ host, session }: App, mapEmpty: () => boolean) {
-    // The drafts in the drafts folder, as last listed: which folder that was, what is in it, or why it can't be read.
-    let listed: { area: string; drafts: Start['drafts']; error?: string } = { area: '', drafts: [] };
+/** `drafts`: those Revival knows that aren't on the map. */
+export function createStart({ session, state }: App, showing: () => boolean, drafts: () => StartDraft[]) {
     let drawn = '';
 
-    const showing = () => mapEmpty();
-
-    /** Lists the drafts folder again. An answer about a folder that is no longer the drafts folder is dropped. */
-    async function list(area: string) {
-        let now: typeof listed;
-        try {
-            now = { area, drafts: await host.drafts(area) };
-        } catch (e) {
-            now = { area, drafts: [], error: (e as Error).message };
-        }
-        if (listed.area !== area) return;
-        listed = now;
-        if (showing()) write();
-    }
-
-    /** Shows it, or puts it away. The drafts are listed again each time it comes back, or their folder changes. */
+    /** Shows it, or puts it away. */
     function draw() {
         const el = $('start');
-        const was = !el.hidden;
         el.hidden = !showing();
-        if (el.hidden) {
-            el.innerHTML = drawn = '';
-            return;
-        }
-        const area = draftsArea();
-        const other = area !== listed.area;
-        if (other) listed = { area, drafts: [] };
-        write();
-        if (area && (other || !was)) void list(area);
+        if (el.hidden) el.innerHTML = drawn = '';
+        else write();
     }
 
     function write() {
         const el = $('start');
         const { node } = session;
         const html = startScreen({
-            drafts: listed.drafts,
-            draftsError: listed.error,
+            drafts: drafts(),
+            draftsError: state.noDrafts,
             packages: (node?.packages ?? []).map(({ cid, deps }) => ({ cid, deps, modules: session.modulesOf(cid) })),
             node: !node ? 'asking' : 'unlisted' in node && node.unlisted ? 'unlisted' : node.error ? 'silent' : 'ok',
             api: node?.api,
@@ -65,7 +40,5 @@ export function createStart({ host, session }: App, mapEmpty: () => boolean) {
                 .find((b) => b.dataset.act === on.act && b.dataset.path === on.path && b.dataset.pkg === on.pkg)
                 ?.focus();
     }
-    /** The drafts in the drafts folder, as last listed. */
-    const drafts = () => listed.drafts;
-    return { draw, drafts };
+    return { draw };
 }

@@ -101,7 +101,7 @@ function sizeModule(m: ModuleBox, touch: boolean): SizedModule {
 }
 
 /** What an open box says besides what is in it: why a package can't be read, or what is wrong with a draft. */
-export const hasNote = (p: PackageBox) => p.read.k !== 'ok' || !!p.problem;
+export const hasNote = (p: PackageBox) => p.read.k !== 'ok' || !!p.problem || !!p.lost;
 
 /** An open package: its modules in rows. */
 function sizePackage(p: PackageBox, touch: boolean) {

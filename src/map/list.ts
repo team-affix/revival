@@ -49,6 +49,8 @@ export interface MapList {
     canAdd: boolean;
     /** The packages the node keeps that couldn't be read, and why. */
     unread?: { cid: string; error: string }[];
+    /** Why the drafts folder couldn't be read, so that the drafts in it aren't here. */
+    noDrafts?: string;
 }
 
 /** Whether every word typed is in one of the texts. */
@@ -136,7 +138,13 @@ export function rowsHtml(v: MapList, typed = ''): string {
         ? `<p class="note ml-unread"><span title="${esc(bad.map((u) => `${u.cid}: ${u.error}`).join('\n'))}">${bad.length} package${bad.length === 1 ? '' : 's'} in your node couldn't be read.</span> <button type="button" class="linkish" data-act="node">Try again</button></p>`
         : '';
     return (
-        section('Drafts', drafts, add('open-ws', 'Open or create')) +
+        section(
+            'Drafts',
+            drafts,
+            (v.noDrafts && !words.length
+                ? `<p class="note bad ml-unread" role="status">Your drafts folder can't be read: ${esc(v.noDrafts)}</p>`
+                : '') + add('open-ws', 'Open or create'),
+        ) +
         section('Modules, in every package', modules, v.canAdd ? add('new-module', 'New module') : '') +
         (packages.length ? section(all, unfolded ? packages : [], ' ') : '') +
         unread
@@ -284,8 +292,11 @@ export function createMapList({ app, state, data }: MapContext): Part {
             return { id, title, nickname, color: session.colorOf(id), modules: session.modulesOf(id) };
         };
         const drafts = session.open.map((id) => {
-            const problem = session.isLocal(id) ? session.onDisk(id).problems[0] : undefined;
-            const trouble = problem && `It doesn't check: ${clean(problem.message)}`;
+            const lost = session.isLocal(id) && session.local(id).lost;
+            const problem = session.problemsOf(id)[0];
+            const trouble = lost
+                ? `Its folder can't be read: ${lost}`
+                : problem && `It doesn't check: ${clean(problem.message)}`;
             return { ...box(id), draft: true, count: counts.get(id), trouble };
         });
         const trees = session.open.map((id) => [id, new Set(session.treeOf(id))] as const);
@@ -334,6 +345,7 @@ export function createMapList({ app, state, data }: MapContext): Part {
                 chosen: chosen(),
                 canAdd: !!session.mine && session.isLocal(session.mine),
                 unread: packages.unread,
+                noDrafts: app.state.noDrafts,
             });
         },
     };

@@ -93,7 +93,7 @@ export function createMapCards({ app, state, data, act }: MapContext): Drawn {
         const rel = new Map<Key, 'rests on' | 'uses it'>();
         const at = parseKey(key);
         if (at.k !== 't') return rel;
-        const held = session.open.map(session.loadOf).filter((L) => L.names.includes(at.pkg));
+        const held = session.open.filter((r) => session.treeOf(r).includes(at.pkg)).map(session.loadOf);
         for (const L of held.length ? held : [session.browseLoad(at.pkg)]) {
             const d = L.byKey.get(at.name);
             if (!d || pkgOf(d) !== at.pkg) continue;
@@ -140,7 +140,11 @@ export function createMapCards({ app, state, data, act }: MapContext): Drawn {
         const packages = data.packages();
         for (const p of packages) {
             const head = packageHead(p);
-            const why = p.open ? (p.problem ? `<p class="note bad">${esc(p.problem)}</p>` : parts.unread(p.pkg)) : '';
+            const why = p.open
+                ? p.lost || p.problem
+                    ? `<p class="note bad">${esc(p.lost ?? p.problem!)}</p>`
+                    : parts.unread(p.pkg)
+                : '';
             put(p.key, 'box', [head, why], () => head + why);
             if (!p.open) continue;
             for (const m of p.modules)

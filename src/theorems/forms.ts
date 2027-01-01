@@ -24,7 +24,7 @@ import type { TheoremsData } from './data';
 import type { TheoremsPopup } from './popup';
 
 export function createTheoremsForms({ session, state, nav }: App, data: TheoremsData, { renderSide }: TheoremsPopup) {
-    const { check, cidOf, editable, fileOfModule, isLocal, loadOf, modulesOf, onDisk, save, titleOf } = session;
+    const { check, cidOf, editable, fileOfModule, isLocal, modulesOf, onDisk, save, titleOf } = session;
     const { currentLoad, knownAtoms, wantedImports, writing } = data;
 
     // ---------- The form that is open, and those put away ----------
@@ -56,6 +56,28 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     const drop = (w: Writing) => {
         if (aside.includes(w)) aside.splice(aside.indexOf(w), 1);
     };
+    /** Which draft a new theorem or module goes in, when there are several to choose from. */
+    const draftField = () => {
+        const all = session.writable();
+        return all.length < 2
+            ? ''
+            : `<label for="f-draft">Draft</label><select id="f-draft">${all.map((r) => `<option${r === session.mine ? ' selected' : ''}>${esc(titleOf(r))}</option>`).join('')}</select>`;
+    };
+    /** Has the form that is open write to the draft chosen in it. What was typed stays. */
+    function moveForm(again: () => void) {
+        const r = field('f-draft').value;
+        const was = [...$('form').querySelectorAll<HTMLInputElement>('input, textarea')].map((i) => [i.id, i.value]);
+        end(); // what it says goes in the new one: it isn't put away
+        nav.activate(r);
+        again();
+        for (const [id, value] of was) {
+            const el = document.getElementById(id!);
+            if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)
+                if (id !== 'f-module') el.value = value!;
+        }
+        recheck();
+        field('f-draft').focus();
+    }
     /** The form just drawn is the one that is open. */
     function begin(editing: Editing | null = null) {
         const el = $('form');
@@ -148,8 +170,9 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     // ---------- New module ----------
 
     /** Adding a module to this package: a new file, named by its module name, with an optional description. */
-    function openModuleForm() {
-        const back = waiting((w) => w.form.mode === 'module');
+    function openModuleForm(again = false) {
+        // One moved here from another draft is that one still, whatever waits here.
+        const back = !again && waiting((w) => w.form.mode === 'module');
         if (back) return bringBack(back);
         if (state.form?.mode === 'module') return field('m-name').focus();
         putAway();
@@ -159,6 +182,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
       <div class="side-head"><h2>New module in ${esc(titleOf(session.mine))}</h2><button type="button" class="x" data-act="hide-form" aria-label="Close">×</button></div>
       ${none ? '<p class="reading">Theorems are written in modules. This package has none yet.</p>' : ''}
+      ${draftField()}
       <label for="m-name">Name</label>
       <input id="m-name" placeholder="Stances">
       <p class="reading" id="m-file"></p>
@@ -169,6 +193,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         <button type="submit" class="primary" id="m-add" disabled>Add module</button></div></div>
     </form>`;
         $('form').addEventListener('input', checkModuleForm);
+        document.getElementById('f-draft')?.addEventListener('change', () => moveForm(() => openModuleForm(true)));
         $('form').addEventListener('submit', (e) => {
             e.preventDefault();
             void addModule();
@@ -266,14 +291,14 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
 
     /** New theorem, in the set being worked in (or, when browsing outside every set, in the first open one). */
     function openNew() {
-        if (!session.open.length) return; // nothing to write in: + Open or create first
+        if (!session.mine) return; // nothing to write in: + Open or create first
         if (open && state.form?.mode === 'new') {
             nav.render();
             return field('f-name').focus();
         }
         if (!editable()) {
-            const t = session.open.find(isLocal) || session.first;
-            loadOf(t);
+            const [t] = session.writable();
+            if (!t) return;
             nav.activate(t);
             nav.render();
         }
@@ -329,6 +354,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
       <div id="f-imports"></div>
       <label for="f-desc">Description <span>optional, kept as a comment above it</span></label>
       <textarea id="f-desc" rows="2" placeholder="What it means, in your words"></textarea>
+      ${mode === 'new' ? draftField() : ''}
       <label for="f-module">Module</label>
       ${!d && !mods.length ? `<input id="f-module" value="${esc(firstModule())}">` : d ? `<p class="fixed" id="f-module" data-value="${esc(d.module)}">${esc(d.module)} <span>${esc(localPath(d.file))}</span></p>` : `<select id="f-module">${mods.map((m) => `<option${m === curMod ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`}
       <div id="f-symbols"></div>
@@ -354,6 +380,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
             field('f-desc').value = from.desc;
         }
         $('form').addEventListener('input', checkForm);
+        document.getElementById('f-draft')?.addEventListener('change', () => moveForm(() => openForm('new')));
         $('form').addEventListener('submit', (e) => {
             e.preventDefault();
             void saveForm();

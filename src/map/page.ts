@@ -7,7 +7,8 @@
 import type { Acts, App, Target } from '../shell/page';
 import { pkgOf } from '../session/session';
 import type { TheoremsData } from '../theorems/data';
-import { $, esc } from '../ui/html';
+import { $ } from '../ui/html';
+import { setShowsAll, showsAll } from '../shell/remembered';
 import { createMapCards } from './cards';
 import { createCompare } from './compare';
 import { createMapData } from './data';
@@ -56,11 +57,9 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         open,
         picked: null,
         also: [],
-        all: false,
+        all: showsAll(),
     };
     const data = createMapData(session, packages, at);
-    /** The drafts that were open when it was last drawn: one opened since has its boxes opened. */
-    let drafts: string[] = [];
 
     const act: MapActions = { toggle, closeAll, showAll, pick, pickAlso, go, setTab };
     const context = { app, state: at, data, act };
@@ -102,6 +101,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     }
     function showAll(on: boolean) {
         at.all = on;
+        setShowsAll(on);
         draw();
         graph.refit();
     }
@@ -144,7 +144,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
             lookIn(to.pkg, to.name);
             state.sel = to.name;
         }
-        if (to?.k === 'p' && session.open.includes(to.pkg) && to.pkg !== session.mine) nav.activate(to.pkg);
+        if (to?.k === 'p' && session.writable().includes(to.pkg) && to.pkg !== session.mine) nav.activate(to.pkg);
         data.stale();
         if (!state.form) popups.theorem();
         popups.module(to?.k === 'm' ? `${to.pkg}::${to.name}` : null);
@@ -246,8 +246,8 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     // ---------- Drawing ----------
 
     function render(fit = false) {
-        const added = session.open.filter((d) => !drafts.includes(d));
-        drafts = [...session.open];
+        const added = session.open.filter((d) => state.opened.has(d));
+        state.opened.clear();
         for (const d of added) openDraft(d);
         for (const k of open) if (!session.known(parseKey(k).pkg)) open.delete(k);
         data.stale();
@@ -308,7 +308,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         const tab = (to: Tab, says: string) =>
             `<button type="button" data-act="map-tab" data-tab="${to}"${(at.tab === 'list' ? 'map' : at.tab) === to ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}>${says}</button>`;
         const html =
-            `<button type="button" class="switch" role="switch" data-act="show-all" aria-checked="${at.all}"${n ? '' : ' disabled'}>${esc(`Show all ${n} package${n === 1 ? '' : 's'}`)}</button>` +
+            `<button type="button" class="switch" role="switch" data-act="show-all" aria-checked="${at.all}"${n ? '' : ' disabled'}>${n || session.node ? `Show all ${n} package${n === 1 ? '' : 's'}` : 'Show all packages'}</button>` +
             `<button type="button" class="ghost small" data-act="close-all"${open.size ? '' : ' disabled'}>Close all</button><span class="grow"></span>` +
             `<div class="filters">${tab('map', 'Map')}${tab('cards', 'Cards')}</div>`;
         if (html === head) return;
@@ -376,8 +376,8 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         go: goTarget,
         click,
         graph,
-        /** Nothing is open and nothing is on the map: the first screen is there instead. */
-        empty: () => !session.mine && !at.all && !data.packages().length,
+        /** Nothing is on the map: the first screen is there instead. */
+        empty: () => !data.packages().length,
         /** Draws the map, and leaves the pop-ups as they are: there is a form in one. */
         drawUnder: draw,
         /** What a theorem's pop-up stands beside, or that of whatever else is picked. */

@@ -30,6 +30,8 @@ export interface Folder {
     files: Files;
     /** The "roots" of its unilog.json: where the unilog command looks for modules. Left out when it says none. */
     roots?: string[];
+    /** Why it can't be read, when it can't: it was moved, say. Then nothing is known of what is in it. */
+    lost?: string;
 }
 
 /** A folder as it was read from disk, with every package installed in its deps/. */

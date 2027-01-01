@@ -91,8 +91,11 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         };
         step(start);
     }
-    /** Shows all of these, no larger than `most`; if they'd be smaller than `least`, from their top left. */
-    function frame(keys: Key[], least: number, { most = 1, gently = false, now: atOnce = false } = {}) {
+    /**
+     * Shows all of these, no larger than `most`; if they'd be smaller than `least`, from their top left. Or from there
+     * however few they are, in the `corner`.
+     */
+    function frame(keys: Key[], least: number, { most = 1, gently = false, now: atOnce = false, corner = false } = {}) {
         const rs = keys.map((k) => places.get(k)).filter((r) => !!r);
         if (!rs.length || !size.w) return;
         const x = Math.min(...rs.map((r) => r.x)),
@@ -108,7 +111,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         const fit = Math.min((W - 48) / w, (H - 48) / h);
         const s = Math.max(least, Math.min(most, fit));
         const at = (room: number, long: number, from: number) =>
-            (long * s <= room - 32 ? (room - long * s) / 2 : 20) - from * s;
+            (long * s <= room - 32 && !corner ? (room - long * s) / 2 : 20) - from * s;
         const to = { s, x: at(W, w, x), y: at(H, h, y) };
         if (!atOnce) return glide(to);
         cancelAnimationFrame(gliding);
@@ -140,7 +143,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     function fitAll(now = false) {
         framed = true;
         fitted = size;
-        frame(allPackages(), least(), { now });
+        // Until the node answers there is room left beside the drafts, where its packages will be: nothing moves then.
+        frame(allPackages(), least(), { now, corner: state.all && !app.session.node });
     }
     /** Somebody moved the view: it stays as they left it. */
     function taken() {
@@ -175,14 +179,16 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         const name = pkg.nickname ?? pkg.title;
         const isCid = !pkg.draft && !pkg.nickname;
         const modules = pkg.modules.map((m) => m.name).join(', ') || 'No modules yet';
-        const sub = pkg.problem
-            ? "Doesn't check"
-            : pkg.read.k !== 'ok'
-              ? "Can't be read yet"
-              : pkg.nickname
-                ? `${pkg.title} · ${modules}`
-                : modules;
-        const count = pkg.problem ? '!' : pkg.read.k === 'ok' ? pkg.count : '?';
+        const sub = pkg.lost
+            ? "Its folder can't be read"
+            : pkg.problem
+              ? "Doesn't check"
+              : pkg.read.k !== 'ok'
+                ? "Can't be read yet"
+                : pkg.nickname
+                  ? `${pkg.title} · ${modules}`
+                  : modules;
+        const count = pkg.lost || pkg.problem ? '!' : pkg.read.k === 'ok' ? pkg.count : '?';
         return (
             toggleHtml(p, name) +
             `<button type="button" class="map-face" data-act="box-pick" data-box="${esc(p.key)}">${open ? '' : `<span class="map-count">${count}</span>`}<span class="map-who"><b${isCid ? ' class="cid"' : ''}>${esc(name)}</b>${open ? (pkg.nickname ? `<small>${esc(pkg.title)}</small>` : '') : `<small>${esc(sub)}</small>`}</span></button>`
@@ -202,6 +208,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             if (module.theorems.length) return '';
             return module.count || pkg.read.k !== 'ok' ? "Its theorems can't be read yet." : 'No theorems yet.';
         }
+        if (pkg.lost) return `Its folder can't be read. ${esc(pkg.lost)}`;
         if (pkg.problem) return `Doesn't check: ${esc(pkg.problem)}`;
         return hasNote(pkg)
             ? readLine(pkg.read, app.session.cidOf(pkg.pkg))
@@ -238,7 +245,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.classList.toggle('draft', p.pkg.draft);
         el.classList.toggle('current', p.pkg.current);
         el.classList.toggle('unread', p.pkg.read.k !== 'ok');
-        el.classList.toggle('broken', !!p.pkg.problem);
+        el.classList.toggle('broken', !!(p.pkg.lost || p.pkg.problem));
         const html = p.module ? moduleHead(p) : packageHead(p);
         if (html !== d.said) {
             // The keyboard stays on the same button.

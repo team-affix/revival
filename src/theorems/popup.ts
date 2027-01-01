@@ -39,13 +39,22 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
         }
     }
 
+    function dropAlso() {
+        for (const el of alsoPops.values()) el.remove();
+        alsoPops.clear();
+    }
+
     function renderSide(): void {
-        if (state.form) return renderAlso([], currentLoad()); // the form stays as it is while it is open
+        if (state.form) return dropAlso(); // the form stays as it is while it is open
         $('side').scrollTop = 0;
+        if (!state.sel) {
+            dropAlso();
+            return void ($('side').innerHTML = '');
+        }
         const L = currentLoad();
         const keys = chosen();
         renderAlso(keys.length > 1 ? keys.slice(0, -1) : [], L);
-        const d = state.sel ? L.byKey.get(state.sel) : undefined;
+        const d = L.byKey.get(state.sel);
         $('side').innerHTML = d ? theoremPop(d, L, keys.length > 1) : '';
     }
 
@@ -59,7 +68,7 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
         const mine = pkg === session.mine && !browse && editable();
         const contra = d.prop === 'false';
         // Where a copy, or a refutation, can go: the package folders that are open.
-        const targets = session.open.filter(isLocal);
+        const targets = session.writable();
         const link = (k: string) => {
             const x = L.byKey.get(k);
             return `<li><button type="button" data-key="${esc(k)}">${x ? dot(pkgOf(x)) : ''}<span>${x ? reading(x.view || x.prop) : esc(k)}<small>${esc(k)}</small></span></button></li>`;

@@ -79,7 +79,7 @@ export function createModulesData(session: Session, packages: PackagesData) {
 
     /** Every module on this computer, by id: those in the open sets' trees, then those of the packages in none. */
     function modules(): Map<string, ModuleFacts> {
-        const inSets = session.open.flatMap((r) => session.loadOf(r).names);
+        const inSets = session.open.flatMap((r) => session.treeOf(r));
         const out = new Map<string, ModuleFacts>();
         for (const pkg of new Set([...inSets, ...session.packages.map((p) => p.cid)])) {
             const at = treeWith(pkg);

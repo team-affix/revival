@@ -14,6 +14,8 @@ export const createState = () => ({
     pkgSel: null as string | null, // the package picked
     mapPkgs: [] as string[], // the packages open or picked on the map
     boxes: new Set() as ReadonlySet<string>, // the boxes open on the map, by key (src/map/types.ts)
+    opened: new Set<string>(), // the drafts just opened: the map opens their boxes when it is next drawn
+    noDrafts: undefined as string | undefined, // why the drafts folder couldn't be read
     form: null as { mode: FormMode; key?: string } | null, // while a form is open
     lastModule: null as string | null, // where the last theorem or module was added
 });
