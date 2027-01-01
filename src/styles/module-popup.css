@@ -90,18 +90,6 @@ dl.facts.mod-links {
     opacity: 0.5;
     cursor: default;
 }
-/* Over the empty modules graph: why there is nothing in it, and what to do. */
-#mempty {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    width: min(440px, 100% - 32px);
-    height: fit-content;
-    text-align: center;
-}
-#mempty .btn-row {
-    justify-content: center;
-}
 /* Over the modules graph: a draft whose modules the unilog command looks for elsewhere. */
 #mwarn {
     position: absolute;

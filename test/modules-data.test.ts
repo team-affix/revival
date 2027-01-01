@@ -5,7 +5,7 @@ import { createModulesData } from '../src/modules/data';
 import { createPackagesData } from '../src/packages/data';
 import { createSession } from '../src/session/session';
 import type { Nav } from '../src/shell/page';
-import type { UiState } from '../src/shell/state';
+import { createState } from '../src/shell/state';
 
 const cid = (c: string) => `bafybei${c.repeat(52)}`;
 const CORE = cid('a');
@@ -31,13 +31,13 @@ async function app(files: Files | undefined, deps: string[] = [], packages: Pack
     const session = createSession(host, () => undefined);
     session.addPackages(packages);
     const redraw = vi.fn();
-    const state = { view: 'modules' } as UiState;
+    const state = createState();
     const mods = createModulesData(session, createPackagesData(host, session, state, { redraw } as unknown as Nav));
     if (files) session.work(session.takeIn(await calls.open()));
     return { host, calls, session, disk, redraw, mods };
 }
 
-describe('what the Modules page is told', () => {
+describe('what is known of modules', () => {
     it('gives each module what it holds and imports, and never a count of one that could not be read', async () => {
         const files = {
             'Mine.ul': 'import Kant;\n# Why.\nm = Kant.k;\n',
@@ -51,7 +51,6 @@ describe('what the Modules page is told', () => {
         expect(all.get(`${CORE}::Core`)!.reading).toEqual({ k: 'read', axioms: 1, inferences: 1 });
         expect(all.get('mine::Bad')!.reading).toMatchObject({ k: 'broken', line: 1 });
         expect(all.get('mine::Uses')!.reading).toMatchObject({ k: 'blocked', by: { id: 'mine::Bad', name: 'Bad' } });
-        expect([...mods.near(`${KANT}::Kant`, all)].sort()).toEqual([`${CORE}::Core`, 'mine::Mine'].sort());
         expect(mods.view('mine::Mine')).toMatchObject({
             file: 'Mine.ul',
             about: undefined, // the comment is its theorem's

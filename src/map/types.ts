@@ -1,4 +1,4 @@
-// The one page: every package, module and theorem on one map, as boxes inside boxes. What its parts tell each other.
+// What the window shows: every package, module and theorem on one map, as boxes inside boxes. What its parts tell each other.
 //
 // page.ts holds what is open and picked, and is the only one to change it. A part changes nothing itself: it calls an
 // action, and page.ts then draws every part again. Each part is made once, by its own file:
@@ -10,11 +10,11 @@
 //                                 in #mapside
 //
 // page.ts draws the map's head (#maphead: show every package, close all, map or cards) and a phone's tabs (#tabs), and
-// shows a pop-up by asking the page that has it: a theorem's in #side, a module's in #mside, a package's or an open
+// shows a pop-up by asking the part that has it: a theorem's in #side, a module's in #mside, a package's or an open
 // draft's in #pside. Forms are where they always were: in #side and #pside.
 //
-// A button can call for an action by itself, wherever it is, with data-act and data-box or data-module: see mapActs in
-// page.ts. nav.go (src/shell/page.ts) goes to the map too while it is shown, so the old pages' buttons work here.
+// A button can call for an action by itself, wherever it is, with data-act and data-box or data-module: see acts in
+// page.ts. Others go to something with nav.go (src/shell/page.ts), which goes there on the map.
 import type { ReadState } from '../packages/data';
 import type { App } from '../shell/page';
 

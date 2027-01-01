@@ -1,4 +1,4 @@
-// What the one page shows, worked out from the packages: no drawing. What a package holds, how much and what it imports
+// What the map shows, worked out from the packages: no drawing. What a package holds, how much and what it imports
 // are read from its files alone; only the modules whose boxes are open have their theorems loaded.
 import { nicknames } from '../model/nicknames';
 import { outline, resolveImport } from '../model/modules';
@@ -151,7 +151,7 @@ export function createMapData(
         };
     }
 
-    // Several parts ask for the same as the page is drawn: it is worked out once for each time.
+    // Several parts ask for the same as the window is drawn: it is worked out once for each time.
     let boxes: PackageBox[] | null = null;
     const packages = () => (boxes ??= onMap().map(([n, d]) => packageBox(n, d)));
 

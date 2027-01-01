@@ -16,15 +16,9 @@
 <div id="rail">
   <div class="rail-head">
     <div class="brand"><img class="mark" src="/logo.svg" alt="">Revival</div>
-    <nav class="views" aria-label="View">
-      <button id="v-beliefs" class="on" type="button">Theorems</button>
-      <button id="v-modules" type="button">Modules</button>
-      <button id="v-packages" type="button">Packages</button>
-    </nav>
     <button id="new-btn" class="primary" type="button">+ New theorem</button>
   </div>
-  <aside id="scopes" aria-label="What to show"></aside>
-  <aside id="maplist" aria-label="Drafts, modules and packages" hidden></aside>
+  <aside id="maplist" aria-label="Drafts, modules and packages"></aside>
 </div>
 <div id="main">
 <header class="top">
@@ -38,47 +32,18 @@
 
 <div id="banner" role="alert" hidden></div>
 
-<main id="beliefs" class="view">
-  <section id="canvas">
-    <div id="start" hidden></div>
-    <div class="canvas-head">
-      <div class="filters" id="kinds"></div>
-      <div class="filters" id="modes">
-        <button type="button" data-mode="graph" class="on">Graph</button>
-        <button type="button" data-mode="cards">Cards</button>
-      </div>
-    </div>
-    <p id="unread" class="note bad" role="status" hidden></p>
-    <svg id="stage" class="stage" role="img" aria-label="Theorems, linked by the proofs that use them"></svg>
-    <div id="cards" hidden></div>
-  </section>
-  <aside id="side"></aside>
-</main>
-
-<!-- The one page, with ?map at the end of the address: src/map/page.ts moves what it shares with the others into it. -->
-<div id="tabs" hidden></div>
-<main id="mapview" class="view" hidden>
+<div id="tabs"></div>
+<main id="mapview" class="view">
   <section id="mapcanvas">
+    <div id="start" hidden></div>
     <div id="maphead" class="canvas-head"></div>
     <div id="map"></div>
     <div id="mapcards" hidden></div>
   </section>
   <aside id="mapside"></aside>
-</main>
-
-<main id="modules" class="view" hidden>
-  <section id="mcanvas">
-    <svg id="mstage" class="stage" role="img" aria-label="Module graph: every module, in its package"></svg>
-    <div id="mempty" class="empty" hidden></div>
-  </section>
-  <aside id="mside"></aside>
-</main>
-<main id="packages" class="view" hidden>
-  <section id="pcanvas">
-    <svg id="pstage" class="stage" role="img" aria-label="Packages, linked to what they depend on"></svg>
-    <div id="pempty" class="empty" hidden></div>
-  </section>
+  <aside id="side"></aside>
   <aside id="pside"></aside>
+  <aside id="mside"></aside>
 </main>
 </div>
 </div>

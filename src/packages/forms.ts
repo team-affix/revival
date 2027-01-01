@@ -9,14 +9,13 @@ import type { PackageGroup } from './groups';
 import { chosenIn, listActions, packageList, wirePackageList } from './picker';
 import { rebaseAfter, rebaseChoice, rebaseForm, startRebase, wireRebaseForm, type RebaseRun } from './rebase-view';
 
-/** What the forms use of the Packages page. */
+/** What the forms use of the pop-ups of packages (view.ts). */
 interface PackagesPage {
     groups(): PackageGroup[];
     nameOf(cid: string): string;
     /** The last rebase, and what it has come to. */
     run(): RebaseRun | null;
     setRun(to: RebaseRun, show?: boolean): void;
-    renderPkgGraph(fit: boolean): void;
 }
 
 export function createPackagesForms({ session, state, nav, packages: data }: App, picker: Picker, page: PackagesPage) {
@@ -30,7 +29,7 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
     function openPackageForm(dep?: string) {
         nav.putFormAway();
         state.form = { mode: 'package' };
-        if (state.view !== 'beliefs') nav.setView('beliefs');
+        nav.render();
         const name = dep ? `critique-of-${(modulesOf(dep)[0] ?? dep).split('.').pop()!.toLowerCase()}` : '';
         $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
       <div class="side-head"><h2>New draft</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
@@ -92,7 +91,7 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
     /** What an open draft depends on: a list of every package Revival knows, to tick. */
     function openDepsForm(r: string) {
         nav.putFormAway();
-        if (state.view !== 'beliefs') nav.setView('beliefs'); // where the form shows
+        nav.render();
         state.form = { mode: 'deps' };
         $('side').innerHTML = `<form id="form" autocomplete="off">
       <div class="side-head"><h2>What ${esc(titleOf(r))} depends on</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
@@ -135,7 +134,7 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
         (btn as HTMLButtonElement).disabled = true;
         say('', 'Packing…');
         try {
-            // The Packages page shows what was just made.
+            // What was just made is picked.
             state.pkgSel = (await data.pack(r)).cid;
             void nav.askNode();
             nav.render();
@@ -212,9 +211,8 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
             run = rebaseAfter(run, { k: 'error', message: (e as Error).message });
         }
         await nav.askNode(false);
-        if (state.view === 'packages') page.renderPkgGraph(false);
         page.setRun(run);
-        if (state.view === 'map') nav.redraw();
+        nav.redraw();
     }
 
     const acts: Acts = {

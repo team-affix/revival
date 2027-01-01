@@ -1,22 +1,21 @@
-// What the window and its pages know of each other. A page never imports another: it goes there with `nav.go`.
+// What every part of the window is given, and how it goes from one thing to another: with `nav.go`.
 import type { Host } from '../model/packages';
 import type { Session } from '../session/session';
 import type { PackagesData } from '../packages/data';
 import type { Parts } from './parts';
-import type { UiState, View } from './state';
+import type { UiState } from './state';
 
-/** Somewhere to go in the window: a page, and what to show there. */
+/** Something to go to on the map. */
 export type Target =
     /** A package's theorems: all of them, one module's, or one theorem. */
     | { view: 'theorems'; pkg: string; module?: string; key?: string }
     | { view: 'modules'; id: string | null }
     | { view: 'packages'; pkg: string | null };
 
-/** Going from one page to another, and drawing the window again. */
+/** Going to something, and drawing the window again. */
 export interface Nav {
     go(to: Target): void;
-    setView(v: View, fit?: boolean): void;
-    /** Draws the page shown again; `fit` frames its graph afresh. */
+    /** Draws the window again; `fit` frames the map afresh. */
     render(fit?: boolean): void;
     /** Draws Revival again after something arrived. A form stays as it is. */
     redraw(fit?: boolean): void;
@@ -30,17 +29,8 @@ export interface Nav {
     putFormAway(): void;
 }
 
-/** What a button with `data-act` does, by that name. The names are the window's: no two pages use the same one. */
+/** What a button with `data-act` does, by that name. The names are the window's: no two parts use the same one. */
 export type Acts = Record<string, (el: HTMLElement) => void>;
-
-/** One of the three pages. */
-export interface Page {
-    /** Draws it: its graph, framed afresh if `fit`, and its pop-up. */
-    render(fit?: boolean): void;
-    /** Puts away what its pop-up shows. */
-    close(): void;
-    acts: Acts;
-}
 
 /** What every part of the window is given. */
 export interface App {

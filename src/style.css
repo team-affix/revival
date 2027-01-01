@@ -1,7 +1,7 @@
 /* All the styles, in the order they apply: a later file can override an earlier one, so keep the order. */
 @import './styles/base.css';
 @import './styles/shell.css';
-@import './styles/graph.css';
+@import './styles/tip.css';
 @import './styles/popup.css';
 @import './styles/forms.css';
 @import './styles/picker.css';

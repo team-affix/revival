@@ -111,10 +111,7 @@
 }
 @media (max-width: 720px) {
     /* The page scrolls here, so the screen is as long as what is in it. */
-    #canvas:has(#start:not([hidden])) {
-        height: auto;
-        min-height: 72vh;
-    }
+
     #start {
         overflow: visible;
         padding: 28px 16px;

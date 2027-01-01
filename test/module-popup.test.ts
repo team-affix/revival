@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { noModules } from '../src/modules/empty';
 import {
     modulePopup,
     type ModuleImport,
@@ -113,28 +112,10 @@ describe('the module pop-up', () => {
     });
 });
 
-describe('a Modules page with nothing in it', () => {
-    const node = { api: 'http://127.0.0.1:5001' };
-    it('says why, and gives something to do', () => {
-        expect(noModules({ node: null, packages: 0 })).toContain('Looking in your IPFS node…');
-        expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain(node.api);
-        expect(noModules({ node: { ...node, error: 'refused' }, packages: 0 })).toContain('data-act="node"');
-        expect(noModules({ node: { ...node, error: 'x', unlisted: 'no pin/ls' }, packages: 0 })).toContain(
-            "answers, but doesn't let Revival list",
-        );
-        expect(noModules({ node, packages: 0 })).toContain('keeps no packages yet');
-        expect(noModules({ node, packages: 1 })).toContain('The only package here holds no modules');
-        expect(noModules({ node, packages: 3 })).toContain('None of the 3 packages here holds any modules');
-        expect(noModules({ node, packages: 3 })).toContain('data-act="open-ws"');
-        expect(noModules({ node, packages: 3, draft: 'notes' })).toContain('data-act="new-module"');
-    });
-});
-
 describe('the module pop-up, on the map', () => {
     it('opens or closes its box, in place of going to its theorems', () => {
         expect(text(view({ open: false }))).toContain('Open it');
         expect(text(view({ open: true }))).toContain('Close it');
-        expect(text(view({ open: false }))).not.toContain('Show its theorems');
     });
     it("doesn't offer to open what has nothing in it to show", () => {
         expect(text(view({ open: false, reading: { k: 'read', axioms: 0, inferences: 0 } }))).not.toContain('Open it');

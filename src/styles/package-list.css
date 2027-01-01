@@ -1,4 +1,4 @@
-/* The list of packages (src/packages/picker.ts): in forms, and as the Packages page itself. */
+/* The list of packages to choose from (src/packages/picker.ts), and what is said in a package's pop-up. */
 .pkg-cid,
 .pkg-more code,
 .pkg-filter {
@@ -161,19 +161,6 @@
     background: var(--panel);
 }
 
-/* As the Packages page: the list is the page, so it is as tall as there is room for. */
-.package-list[data-choice='open'] {
-    height: 100%;
-    max-width: 760px;
-    margin: 0 auto;
-    padding: 12px;
-}
-.package-list[data-choice='open'] .pkg-rows {
-    flex: 1;
-    max-height: none;
-    border: 0;
-    padding: 0;
-}
 @media (max-width: 720px) {
     /* Room for a finger. */
     :is(#form, .package-list) .pkg-row .pkg-pick {
@@ -222,21 +209,9 @@
     color: var(--bad);
 }
 
-/* On the Packages page */
+/* A package's pop-up, and what is said of packages elsewhere */
 #rebase-line:empty {
     display: none;
-}
-/* Set again here, since a font set in short puts them back: a CID is shown exactly. */
-.node.p.by-cid .label,
-.node.p .sub {
-    font-variant-ligatures: none;
-    font-feature-settings:
-        'calt' 0,
-        'liga' 0;
-}
-.node.p.by-cid .label {
-    font-family: var(--mono);
-    font-size: 13px;
 }
 #pside h2.pkg-cid {
     font-size: 18px;
@@ -249,22 +224,6 @@
 #pside .pkg-alike {
     overflow-wrap: anywhere;
 }
-#plist {
-    position: absolute;
-    inset: 0;
-}
-.as-list #pstage {
-    visibility: hidden;
-}
-/* The list has no node for a pop-up to stand beside, so it stands at the right, and the list makes room. */
-@media (min-width: 721px) {
-    .as-list #pside {
-        inset: 12px 12px auto auto !important;
-    }
-    .as-list:has(#pside:not([hidden])) #plist {
-        right: 380px;
-    }
-}
 #punread {
     position: absolute;
     left: 16px;
@@ -276,7 +235,4 @@
 }
 #punread:empty {
     display: none;
-}
-#punread:not(:empty) + #plist {
-    bottom: 40px;
 }

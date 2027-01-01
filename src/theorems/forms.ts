@@ -22,17 +22,10 @@ import { atomsOf, reading } from '../ui/words';
 import * as Unilog from '../unilog';
 import type { TheoremsData } from './data';
 import type { TheoremsPopup } from './popup';
-import type { TheoremsView } from './view';
 
-/** `view`: the page, once it is made: it needs `pick` from here first. */
-export function createTheoremsForms(
-    { session, state, nav }: App,
-    data: TheoremsData,
-    { renderSide }: TheoremsPopup,
-    view: () => TheoremsView,
-) {
+export function createTheoremsForms({ session, state, nav }: App, data: TheoremsData, { renderSide }: TheoremsPopup) {
     const { check, cidOf, editable, fileOfModule, isLocal, loadOf, modulesOf, onDisk, save, titleOf } = session;
-    const { currentLoad, gid, inScope, knownAtoms, wantedImports, writing } = data;
+    const { currentLoad, knownAtoms, wantedImports, writing } = data;
 
     // ---------- The form that is open, and those put away ----------
 
@@ -98,7 +91,7 @@ export function createTheoremsForms(
         drop(w);
         showWaiting();
         state.form = w.form;
-        if (state.view !== 'beliefs') nav.setView('beliefs');
+        nav.render();
         $('side').replaceChildren(w.el);
         open = w;
         document.body.classList.add('composing');
@@ -161,7 +154,7 @@ export function createTheoremsForms(
         if (state.form?.mode === 'module') return field('m-name').focus();
         putAway();
         state.form = { mode: 'module' };
-        if (state.view !== 'beliefs') nav.setView('beliefs');
+        nav.render();
         const none = !Object.keys(session.files).length;
         $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
       <div class="side-head"><h2>New module in ${esc(titleOf(session.mine))}</h2><button type="button" class="x" data-act="hide-form" aria-label="Close">×</button></div>
@@ -238,7 +231,7 @@ export function createTheoremsForms(
         field('m-add').disabled = true;
         if (!(await write(file, change, 'm-status'))) return;
         state.sel = null;
-        state.modSel = name;
+        state.modSel = `${session.mine}::${name}`;
         state.lastModule = name;
         nav.render();
     }
@@ -275,7 +268,7 @@ export function createTheoremsForms(
     function openNew() {
         if (!session.open.length) return; // nothing to write in: + Open or create first
         if (open && state.form?.mode === 'new') {
-            if (state.view !== 'beliefs') nav.setView('beliefs');
+            nav.render();
             return field('f-name').focus();
         }
         if (!editable()) {
@@ -312,13 +305,12 @@ export function createTheoremsForms(
         const mods = Object.keys(session.files).map(moduleOfPath);
         putAway();
         state.form = { mode, key: d?.key };
-        if (state.view !== 'beliefs') nav.setView('beliefs');
+        nav.render();
         const selMod = state.sel ? session.loaded.byKey.get(state.sel)?.module : undefined;
         // It goes where the person is looking: the module they picked, are viewing, or last added to.
         const prefer = [
             inModule,
-            state.modSel,
-            state.scope.kind === 'module' ? state.scope.name : undefined,
+            state.modSel?.startsWith(`${session.mine}::`) ? state.modSel.slice(session.mine.length + 2) : undefined,
             selMod,
             state.lastModule,
         ].find((m): m is string => !!m && mods.includes(m));
@@ -594,11 +586,9 @@ export function createTheoremsForms(
     }
 
     /**
-     * A click on a theorem: while writing one, it puts the name in the proof; otherwise it selects it. From anywhere
-     * but the graph itself (`reveal`), the graph brings it into view if it is out of view.
+     * Puts a theorem's name in the proof being written.
      */
-    function pick(key: string, reveal = true) {
-        if (!state.form) return view().select(key, reveal);
+    function intoProof(key: string) {
         if (!writing()) return;
         const d = currentLoad().byKey.get(key);
         if (!d) return;
@@ -612,29 +602,19 @@ export function createTheoremsForms(
         f.value = before + ins + after;
         f.focus();
         f.selectionStart = f.selectionEnd = s + ins.length;
-        view().tgraph.flash(gid(key));
         checkForm();
     }
 
     async function saveForm() {
         if (!draft) return;
         const { file, change, key } = draft;
-        const wasNew = state.form?.mode === 'new';
         draft = null;
         field('f-add').disabled = true;
         if (!(await write(file, change, 'f-status'))) return;
         state.sel = key;
         state.lastModule = key.slice(0, key.lastIndexOf('.'));
-        const saved = session.loaded.byKey.get(key);
-        if (state.scope.kind === 'browse' || !saved || !inScope(saved)) state.scope = { kind: 'all' };
+        state.scope = { kind: 'all' };
         nav.render();
-        view().tgraph.reveal(gid(key));
-        if (wasNew) view().tgraph.flash(gid(key));
-        const el = document.querySelector(`.card[data-key="${CSS.escape(key)}"]`);
-        if (el) {
-            el.classList.add('flash');
-            el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }
     }
 
     async function deleteTheorem(btn: HTMLElement) {
@@ -676,7 +656,7 @@ export function createTheoremsForms(
         useMine,
         checkForm,
         addImport,
-        pick,
+        intoProof,
         saveForm,
         deleteTheorem,
     };

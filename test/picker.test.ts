@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groupPackages, type PackageFacts } from '../src/packages/groups';
-import { differsHtml, matches, packageList, showsAsList, type PackageList } from '../src/packages/picker';
+import { differsHtml, matches, packageList, type PackageList } from '../src/packages/picker';
 import { plain } from '../src/ui/html';
 
 const pkg = (cid: string, module: string, names: string[], more: Partial<PackageFacts> = {}): PackageFacts => ({
@@ -44,12 +44,9 @@ describe('the list of packages', () => {
         expect(draw()).not.toMatch(/version/i);
     });
 
-    it('is ticked, chosen from, or opened', () => {
+    it('is ticked, or chosen from', () => {
         expect(draw({ chosen: [B.cid] })).toMatch(/type="checkbox" name="x" value="bafybeiaarcz7x2i" checked/);
         expect(draw({ choice: 'one' })).toContain('type="radio"');
-        const open = draw({ choice: 'open', chosen: [B.cid] });
-        expect(open).toContain(`data-act="pkg-of" data-pkg="${B.cid}" aria-current="true"`);
-        expect(open).not.toContain('<input');
     });
 
     it('keeps a chosen package it does not have, rather than dropping it', () => {
@@ -59,20 +56,10 @@ describe('the list of packages', () => {
     });
 
     it('says why it is empty, and has a filter only when it is long', () => {
-        expect(plain(draw({ choice: 'open', empty: 'Nothing here.' }, []))).toBe('Nothing here.');
+        expect(plain(draw({ empty: 'Nothing here.' }, []))).toContain('Nothing here.');
         expect(draw()).not.toContain('pkg-filter');
         const many = Array.from({ length: 6 }, (_, i) => pkg(`c${i}`, 'M', []));
         expect(draw({}, many)).toContain('pkg-filter');
-    });
-
-    it('puts open drafts over the packages when it is a page', () => {
-        const html = draw({ choice: 'open', drafts: [{ name: 'notes', modules: 'Mine' }] });
-        expect(rows(html)[0]).toBe('notes Draft Mine');
-        expect(html).toContain('data-act="pkg-of" data-pkg="notes"');
-    });
-
-    it('takes the place of the graph on a phone, or with many packages', () => {
-        expect([showsAsList(3, true), showsAsList(25, false), showsAsList(26, false)]).toEqual([true, false, true]);
     });
 });
 

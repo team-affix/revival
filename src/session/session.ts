@@ -1,5 +1,5 @@
 // The session: what Revival has open and every package it has found, in memory only, while it runs. It asks the host
-// (disk and IPFS node) and loads with Unilog; it knows nothing of the window. Every page reads it, and only what is
+// (disk and IPFS node) and loads with Unilog; it knows nothing of the window. Every part reads it, and only what is
 // here changes it.
 import type { Files, Folder, Host, NodeLink, NodeStatus, Opened, Package } from '../model/packages';
 import { shortCid, WriteConflict } from '../model/packages';

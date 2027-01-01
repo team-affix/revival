@@ -1,4 +1,4 @@
-// Packages, for the Packages page and for whatever looks at one: what a package lacks and getting it, how packages
+// Packages, for whatever looks at one: what a package lacks and getting it, how packages
 // depend on each other, and what the host does with them (drafts, dependencies, packing, rebasing). No drawing.
 import type { Host, Package, RebaseEvent } from '../model/packages';
 import { problemText } from '../model/problems';
@@ -15,22 +15,7 @@ export type ReadState =
 const isAbort = (e: unknown) => (e as Error).name === 'AbortError';
 
 export function createPackagesData(host: Host, session: Session, state: UiState, nav: Nav) {
-    const {
-        addPackages,
-        browseLoad,
-        depsOf,
-        holderOf,
-        isLocal,
-        known,
-        loadOf,
-        local,
-        onDisk,
-        relFile,
-        reread,
-        takeIn,
-        treeOf,
-        wants,
-    } = session;
+    const { addPackages, browseLoad, isLocal, known, local, onDisk, relFile, reread, takeIn, treeOf, wants } = session;
 
     /** What a published package needs that Revival doesn't have: its modules that import from it can't be read. */
     const lacking = (n: string) => [...new Set(treeOf(n).flatMap(wants))].filter((d) => !known(d));
@@ -78,8 +63,7 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
             if (isAbort(e)) cancelled.add(n);
             notFound.set(n, isAbort(e) ? 'you stopped it' : (e as Error).message);
         }
-        // If its theorems are what is shown, there are new ones to frame.
-        nav.redraw(state.view === 'beliefs' && state.scope.kind === 'browse' && state.scope.name === n);
+        nav.redraw();
     }
 
     /**
@@ -117,12 +101,12 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         await host.stopKeeping(cid);
         await nav.askNode();
     }
-    /** The packages being looked at, on any page: they stay while they are, whatever the node has. */
+    /** The packages being looked at: they stay while they are, whatever the node has. */
     const onScreen = (): string[] =>
         [
             state.pkgSel,
             state.scope.kind === 'browse' ? state.scope.name : null,
-            state.modGraphSel?.split('::')[0],
+            state.modSel?.split('::')[0],
             ...state.mapPkgs,
         ].filter((n) => !!n) as string[];
 
@@ -136,54 +120,6 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         if (!needs.length) return { k: 'bad', message: clean(L.problems[0]!.message), partly };
         const k = getting.has(n) ? 'getting' : cancelled.has(n) ? 'cancelled' : session.node?.error ? 'nonode' : 'lost';
         return { k, needs, partly };
-    }
-
-    const pkgCount = (n: string) => (holderOf(n) || browseLoad(n)).decls.filter((d) => pkgOf(d) === n).length;
-    function pkgRelated(n: string | null) {
-        if (!n || !known(n)) return new Set<string>(); // nothing selected
-        const all = [...session.locals.keys(), ...session.packages.map((p) => p.cid)];
-        return new Set([...depsOf(n), ...all.filter((m) => depsOf(m).includes(n))]);
-    }
-    /**
-     * Where each package goes: every open belief set's tree, their roots on the left and what they depend on to the
-     * right, by depth; pinned packages outside every tree in a band above.
-     */
-    function pkgLayout() {
-        const roots = session.open;
-        const tree = [...new Set(roots.flatMap((r) => loadOf(r).names))];
-        const pins = session.packages.map((p) => p.cid).filter((n) => !tree.includes(n));
-        const depth = new Map(roots.map((r) => [r, 0]));
-        const walk = (n: string) =>
-            depsOf(n).forEach((c) => {
-                const d = (depth.get(n) ?? 0) + 1;
-                if ((depth.get(c) ?? -1) < d) {
-                    depth.set(c, d);
-                    walk(c);
-                }
-            });
-        roots.forEach(walk);
-        const place = (n: string, dx: number, dy: number) => {
-            const inTree = tree.includes(n);
-            const root = roots.includes(n);
-            const dp = inTree ? (depth.get(n) ?? 0) : Math.max(0, ...depsOf(n).map((c) => depth.get(c) ?? 1)) - 0.5;
-            return {
-                x: dp * dx,
-                y: root ? 60 + (roots.indexOf(n) - (roots.length - 1) / 2) * dy : inTree ? 60 : -230 * (dy / 170),
-                sx: 1,
-                sy: root ? 1 : inTree ? 0.35 : 1.5,
-            };
-        };
-        const statusOf = (n: string) =>
-            roots.includes(n)
-                ? n === session.mine
-                    ? 'the set being worked in'
-                    : 'an open belief set'
-                : tree.includes(n)
-                  ? 'a dependency, in a set'
-                  : 'pinned, outside every open set';
-        const clsOf = (n: string) =>
-            roots.includes(n) ? `root${n === session.mine ? ' cur' : ''}` : tree.includes(n) ? 'tree' : 'pin';
-        return { roots, tree, pins, place, statusOf, clsOf };
     }
 
     // ---------- What the host does with them ----------
@@ -233,9 +169,6 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         get unread() {
             return session.node?.unread ?? [];
         },
-        pkgCount,
-        pkgRelated,
-        pkgLayout,
         create,
         setDeps,
         pack,

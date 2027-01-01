@@ -140,19 +140,3 @@ describe('what uses a theorem', () => {
         expect(session.loaded.usedBy.get('Base.lie')).toEqual(['Mine.my']);
     });
 });
-
-describe('the scope', () => {
-    it('can be one module of a package that is looked at', () => {
-        const { data, state } = having([pkg('A', { 'M.ul': 'a : p;\n', 'M/N.ul': 'b : p;\n', 'Mo.ul': 'c : p;\n' })]);
-        const shown = () =>
-            data
-                .currentLoad()
-                .decls.filter(data.inScope)
-                .map((d) => d.key);
-        state.scope = { kind: 'browse', name: 'A' };
-        expect(shown().sort()).toEqual(['M.N.b', 'M.a', 'Mo.c']);
-        state.scope = { kind: 'browse', name: 'A', module: 'M' };
-        // With those under it, as in an open draft.
-        expect(shown().sort()).toEqual(['M.N.b', 'M.a']);
-    });
-});

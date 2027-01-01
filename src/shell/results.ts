@@ -15,13 +15,13 @@ const CID = /^(b[a-z2-7]{50,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
 
 /**
  * `writing`: whether a theorem is being written, when only what its proof can use is searched. `inFolder`: the drafts in
- * the drafts folder. `modules`: every module name there is, on the one page.
+ * the drafts folder. `modules`: every module name there is.
  */
 export function createResults(
     { session, nav, parts, packages }: App,
     writing: () => boolean,
     inFolder: () => StartDraft[],
-    modules?: () => ModuleEverywhere[],
+    modules: () => ModuleEverywhere[],
 ) {
     const { isLocal, known, titleOf } = session;
     const { dot, pkgName } = parts;
@@ -115,7 +115,7 @@ export function createResults(
               ].filter((d) => d.name.toLowerCase().includes(lower));
         // A package's CID that Revival doesn't have: to get, and look at.
         const cid = !writing() && CID.test(q) && !known(q) ? q : '';
-        const mods = writing() ? [] : (modules?.() ?? []).filter((m) => m.name.toLowerCase().includes(lower));
+        const mods = writing() ? [] : modules().filter((m) => m.name.toLowerCase().includes(lower));
         const names = (us: Found['unread']) => us.map((u) => `<code>${esc(titleOf(u.pkg))}</code>`).join(', ');
         const lacking = unread.filter((u) => u.missing.length);
         const broken = unread.filter((u) => !u.missing.length);
