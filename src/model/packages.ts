@@ -1,10 +1,10 @@
-// Packages, as Revival sees them: read from disk, through DPM. A package is a folder of Unilog modules with a
+// Packages, as Revival sees them: a draft is read from disk, every other from the IPFS node. A package is a folder of Unilog modules with a
 // dpm.json listing the packages it depends on, by CID. It has no name: its CID is all there is to call it by.
 
 /** A package's Unilog files: each module's path in the package (Ethics/Kant.ul) and its text. */
 export type Files = Record<string, string>;
 
-/** A published package that is on this computer: installed in an open folder's deps/<cid>/, or pinned. */
+/** A published package, as the IPFS node gave it. */
 export interface Package {
     cid: string;
     /** What its dpm.json says it depends on. */
@@ -34,10 +34,9 @@ export interface Folder {
     lost?: string;
 }
 
-/** A folder as it was read from disk, with every package installed in its deps/. */
+/** A folder as it was read from disk. What it depends on is only CIDs there: the packages come from the node. */
 export interface Opened {
     folder: Folder;
-    packages: Package[];
 }
 
 /** What Revival has open, and every published package it has found: kept in memory only, while it runs. */
@@ -56,7 +55,7 @@ export interface NodeLink {
     error?: string;
 }
 
-/** What came of getting a package and everything it depends on. */
+/** What came of getting packages, as far as they have come. */
 export interface Got {
     packages: Package[];
     /** The CIDs of those that couldn't be had. */
@@ -64,6 +63,10 @@ export interface Got {
     /** Why, by CID, for those that failed for another reason than that the node doesn't have them. */
     why?: Record<string, string>;
 }
+
+/** Why a package is unavailable, as it is said after "Unavailable: ". */
+export const NOT_LOCATED = 'could not be located';
+export const NO_NODE = 'no IPFS node answers';
 
 /** Where a published package stands: here to read, being fetched, or not to be had, and why. */
 export type PackageState =
@@ -87,18 +90,18 @@ export interface AbsentPackage {
 /** A package the IPFS node has. */
 export interface NodePackage extends Package {
     /**
-     * Whether it is pinned in the node. One that isn't is there because a pinned one depends on it: the node may
-     * delete it in its garbage collection.
+     * Whether it is pinned in the node. One that isn't is there because a pinned one or a draft depends on it: the
+     * node may delete it in its garbage collection.
      */
     pinned: boolean;
 }
 
 /** The IPFS node, and what it holds. */
 export interface NodeStatus extends NodeLink {
-    /** Every DPM package pinned in it, and what they depend on, as far as the node has it. */
+    /** Every DPM package pinned in it, those asked for too, and what they depend on, as far as the node has it. */
     packages: NodePackage[];
     /** Those it has that didn't load this time, and why. What is pinned but isn't a DPM package isn't listed. */
-    unread?: { cid: string; error: string }[];
+    unread?: { cid: string; error: string; pinned?: boolean }[];
     /**
      * Why the node, which answers, wouldn't list its pins: `packages` is empty then, whatever is pinned. Usually
      * dpm's secret for it doesn't allow pin/ls. Everything else may still work.
@@ -172,8 +175,6 @@ export class NoFolder extends Error {}
 export interface Host {
     /** Reads a package folder, by its path on this computer. Fails with NoFolder when nothing is there. */
     open(path: string): Promise<Opened>;
-    /** A fresh copy of the sample folders, and the packages that stand in for those pinned in an IPFS node. */
-    samples(): Promise<{ folders: Opened[]; pinned: Package[] }>;
     /** Calls `changed` with a folder's path whenever a file in it changes on disk. */
     watch(changed: (path: string) => void): void;
     /**
@@ -184,10 +185,17 @@ export interface Host {
     write(folder: string, file: string, text: string | null, was?: string | null): Promise<void>;
     /** Whether the IPFS node answers, and nothing more: quick, so it can be asked again and again. */
     ping(): Promise<NodeLink>;
-    /** Whether the IPFS node answers, and the DPM packages in it. */
-    node(signal?: AbortSignal): Promise<NodeStatus>;
-    /** Gets a package and everything it depends on, over the network if need be, to look at: nothing is pinned. */
-    get(cid: string, signal?: AbortSignal): Promise<Got>;
+    /**
+     * Whether the IPFS node answers, and the DPM packages in it: those pinned, and those of `also` it has, all with
+     * what they depend on, as far as it has that.
+     */
+    node(also: string[], signal?: AbortSignal): Promise<NodeStatus>;
+    /**
+     * Fetches packages and everything they depend on, over the network if the node lacks them: nothing is pinned. Says
+     * each as it comes, or that it can't be had, and is done once that is said of them all. What it says first may be
+     * empty: then every one of `cids` is being looked for.
+     */
+    get(cids: string[], say: (got: Got) => void, signal?: AbortSignal): Promise<void>;
     /** Pins a package and everything it depends on in the node, fetched if need be: all their CIDs. All or none. */
     pin(cid: string, signal?: AbortSignal): Promise<string[]>;
     /** Unpins a package. What it depends on stays pinned. */

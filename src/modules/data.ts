@@ -117,15 +117,6 @@ export function createModulesData(session: Session, packages: PackagesData) {
     }
 
     /**
-     * Looking at a module gets what its package lacks, once, and draws the page again when it has come. Call it
-     * before view(), which then says that it is being fetched.
-     */
-    function look(id: string): void {
-        const pkg = modules().get(id)?.pkg;
-        if (pkg !== undefined) void packages.getMissing(pkg);
-    }
-
-    /**
      * Deletes a draft's module, with its file, unless something imports it or the file isn't what Revival last read.
      * Gives why it wasn't deleted, if it wasn't. Whoever asked draws the page again.
      */
@@ -148,5 +139,5 @@ export function createModulesData(session: Session, packages: PackagesData) {
         return why;
     }
 
-    return { modules, view, look, remove };
+    return { modules, view, remove };
 }

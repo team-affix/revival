@@ -1,9 +1,9 @@
 // A phone's two tabs, and what shows on each.
-import { expect, fresh, menu, openSamples } from './fixtures';
+import { expect, fresh, menu, openDrafts } from './fixtures';
 
 const test = fresh.extend({
     page: async ({ page }, use) => {
-        await openSamples(page);
+        await openDrafts(page);
         await use(page);
     },
 });

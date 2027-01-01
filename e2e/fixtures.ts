@@ -1,7 +1,22 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test as base, expect, type Page } from '@playwright/test';
+import { Kubo } from '@team-affix/dpm';
+import { pack } from '@team-affix/dpm/client';
+// @ts-expect-error a script, without types
+import * as script from '../scripts/kubo.mjs';
+
+const { freePort, startKubo } = script as {
+    freePort(): Promise<number>;
+    startKubo(): Promise<{
+        env: NodeJS.ProcessEnv;
+        api: string;
+        ipfs(...args: string[]): string;
+        stop(): Promise<void>;
+    }>;
+};
 
 /** Revival as it starts with no drafts: the packages of the test's IPFS node are on the map. Each test fails if the page throws. */
 export const fresh = base.extend({
@@ -34,14 +49,22 @@ export async function menu(page: Page, key: string | null, act: string) {
     await rightClick(page, key);
     await page.locator(`#menu [data-act="${act}"]`).click();
 }
-export async function openSamples(page: Page) {
-    await menu(page, null, 'open-samples');
+/** Opens copies of the two drafts in test/fixtures/drafts, as a person would, and works in my-beliefs: their folder. */
+export async function openDrafts(page: Page): Promise<string> {
+    const dir = inHome('drafts');
+    fs.cpSync(path.resolve('test/fixtures/drafts'), dir, { recursive: true });
+    // The one opened last is the one worked in.
+    for (const name of ['my-beliefs', 'kant-vs-mill', 'my-beliefs']) {
+        await openFolder(page, path.join(dir, name));
+        await expect(drafts(page).filter({ hasText: name })).toBeAttached();
+    }
     await expect(page.locator('#map .map-th').first()).toBeVisible();
+    return dir;
 }
-/** Each test starts with the samples open, and nothing else. */
+/** Each test starts with those drafts open, and nothing else. */
 export const test = fresh.extend({
     page: async ({ page }, use) => {
-        await openSamples(page);
+        await openDrafts(page);
         await use(page);
     },
 });
@@ -56,10 +79,10 @@ export const clickTheorem = (page: Page, name: string) => theorem(page, name).cl
 export const HOME = path.join(os.tmpdir(), 'revival-e2e-home');
 /** A new, empty folder in that home, for one test. */
 export const inHome = (prefix: string) => fs.mkdtempSync(path.join(HOME, `${prefix}-`));
-/** A copy of a sample folder, in a new folder in that home: its path. */
-export function sampleInHome(name: string): string {
-    const dir = path.join(inHome('samples'), name);
-    fs.cpSync(path.resolve('samples/sets', name), dir, { recursive: true });
+/** A copy of a draft in test/fixtures/drafts, in a new folder in that home: its path. */
+export function draftInHome(name: string): string {
+    const dir = path.join(inHome('draft'), name);
+    fs.cpSync(path.resolve('test/fixtures/drafts', name), dir, { recursive: true });
     return dir;
 }
 
@@ -113,4 +136,68 @@ export async function more(page: Page, panel: string) {
     const d = page.locator(`${panel} details.more`);
     if ((await d.getAttribute('open')) === null) await d.locator('summary').click();
     await expect(d).toHaveAttribute('open', '');
+}
+
+/** Revival on a port of its own, with a real IPFS node of its own, empty: for a test that changes what the node has. */
+export interface Own {
+    url: string;
+    /** Runs the ipfs command on that node. */
+    ipfs(...args: string[]): string;
+    /** Packs a package of these files into it, pinned unless told otherwise: its CID. */
+    pack(files: Record<string, string>, deps?: string[], pinned?: boolean): Promise<string>;
+    /** Takes a package out of it, unpinned first. */
+    remove(cid: string): void;
+    stop(): Promise<void>;
+}
+export async function ownRevival(): Promise<Own> {
+    const node = await startKubo();
+    const port = await freePort();
+    const vite = path.resolve('node_modules/vite/bin/vite.js');
+    const server = spawn(process.execPath, [vite, 'preview', '--port', `${port}`, '--strictPort'], {
+        env: { ...node.env, HOME, USERPROFILE: HOME },
+        stdio: 'ignore',
+    });
+    const url = `http://localhost:${port}`;
+    await expect
+        .poll(
+            () =>
+                fetch(url)
+                    .then((r) => r.ok)
+                    .catch(() => false),
+            { timeout: 20_000 },
+        )
+        .toBe(true);
+    const unpin = (cid: string) => {
+        try {
+            node.ipfs('pin', 'rm', cid);
+        } catch {
+            // It wasn't pinned.
+        }
+    };
+    return {
+        url,
+        ipfs: node.ipfs,
+        async pack(files, deps = [], pinned = true) {
+            const dir = inHome('package');
+            fs.writeFileSync(path.join(dir, 'dpm.json'), JSON.stringify({ deps }, null, 4) + '\n');
+            for (const [f, text] of Object.entries(files)) {
+                fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+                fs.writeFileSync(path.join(dir, f), text);
+            }
+            const cid = await pack(dir, new Kubo(node.api));
+            if (!pinned) unpin(cid);
+            return cid;
+        },
+        remove(cid) {
+            unpin(cid);
+            for (const block of [...node.ipfs('refs', '-r', '-u', cid).split('\n').filter(Boolean), cid])
+                node.ipfs('block', 'rm', '-f', block);
+        },
+        async stop() {
+            const over = new Promise((resolve) => server.once('exit', resolve));
+            server.kill();
+            await over;
+            await node.stop();
+        },
+    };
 }

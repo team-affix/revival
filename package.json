@@ -17,9 +17,7 @@
         "test": "vitest run",
         "e2e": "vite build && playwright test",
         "lint": "eslint .",
-        "format": "prettier --write .",
-        "samples": "node scripts/make-samples.mjs",
-        "samples:pin": "node scripts/pin-samples.mjs"
+        "format": "prettier --write ."
     },
     "dependencies": {
         "@fontsource-variable/inter": "^6.0.2",

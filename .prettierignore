@@ -1,6 +1,7 @@
 dist
 node_modules
 package-lock.json
-samples
+test/fixtures/packages
+test/fixtures/drafts
 *.md
 index.html

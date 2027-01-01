@@ -1,2 +1,0 @@
-# A utilitarian belief: whatever saves lives is permitted.
-saving_lives_permitted : \X. saves_lives X => permitted X;

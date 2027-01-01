@@ -12,7 +12,6 @@ import {
     DEPS,
     depsOf,
     type Entry,
-    type FetchOptions,
     fetchTree,
     install,
     isCid,
@@ -27,9 +26,9 @@ import {
 } from '@team-affix/dpm';
 import { ClientConfig, pack, unpack } from '@team-affix/dpm/client';
 import type { Files, Got, NodeLink, NodePackage, NodeStatus, Package, RebaseEvent } from '../src/model/packages';
-import { shortCid } from '../src/model/packages';
+import { NO_NODE, shortCid } from '../src/model/packages';
 import { load } from '../src/unilog';
-import { readFolder, unilogFiles } from './disk';
+import { unilogFiles } from './disk';
 
 /**
  * How long the node has for each request, in seconds, its answer read to the end. A computer that is off, or behind a
@@ -44,9 +43,6 @@ class Node extends Kubo {
     /** Stops whatever is being asked, when whoever asked gives up. */
     signal?: AbortSignal;
 
-    /** What `add` is told besides what DPM tells it. */
-    private adding?: Record<string, string>;
-
     /** As DPM's own, with a time limit and `signal`: DPM's has neither, and waits for a node that never answers. */
     protected override async call(
         command: string,
@@ -55,8 +51,7 @@ class Node extends Kubo {
         type = 'application/octet-stream',
     ): Promise<Response> {
         const url = new URL(`/api/v0/${command}`, this.api);
-        const all = command === 'add' ? { ...params, ...this.adding } : params;
-        for (const [k, v] of Object.entries(all)) for (const one of [v].flat()) url.searchParams.append(k, one);
+        for (const [k, v] of Object.entries(params)) for (const one of [v].flat()) url.searchParams.append(k, one);
         const limit = LIMITS[command] ?? (params.timeout ? parseInt(String(params.timeout)) : SEARCH) + 5;
         const late = new AbortController();
         const timer = setTimeout(
@@ -116,15 +111,6 @@ class Node extends Kubo {
     async unpin(cid: string): Promise<void> {
         await (await this.call('pin/rm', { arg: cid, recursive: 'true' })).text();
     }
-    /** Adds a package's files without pinning them: its CID. With `only-hash`, only says what that would be. */
-    async addLoose(entries: readonly Entry[], how: { 'only-hash'?: 'true' } = {}): Promise<string> {
-        this.adding = { pin: 'false', ...how };
-        try {
-            return await this.addFolder(entries);
-        } finally {
-            this.adding = undefined;
-        }
-    }
     /** Which node it is, and as whom Revival asks it. */
     key(): string {
         return JSON.stringify([this.api, this['authorization'] as string | undefined]);
@@ -150,8 +136,9 @@ class Node extends Kubo {
                 .split('\n')
                 .filter(Boolean)
                 .every((line) => !(JSON.parse(line) as { Err?: string }).Err);
-        } catch {
-            return false;
+        } catch (e) {
+            if (NOT_THERE.test((e as Error).message)) return false;
+            throw e; // it didn't say
         }
     }
 }
@@ -223,42 +210,59 @@ async function forEach<T>(list: T[], act: (item: T) => Promise<void>): Promise<v
     }
 }
 
-/** What the node is being asked for right now: whoever asks meanwhile gets the same answer. */
-let asking: { key: string; answer: Promise<NodeStatus>; waiting: number; stop: AbortController } | undefined;
-/** Revival changed what the node has: an answer still on its way may lack it, so the next to ask, asks afresh. */
-const nodeChanged = () => (asking = undefined);
-
-/**
- * Whether the node answers, and the DPM packages in it: those pinned, and what they depend on where the node has that
- * too (`dpm pack` pins a package, not its dependencies). Nothing is fetched from the network. When everyone who asked
- * has given up (`signal`), the node is asked no more.
- */
-export async function status(signal?: AbortSignal): Promise<NodeStatus> {
+/** Something being asked of the node: whoever asks for the same meanwhile gets the same answer. */
+interface Shared<T> {
+    answer: Promise<T>;
+    waiting: number;
+    stop: AbortController;
+}
+/** Asks (`start`), unless that is being asked already. When everyone who asked has given up, it is stopped. */
+function share<T>(
+    all: Map<string, Shared<T>>,
+    key: string,
+    start: (signal: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+): Promise<T> {
     signal?.throwIfAborted();
-    const stop = new AbortController();
-    const kubo = node(stop.signal, 20);
-    const key = kubo.key();
-    if (asking?.key !== key) asking = { key, answer: holds(kubo), waiting: 0, stop };
-    const mine = asking;
+    let mine = all.get(key);
+    if (!mine) {
+        const stop = new AbortController();
+        all.set(key, (mine = { answer: start(stop.signal), waiting: 0, stop }));
+    }
+    const it = mine;
     const over = () => {
-        if (asking === mine) asking = undefined;
+        if (all.get(key) === it) all.delete(key);
     };
-    mine.waiting++;
+    it.waiting++;
     return new Promise((resolve, reject) => {
         const leave = () => {
             reject(signal!.reason as Error);
-            if (--mine.waiting) return;
+            if (--it.waiting) return;
             over();
-            mine.stop.abort();
+            it.stop.abort();
         };
         signal?.addEventListener('abort', leave);
-        void mine.answer.then(resolve, reject).finally(() => {
+        void it.answer.then(resolve, reject).finally(() => {
             signal?.removeEventListener('abort', leave);
             over();
         });
     });
 }
-async function holds(kubo: Node): Promise<NodeStatus> {
+
+const asking = new Map<string, Shared<NodeStatus>>();
+/** Revival changed what the node has: an answer still on its way may lack it, so the next to ask, asks afresh. */
+const nodeChanged = () => asking.clear();
+
+/**
+ * Whether the node answers, and the DPM packages in it: those pinned, those of `also` it has, and what they depend on
+ * where the node has that too (`dpm pack` pins a package, not its dependencies). Nothing is fetched from the network.
+ * When everyone who asked has given up (`signal`), the node is asked no more.
+ */
+export async function status(also: string[] = [], signal?: AbortSignal): Promise<NodeStatus> {
+    const key = [node().key(), ...[...also].sort()].join(' ');
+    return share(asking, key, (stop) => holds(node(stop, 20), also), signal);
+}
+async function holds(kubo: Node, also: string[]): Promise<NodeStatus> {
     const link = await reach(kubo);
     if (link.error) return { ...link, packages: [] };
     let pins: Set<string>;
@@ -267,15 +271,14 @@ async function holds(kubo: Node): Promise<NodeStatus> {
     } catch (e) {
         return { ...link, packages: [], unlisted: (e as Error).message };
     }
-    const list = [...pins].filter((cid) => isCid(cid) && !notPackages.has(cid));
+    const list = [...new Set([...pins, ...also])].filter((cid) => isCid(cid) && !notPackages.has(cid));
     const listed = new Set(list);
     const found = new Map<string, NodePackage>();
-    const unread: { cid: string; error: string }[] = [];
+    const unread: NonNullable<NodeStatus['unread']> = [];
     await forEach(list, async (cid) => {
         const pinned = pins.has(cid);
         try {
-            // Revival may have read a dependency from somewhere else: that the node has it, only the node can say.
-            // If it can't be found there, the page shows it as missing.
+            // Revival may have read it before: that the node still has it, only the node can say.
             if (!pinned && !(await kubo.has(cid))) return;
             const p = await packageOf(kubo, cid);
             found.set(cid, { ...p, pinned });
@@ -288,78 +291,68 @@ async function holds(kubo: Node): Promise<NodeStatus> {
             const error = (e as Error).message;
             // Pinned, but not a DPM package: not Revival's business. Any other failure is said, and tried again next time.
             if (notAPackage(e)) notPackages.add(cid);
-            else unread.push({ cid, error });
+            else unread.push({ cid, error, pinned });
         }
     });
     // In the same order each time: Kubo gives its pins in any.
     return { ...link, packages: list.sort().flatMap((cid) => found.get(cid) ?? []), unread };
 }
 
+/** How long the node may search the network for a package that is only to be looked at, in seconds. */
+const LOOKING = 60;
+const fetching = new Map<string, Shared<Package>>();
+/** One package, out of the node: which looks for it on the network, unless it has it. */
+async function fetchOne(kubo: Node, cid: string): Promise<Package> {
+    const had = known.get(cid);
+    // What is in it never changes, but the node may have deleted it since.
+    if (had) await kubo.fetch(cid);
+    const p = had ?? (await packageOf(kubo, cid));
+    nodeChanged();
+    return p;
+}
+
 /**
- * Gets a package and everything it depends on, to look at: from what Revival has read or ships with (`bundled`), else
- * through the node, which looks for it on the network. Like `dpm install`, it pins nothing. What can't be had is
- * left out, and said.
+ * Fetches packages and everything they depend on into the node, those it lacks from the network, and says each as it
+ * comes, or why it can't be had: one that takes long holds up no other. Like `dpm install`, it pins nothing. The first
+ * it says is empty: from then on, all of `cids` are being looked for.
  */
-export async function getTree(cid: string, bundled: Map<string, Package>, signal?: AbortSignal): Promise<Got> {
-    const kubo = node(signal, 60);
-    const packages: Package[] = [];
-    const missing: string[] = [];
-    const why: Record<string, string> = {};
+export async function getPackages(cids: string[], say: (got: Got) => void, signal?: AbortSignal): Promise<void> {
+    const key = node().key();
     const seen = new Set<string>();
-    const get = async (c: string): Promise<void> => {
-        if (seen.has(c)) return;
-        seen.add(c);
+    const get = async (cid: string): Promise<void> => {
+        if (seen.has(cid)) return;
+        seen.add(cid);
         let p: Package;
         try {
-            if (!isCid(c)) throw new Error(`Not a CID: ${c}`);
-            p = known.get(c) ?? bundled.get(c) ?? (await packageOf(kubo, c));
+            if (!isCid(cid)) throw new ManifestError(`Not a CID: ${cid}`);
+            p = await share(fetching, `${key} ${cid}`, (stop) => fetchOne(node(stop, LOOKING), cid), signal);
         } catch (e) {
             signal?.throwIfAborted();
-            missing.push(c);
             const error = (e as Error).message;
-            if (!isCid(c) || notAPackage(e)) why[c] = 'not a Unilog package';
-            else if (!NOT_THERE.test(error)) why[c] = error;
-            return;
+            const why = notAPackage(e)
+                ? 'not a Unilog package'
+                : error.startsWith('Cannot reach')
+                  ? NO_NODE
+                  : NOT_THERE.test(error)
+                    ? undefined
+                    : error;
+            return say({ packages: [], missing: [cid], ...(why && { why: { [cid]: why } }) });
         }
-        packages.push(p);
-        await Promise.all(p.deps.map(get)); // side by side: one nobody has takes a minute to give up on
+        say({ packages: [p], missing: [] });
+        await Promise.all(p.deps.map(get));
     };
-    await get(cid);
-    return { packages, missing, ...(Object.keys(why).length && { why }) };
+    const all = Promise.all(cids.map(get));
+    say({ packages: [], missing: [] });
+    await all;
 }
-
-/** Copies of packages on this computer: each one's folder, by CID. */
-export type Copies = ReadonlyMap<string, string>;
-
-/** The packages installed in a draft, in its deps/<cid>/. */
-export function installedIn(dir: string): Map<string, string> {
-    const deps = path.join(dir, DEPS);
-    const names = fs.existsSync(deps) ? fs.readdirSync(deps).filter(isCid) : [];
-    return new Map(names.map((cid) => [cid, path.join(deps, cid)]));
-}
-
-/**
- * For DPM's fetchTree and install: before a package is fetched, one the node lacks is put in it from its copy on this
- * computer, not pinned, as if it had been fetched. Only when it is the very same package: the same files have the
- * same CID. Otherwise the node looks for it on the network, as ever.
- */
-const fromCopies = (kubo: Node, copies: Copies): FetchOptions => ({
-    async before(cid) {
-        const from = copies.get(cid);
-        if (!from || !fs.existsSync(from) || (await kubo.has(cid))) return;
-        const entries = readPackageFolder(from);
-        if ((await kubo.addLoose(entries, { 'only-hash': 'true' })) === cid) await kubo.addLoose(entries);
-    },
-});
 
 /**
  * Pins a package in the node, with everything it depends on, so that its garbage collection leaves them. Gives
- * their CIDs. What the node lacks is fetched first, or taken from `copies`. If any of them can't be had, nothing is
- * pinned.
+ * their CIDs. What the node lacks is fetched first. If any of them can't be had, nothing is pinned.
  */
-export async function pin(cid: string, copies: Copies = new Map(), signal?: AbortSignal): Promise<string[]> {
+export async function pin(cid: string, signal?: AbortSignal): Promise<string[]> {
     const kubo = node(signal);
-    const tree = Object.keys((await fetchTree(kubo, [cid], fromCopies(kubo, copies))).packages);
+    const tree = Object.keys((await fetchTree(kubo, [cid])).packages);
     await kubo.pin(tree);
     nodeChanged();
     return tree;
@@ -513,29 +506,22 @@ async function newDraft(
  * for the unilog command. What it depends on is fetched before the folder is made, then installed in it. A draft
  * without dependencies needs no node.
  */
-export async function createDraft(
-    area: string,
-    name: string,
-    deps: string[],
-    signal?: AbortSignal,
-    copies: Copies = new Map(),
-): Promise<string> {
+export async function createDraft(area: string, name: string, deps: string[], signal?: AbortSignal): Promise<string> {
     const kubo = node(signal);
-    const opts = fromCopies(kubo, copies);
     return newDraft(
         area,
         name,
         signal,
-        () => fetchTree(kubo, deps, opts),
+        () => fetchTree(kubo, deps),
         async (dir) => {
             writeManifest(dir, { deps });
-            // For the unilog command, as in the samples: where modules are (the draft, and what is installed), and
+            // For the unilog command: where modules are (the draft, and what is installed), and
             // what to check. Each module added to the draft is added to "check" as it is written.
             fs.writeFileSync(
                 path.join(dir, 'unilog.json'),
                 JSON.stringify({ roots: ['.', 'deps/*'], check: [] }, null, 4) + '\n',
             );
-            await install(dir, kubo, opts);
+            await install(dir, kubo);
         },
     );
 }
@@ -544,24 +530,18 @@ export async function createDraft(
  * Sets what a draft depends on: fetched first, then written to its dpm.json and installed (dpm dep add/rm, install).
  * If it can't be installed, the draft is put back as it was.
  */
-export async function setDeps(
-    dir: string,
-    deps: string[],
-    signal?: AbortSignal,
-    copies: Copies = new Map(),
-): Promise<void> {
+export async function setDeps(dir: string, deps: string[], signal?: AbortSignal): Promise<void> {
     return inTurn(dir, signal, async () => {
         readManifest(dir); // only in a DPM project
         const kubo = node(signal);
-        const opts = fromCopies(kubo, new Map([...copies, ...installedIn(dir)]));
-        await fetchTree(kubo, deps, opts);
+        await fetchTree(kubo, deps);
         const manifest = path.join(dir, MANIFEST);
         const installed = path.join(dir, DEPS);
         const was = fs.readFileSync(manifest);
         const had = fs.existsSync(installed) ? new Set(fs.readdirSync(installed)) : undefined;
         try {
             writeManifest(dir, { deps });
-            await install(dir, kubo, opts);
+            await install(dir, kubo);
         } catch (e) {
             fs.writeFileSync(manifest, was);
             // `dpm install` takes old packages out last, so they are still there: only what it added goes.
@@ -623,14 +603,10 @@ export async function packDraft(dir: string, signal?: AbortSignal): Promise<Pack
         if (!manifest || manifest.dir) throw new ManifestError(`${dir} has no ${MANIFEST}`);
         const deps = [...parseManifest(manifest.content.toString('utf8'), path.join(dir, MANIFEST)).deps];
         const files = unilogOf(entries);
-        const installed = new Map(readFolder(dir).packages.map((p) => [p.cid, p]));
-        const problem = await problemIn(files, deps, (cid) => {
-            const p = installed.get(cid);
-            if (!p) throw new Error(`${cid} isn't installed: run 'dpm install'`);
-            return p;
-        });
+        const kubo = node(signal);
+        const problem = await problemIn(files, deps, (cid) => packageOf(kubo, cid));
         if (problem) throw new Error(`It doesn't check, so it can't be packed. ${problem}`);
-        const cid = await node(signal).addFolder(entries); // what DPM's pack does, with the files read above
+        const cid = await kubo.addFolder(entries); // what DPM's pack does, with the files read above
         const p = { cid, deps, files };
         known.set(cid, p);
         nodeChanged();
@@ -642,23 +618,16 @@ export async function packDraft(dir: string, signal?: AbortSignal): Promise<Pack
  * A new draft made from a package (dpm unpack, then dpm install), in the drafts folder: its whole tree is fetched
  * before the folder is made.
  */
-export async function unpackDraft(
-    cid: string,
-    area: string,
-    name: string,
-    signal?: AbortSignal,
-    copies: Copies = new Map(),
-): Promise<string> {
+export async function unpackDraft(cid: string, area: string, name: string, signal?: AbortSignal): Promise<string> {
     const kubo = node(signal);
-    const opts = fromCopies(kubo, copies);
     return newDraft(
         area,
         name,
         signal,
-        () => fetchTree(kubo, [cid], opts),
+        () => fetchTree(kubo, [cid]),
         async (dir) => {
             await unpack(dir, cid, kubo);
-            await install(dir, kubo, opts);
+            await install(dir, kubo);
         },
     );
 }
@@ -676,19 +645,16 @@ export async function rebase(
     to: string,
     say: (e: RebaseEvent) => void,
     signal?: AbortSignal,
-    copies: Copies = new Map(),
 ): Promise<void> {
     for (const c of [root, from, to]) if (!isCid(c)) throw new Error(`Not a CID: '${c}'`);
     if (from === to) throw new Error('Swap a package for a different one.');
     if (from === root) throw new Error("The package to swap out is in the root's tree, not the root itself.");
     const kubo = node(signal);
-    const opts = fromCopies(kubo, copies);
-    const graph = { ...(await fetchTree(kubo, [to], opts)).packages };
+    const graph = { ...(await fetchTree(kubo, [to])).packages };
     // Then root's tree, but not the package going out, nor what only it needs: perhaps nobody has them any more.
     const rest = new Set([root]);
     for (const c of rest) {
         if (c === from || graph[c]) continue;
-        await opts.before!(c);
         await kubo.fetch(c).catch((e: Error) => {
             throw new KuboError(`Could not fetch ${c}: ${e.message}`);
         });
