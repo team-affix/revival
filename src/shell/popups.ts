@@ -173,6 +173,35 @@ export function createPopups(
         if (!beside.length) for (const pop of pops) pop.style.maxHeight = '';
         unstack(beside);
     }
+    // Where each of several pop-ups stood, from its own theorem, and how high it was and could be.
+    let stood = new Map<HTMLElement, { of: string; dx: number; dy: number; h: number; tall: number }>();
+    const thingOf = (el: Element) => {
+        const { box, id, key } = el.closest<HTMLElement>('[data-box], [data-id], [data-key]')?.dataset ?? {};
+        return box ?? id ?? key ?? '';
+    };
+    /** Keeps several pop-ups as they stood, each moving with its theorem, as long as they all fit. Whether they do. */
+    function stay(list: [HTMLElement, Element][], m: number): boolean {
+        if (list.length !== stood.size) return false;
+        const done: Box[] = [];
+        for (const [p, el] of list) {
+            const was = stood.get(p);
+            if (!was || was.of !== thingOf(el) || was.tall !== tall(p)) return false;
+            const view = p.parentElement!.getBoundingClientRect();
+            const by = el.getBoundingClientRect();
+            const b = { x: by.left - view.left + was.dx, y: by.top - view.top + was.dy, w: p.offsetWidth, h: was.h };
+            const out = b.x < m - 1 || b.y < m - 1 || b.x + b.w > view.width - m + 1 || b.y + b.h > view.height - m + 1;
+            if (out || done.some((o) => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h))
+                return false;
+            done.push(b);
+        }
+        list.forEach(([p], i) => {
+            const b = done[i]!;
+            p.style.maxHeight = b.h < tall(p) ? `${Math.floor(b.h)}px` : '';
+            p.style.left = `${Math.round(b.x)}px`;
+            p.style.top = `${Math.round(b.y)}px`;
+        });
+        return true;
+    }
     /**
      * Pop-ups beside theorems near one another would cover one another. From the top, each takes the free place
      * nearest the one beside its theorem: beside, above or below a pop-up already placed, and inside the view. If there
@@ -188,8 +217,9 @@ export function createPopups(
     function unstack(list: [HTMLElement, Element][]) {
         const gap = 8,
             m = 8;
+        if (stay(list, m)) return;
         const sorted = list
-            .map(([p, el]) => ({ p, by: el.getBoundingClientRect() }))
+            .map(([p, el]) => ({ p, el, by: el.getBoundingClientRect() }))
             .sort((a, b) => a.by.top - b.by.top);
         const done: Box[] = [];
         const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -253,6 +283,16 @@ export function createPopups(
             p.style.top = `${Math.round(b.y)}px`;
             done.push(b);
         }
+        stood = new Map(
+            sorted.map(({ p, by, el }, i) => {
+                const view = p.parentElement!.getBoundingClientRect();
+                const { x, y, h } = done[i]!;
+                return [
+                    p,
+                    { of: thingOf(el), dx: x - by.left + view.left, dy: y - by.top + view.top, h, tall: tall(p) },
+                ];
+            }),
+        );
     }
     for (const pop of pops) {
         pop.hidden = true;
