@@ -1,17 +1,7 @@
 // What pinned packages and drafts depend on comes from a real IPFS node by itself, and goes when the node lacks it.
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-    draftInHome,
-    expect,
-    inHome,
-    menu,
-    openFolder,
-    ownRevival,
-    setPanel,
-    test as base,
-    type Own,
-} from './fixtures';
+import { draftInHome, expect, inHome, openFolder, ownRevival, setPanel, test as base, type Own } from './fixtures';
 
 const test = base.extend<{ own: Own }>({
     page: async ({ browser }, use) => {
