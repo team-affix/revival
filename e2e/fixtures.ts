@@ -84,10 +84,9 @@ export async function chooseArea(page: Page, dir: string) {
     await expect(page.locator('#x-area')).toHaveText(dir);
 }
 
-/** The open drafts, in the left column. */
-export const drafts = (page: Page) =>
-    page.locator('#maplist section', { has: page.locator('h3', { hasText: /^Drafts$/ }) }).locator('.ml-row');
-/** The draft being worked in, in the left column. */
+/** The drafts, in the tree. */
+export const drafts = (page: Page) => page.locator('#maplist .ml-p', { has: page.locator('> .ml-go > .is-draft') });
+/** The draft being worked in, in the tree. */
 export const current = (page: Page) => page.locator('#maplist .ml-row.cur');
 /** Shows its pop-up: a click on its name. */
 export const setPanel = (page: Page) => current(page).locator('> .ml-go').click();

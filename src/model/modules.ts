@@ -96,27 +96,38 @@ export function rootsWarning(files: Files, roots: readonly string[] | undefined)
 }
 
 // Reading a module's imports means parsing it, and the same texts are asked about again and again as things are drawn.
-const parsed = new Map<string, { imports: string[]; theorems: number }>();
+const parsed = new Map<string, Outline>();
+interface Outline {
+    imports: string[];
+    theorems: number;
+    names: { name: string; axiom: boolean }[];
+}
 const MOST = 2000;
 
 /**
  * The modules a module imports, each once, and how many theorems are written in it, without checking any of it. Of a
  * text that doesn't parse, as near as can be.
  */
-export function outline(text: string): { imports: string[]; theorems: number } {
+export function outline(text: string): Outline {
     let out = parsed.get(text);
     if (!out) {
         let names: string[], theorems: number;
+        let all: Outline['names'];
         try {
             const ds = parse(text, '');
             names = ds.flatMap((d) => (d.k === 'import' ? [d.path.join('.')] : []));
-            theorems = ds.length - ds.filter((d) => d.k === 'import').length;
+            all = ds.flatMap((d) => (d.k === 'import' ? [] : [{ name: d.name, axiom: d.k === 'axiom' }]));
+            theorems = all.length;
         } catch {
             const ds = text.replace(/#.*/g, '').split(';');
             names = ds.flatMap((s) => /^\s*import\s+([\w'.]+)\s*$/.exec(s)?.[1] ?? []);
-            theorems = ds.filter((s) => /^\s*[\w']+\s*[:=]/.test(s)).length;
+            all = ds.flatMap((s) => {
+                const [, name, is] = /^\s*([\w']+)\s*([:=])/.exec(s) ?? [];
+                return name ? [{ name, axiom: is === ':' }] : [];
+            });
+            theorems = all.length;
         }
-        out = { imports: [...new Set(names)], theorems };
+        out = { imports: [...new Set(names)], theorems, names: all };
         if (parsed.size >= MOST) parsed.clear();
         parsed.set(text, out);
     }

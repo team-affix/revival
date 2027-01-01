@@ -5,7 +5,7 @@
 //
 //   graph.ts    createMapGraph    the map, in #map                                Graph
 //   cards.ts    createMapCards    the same boxes, as cards, in #mapcards          Drawn
-//   list.ts     createMapList     the left column, in #maplist                    Part
+//   tree.ts     createMapTree     the left column, in #maplist                    Part
 //   compare.ts  createCompare     what a pick of one module everywhere says,      Pop
 //                                 in #mapside
 //
@@ -76,6 +76,10 @@ export interface ModuleBox {
     count: number;
     /** The modules it imports, as far as they are found, in any package: drawn or not. */
     imports: Key[];
+    /** The nearest module above it, in the same package: Ethics for Ethics.Core. */
+    parent?: Key;
+    /** Every theorem written in it, in that order, open or not. */
+    names: { name: string; axiom: boolean }[];
     open: boolean;
     /** Only while it is open: none when they can't be read, and then the package's `read` says why. */
     theorems: TheoremBox[];
@@ -141,6 +145,8 @@ export interface MapActions {
     /** Goes to it from anywhere: opens the boxes it is in, picks it, and brings it into view. */
     go(what: Picked): void;
     setTab(tab: Tab): void;
+    /** Opens the menu of what was right-clicked, or of empty space (null). `at` is in the window, `from` what it is on. */
+    menu(key: Key | null, at: { x: number; y: number }, from: HTMLElement): void;
 }
 
 // ---------- The parts ----------

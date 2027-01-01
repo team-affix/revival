@@ -50,7 +50,7 @@ test('one draft alone is opened', async ({ page }) => {
 test('+ New theorem asks which draft, starting from the last one used, and keeps what was typed', async ({ page }) => {
     await launch(page, area('my-beliefs', 'kant-vs-mill'));
     await showList(page);
-    await drafts(page).filter({ hasText: 'my-beliefs' }).locator('.ml-go').click();
+    await drafts(page).filter({ hasText: 'my-beliefs' }).locator('> .ml-go').click();
     await page.reload();
     await expect(box(page, 'my-beliefs')).toHaveClass(/current/);
     await page.locator('#new-btn').click();
@@ -67,7 +67,7 @@ test('a closed draft stays off the map after a restart, with its files, and can 
     const dir = area('my-beliefs', 'kant-vs-mill');
     await launch(page, dir);
     await showList(page);
-    await drafts(page).filter({ hasText: 'my-beliefs' }).locator('.ml-go').click();
+    await drafts(page).filter({ hasText: 'my-beliefs' }).locator('> .ml-go').click();
     await page.locator('#pside [data-act="close-ws"]').click();
     await expect(box(page, 'my-beliefs')).toHaveCount(0);
     await page.reload();

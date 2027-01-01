@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
-import { expect, fresh } from './fixtures';
+import { clickTheorem, expect, fresh, openSamples, test } from './fixtures';
 
-// The left column of the map, and a package's or a draft's pop-up there.
+// The tree in the left column, and a package's or a draft's pop-up there.
 const names = [
     'Ethics.Core',
     'Ethics.Kant',
@@ -20,81 +20,82 @@ const PACKAGES = Array.from({ length: 40 }, (_, i) => ({
     files: { [`${names[i % 6]!.replace('.', '/')}.ul`]: `about_${i} : \\X. p${i} X;\n` },
 }));
 
-/** The map, with the samples open and forty packages in the node. */
+/** The samples open, and forty packages in the node. */
 async function openMap(page: Page) {
     const api = 'http://127.0.0.1:5001';
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages: PACKAGES } }));
     await page.goto('/');
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-samples"]').click();
-    await expect(page.locator('#maplist .ml-row.cur')).toBeVisible();
+    await openSamples(page);
 }
-/** The row of a module, by its name. */
-const moduleRow = (page: Page, name: string) =>
-    page.locator('#maplist .ml-row', { has: page.locator(`> [data-module="${name}"]`) });
+const row = (page: Page, key: string) => page.locator(`#maplist .ml-go[data-box="${key}"]`);
+const climate = `m:${cidOf(11)}::Topic.Climate`;
 const side = '#pside';
 
-fresh('unfolds a module to its packages, and stays as it was when drawn again', async ({ page }) => {
+fresh('has every package, and a click shows its pop-up and what is in it', async ({ page }) => {
     await openMap(page);
-    const climate = moduleRow(page, 'Topic.Climate');
-    await climate.locator('> .ml-fold').click();
-    await expect(climate.locator('.ml-holders .ml-row')).toHaveCount(6);
-    const list = page.locator('#maplist');
-    await climate.locator('.ml-holders button', { hasText: short(11) }).focus();
-    const at = await list.evaluate((e) => e.scrollTop);
-    await page.keyboard.press('Enter');
-    // Its module's pop-up is shown, its row is marked, and the list hasn't moved.
+    // Drafts are first, then the packages, which are there at once.
+    await expect(page.locator('#maplist .ml-go').first()).toHaveAttribute('data-box', 'p:my-beliefs');
+    for (const p of PACKAGES) await expect(row(page, `p:${p.cid}`)).toHaveCount(1);
+    await row(page, `p:${cidOf(11)}`).click();
+    await expect(page.locator(`${side} h2`)).toHaveText(short(11));
+    await row(page, climate).click();
     await expect(page.locator('#mside h2')).toContainText('Topic.Climate');
-    await expect(page.locator('#maplist .ml-row.on > .ml-go')).toHaveText(short(11));
-    await expect(climate.locator('.ml-holders .ml-row')).toHaveCount(6);
-    expect(await list.evaluate((e) => e.scrollTop)).toBe(at);
-    // Nothing is cut off at the side.
+    const theorem = row(page, `t:${cidOf(11)}::Topic.Climate.about_11`);
+    await theorem.click();
+    await expect(page.locator('#side .fields .formal code').first()).toHaveText('\\X. p11 X');
+    await expect(page.locator('#maplist .ml-row.on > .ml-go')).toHaveText('about_11');
+    // Nothing moved, and nothing is cut off at the side.
+    const list = page.locator('#maplist');
     expect(await list.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+    await expect(theorem).toBeInViewport();
+});
+
+test('unfolds to what is clicked on the map, and marks it', async ({ page }) => {
+    const key = 't:my-beliefs::Trolley.killing_is_wrong';
+    await expect(row(page, key)).toHaveCount(0);
+    await clickTheorem(page, 'killing_is_wrong');
+    await expect(row(page, key)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, key)).toBeInViewport();
 });
 
 fresh('works with the keys alone: filter, move, unfold, fold', async ({ page }) => {
     await openMap(page);
     const filter = page.locator('#maplist').getByRole('searchbox');
     const on = page.locator(':focus');
-    await filter.fill('topic.climate');
-    await expect(page.locator('#maplist h3').first()).toHaveText('Modules, in every package');
+    await filter.fill('about_11');
     await page.keyboard.press('ArrowDown');
-    await expect(on).toContainText('in 6 packages');
+    await expect(on).toHaveAttribute('data-box', `p:${cidOf(11)}`);
     await page.keyboard.press('ArrowRight');
-    await expect(page.locator('#maplist .ml-holders .ml-row')).toHaveCount(6);
-    await page.keyboard.press('ArrowDown');
-    await expect(on).toHaveText(short(5));
+    await expect(on).toHaveAttribute('data-box', climate);
+    await page.keyboard.press('ArrowRight');
+    await expect(on).toHaveText('about_11');
     await page.keyboard.press('ArrowLeft');
-    await expect(on).toContainText('in 6 packages');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#maplist .ml-holders')).toHaveCount(0);
+    await expect(on).toHaveAttribute('data-box', climate);
+    await expect(on).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Home');
     await page.keyboard.press('ArrowUp');
     await expect(filter).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(filter).toHaveValue('');
-    await expect(page.locator('#maplist h3').first()).toHaveText('Drafts');
+    await expect(page.locator('#maplist .ml-go').first()).toHaveAttribute('data-box', 'p:my-beliefs');
 });
 
-fresh('lists every package, finds one by its CID, and names it everywhere by its nickname', async ({ page }) => {
+fresh('names a package by its nickname, and finds it by that and by its CID', async ({ page }) => {
     await openMap(page);
-    const all = page.locator('#maplist .ml-all');
-    await expect(all).toHaveAttribute('aria-expanded', 'false');
-    await all.click();
-    const packages = page.locator('#maplist section', { has: page.locator('.ml-all') });
-    expect(await packages.locator('.ml-row').count()).toBeGreaterThanOrEqual(40);
-    await page.locator('#maplist .ml-filter').fill(short(6));
-    await packages.locator('.ml-go').click();
+    const filter = page.locator('#maplist .ml-filter');
+    await filter.fill(short(6));
+    await page.locator('#maplist .ml-p > .ml-go').click();
     await expect(page.locator(`${side} h2`)).toHaveText(short(6));
-    await expect(page.locator(`${side} .badge`)).toHaveText('Kept');
+    await expect(page.locator(`${side} .badge`)).toHaveText('Pinned');
     await page.locator(`${side} summary`).click();
     await page.locator(`${side} [data-act="nickname"]`).click();
     await page.fill('#n-name', 'core, corrected');
     await page.keyboard.press('Enter');
     await expect(page.locator(`${side} .pkg-nick`)).toHaveText('core, corrected');
-    await expect(packages.locator('.ml-name')).toContainText('core, corrected');
-    await page.locator('#maplist .ml-filter').fill('corrected');
-    await expect(page.locator('#maplist .ml-go', { hasText: 'core, corrected' })).toHaveCount(2); // under its module too
+    await filter.fill('corrected');
+    await expect(page.locator('#maplist .ml-p > .ml-go')).toContainText('core, corrected');
 });
 
 fresh("a draft's pop-up on the map has all that can be done with a draft", async ({ page }) => {

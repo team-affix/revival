@@ -74,11 +74,16 @@ export function createMapData(
         const name = moduleOfPath(file);
         const key = modKey(pkg, name);
         const open = state.open.has(key);
-        const { imports, theorems } = outline(filesOf(pkg)[file]!);
+        const { imports, theorems, names } = outline(filesOf(pkg)[file]!);
+        const held = new Set(modulesOf(pkg));
+        let up = name;
+        while ((up = up.slice(0, Math.max(0, up.lastIndexOf('.')))) && !held.has(up));
         const box: ModuleBox = {
             key,
             name,
             count: theorems,
+            names,
+            ...(up ? { parent: modKey(pkg, up) } : {}),
             imports: imports.flatMap((i) => {
                 const found = resolveImport(i, tree);
                 return found.k === 'found' ? [modKey(found.pkg, found.name)] : [];

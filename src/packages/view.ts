@@ -21,7 +21,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     const line = document.createElement('div');
     line.id = 'rebase-line';
     line.setAttribute('role', 'status');
-    $('new-btn').after(line);
+    document.querySelector('.rail-head')!.after(line);
 
     /** Every package Revival has, grouped: what the list, the forms and the pop-ups say of them. */
     const groups = (of = session.packages): PackageGroup[] => {

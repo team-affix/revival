@@ -12,8 +12,8 @@ import { createMapCards } from './cards';
 import { createCompare } from './compare';
 import { createMapData } from './data';
 import { createMapGraph } from './graph';
-import { createMapList } from './list';
 import { drawTabs } from './tabs';
+import { createMapTree } from './tree';
 import {
     type Key,
     type MapActions,
@@ -59,11 +59,11 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     };
     const data = createMapData(session, packages, at);
 
-    const act: MapActions = { toggle, closeAll, pick, pickAlso, go, setTab };
+    const act: MapActions = { toggle, closeAll, pick, pickAlso, go, setTab, menu: () => undefined };
     const context = { app, state: at, data, act };
     const graph = createMapGraph(context);
     const cards = createMapCards(context);
-    const list = createMapList(context);
+    const tree = createMapTree(context);
     const compare = createCompare(context);
 
     // ---------- What is open ----------
@@ -293,7 +293,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         $('mapcards').hidden = tab !== 'cards';
         document.body.dataset.tab = tab; // on a phone, one of the three is there at a time
         drawTabs(tab);
-        list.draw();
+        tree.draw();
         popups.start(); // first: what is hidden has no size to be drawn to
         (tab === 'cards' ? cards : graph).draw();
     }

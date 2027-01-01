@@ -60,7 +60,7 @@ test('the drafts in the drafts folder are on the map, and one that is broken say
     await page.reload();
     await expect(drafts(page)).toHaveText([/broken/, /my-beliefs\s*6/]);
     await expect(page.locator('#start')).toBeHidden();
-    await drafts(page).first().locator('.ml-go').click();
+    await drafts(page).first().locator('> .ml-go').click();
     await expect(page.locator('#pside')).toContainText('dpm.json');
     await page.locator('#pside [data-act="open-draft"]').click();
     await expect(page.locator('#o-status.bad')).toContainText('dpm.json');
