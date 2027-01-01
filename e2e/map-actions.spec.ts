@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus } from '../src/model/packages';
-import { chooseArea, expect, fresh, inHome, pick, sampleInHome } from './fixtures';
+import { chooseArea, expect, fresh, goTo, inHome, pick, sampleInHome } from './fixtures';
 
 const ETHICS_CORE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
 const ETHICS_CASES = 'bafybeidmeilt7ubb2u24rrm4zfqsq6uxc4vx43y7rjwnyadiexkeg7v3mu';
@@ -75,6 +75,17 @@ const depsOf = (dir: string) => (JSON.parse(read(dir, 'dpm.json')) as { deps: st
 const checkOf = (dir: string) => (JSON.parse(read(dir, 'unilog.json')) as { check: string[] }).check;
 
 // ---------- Files ----------
+
+test('the folder picker is in the window however many folders there are', async ({ page }) => {
+    const many = inHome('many');
+    for (let i = 0; i < 90; i++) fs.mkdirSync(path.join(many, `folder-${i}`));
+    await page.locator('#maplist [data-act="open-ws"]').click();
+    await page.locator('#side [data-act="pick-open"]').click();
+    await goTo(page, many);
+    const { y, height } = (await page.locator('.picker').boundingBox())!;
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y + height).toBeLessThanOrEqual(page.viewportSize()!.height);
+});
 
 test('a new draft has no modules: its first theorem makes one, which unilog.json then lists', async ({ page }) => {
     const dir = await newDraft(page, 'notes');
@@ -147,7 +158,7 @@ test('the left column goes where it says while a theorem is being written, and w
 test('makes a new draft in the drafts folder, with what it depends on installed, and packs it', async ({ page }) => {
     await needsNode(page);
     const dir = await newDraft(page, 'trolley-notes');
-    await page.locator('#deps .pkg-row', { hasText: 'Ethics.Trolley' }).locator('input').check();
+    await page.locator(`#deps input[value="${ETHICS_CASES}"]`).check();
     await page.locator('#k-add').click();
     await expect(current(page)).toContainText('trolley-notes');
     expect(depsOf(dir)).toEqual([ETHICS_CASES]);
@@ -197,11 +208,7 @@ test('sets what a draft depends on: checked first, then written and installed', 
     await current(page).click();
     await pop(page).locator('[data-act="deps"]').click();
     // Without the Ethics.Kant it depends on, my-beliefs doesn't check: nothing is written.
-    const mine = page.locator(
-        depsOf(dir)
-            .map((d) => `#deps .pkg-row:has-text("Ethics.Kant") input[value="${d}"]`)
-            .join(', '),
-    );
+    const mine = page.locator(`#deps input[value="${KANT}"]`);
     await mine.uncheck();
     await page.locator('#d-save').click();
     await expect(page.locator('#d-status')).toContainText("That doesn't check");
