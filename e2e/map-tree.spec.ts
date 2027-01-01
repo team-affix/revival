@@ -41,7 +41,7 @@ fresh('a theorem picked in the tree shows its pop-up, and nothing moves', async 
     await arrow(page, `p:${KANT}`).click();
     await row(page, kant).click();
     await expect(page.locator('#mside h2')).toContainText('Ethics.Kant');
-    await arrow(page, kant).click();
+    await expanded(page, kant); // a package's only module expands with it
     const theorem = row(page, `t:${KANT}::Ethics.Kant.lying_is_wrong`);
     await theorem.click();
     await expect(page.locator('#side')).toContainText('lying_is_wrong');
@@ -93,15 +93,23 @@ fresh('says what is not pinned, and what is unavailable, and who depends on it',
     // The draft that depends on it still shows, and says which one it is.
     await pop.locator('.chip', { hasText: 'my-beliefs' }).click();
     await expect(pop.locator('h2')).toHaveText('my-beliefs');
-    await expect(drafts(page)).toContainText(short(NOWHERE));
+    await expect(pop).toContainText(`${short(NOWHERE)} unavailable: could not be located. Try again`);
+    await expect(drafts(page).getByRole('img')).toHaveAccessibleName(`${short(NOWHERE)} unavailable`);
 });
 
-test('expands to what is clicked on the map, and marks it', async ({ page }) => {
+test('expands to what is selected elsewhere, and marks it', async ({ page }) => {
     const key = 't:my-beliefs::Trolley.killing_is_wrong';
-    await expect(row(page, key)).toHaveCount(0);
+    const selected = async () => {
+        await expect(row(page, key)).toHaveAttribute('aria-selected', 'true');
+        await expect(row(page, key)).toBeInViewport();
+    };
     await clickTheorem(page, 'killing_is_wrong');
-    await expect(row(page, key)).toHaveAttribute('aria-selected', 'true');
-    await expect(row(page, key)).toBeInViewport();
+    await selected();
+    await page.getByRole('button', { name: 'Collapse all' }).click();
+    await expect(row(page, key)).toHaveCount(0);
+    await page.keyboard.type('killing_is_wrong');
+    await page.locator('#results button').first().click();
+    await selected();
 });
 
 fresh('works with the keys alone: filter, move, expand, collapse', async ({ page }) => {

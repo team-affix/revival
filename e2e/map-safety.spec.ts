@@ -268,7 +268,7 @@ fresh('shows the theorems of the module asked for, not of its whole package', as
     );
     await nodeWith(page, [{ cid: TWO, deps: [], files }]);
     await clickInTree(page, 'Logic.Prelude');
-    await page.locator('#mside').getByRole('button', { name: 'Open it' }).click();
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     // Prelude's 11.
     const shown = page.locator('#map .map-th');
     await expect(shown.filter({ hasText: 'contradiction' })).toHaveCount(1);

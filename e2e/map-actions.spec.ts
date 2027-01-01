@@ -233,7 +233,7 @@ test('unpins a package on the second click, and pins it again: the node says so 
     await expect(badge).toHaveText('Pinned');
     await unpin.click();
     await expect(unpin).toHaveText('Click again to unpin it');
-    await expect(pop(page)).toContainText('Your node may delete its copy.');
+    await expect(pop(page)).toContainText('Your IPFS node may delete it');
     await expect(badge).toHaveText('Pinned'); // one click does nothing yet
     expect(await pinned(page, LOGIC)).toBe(true);
     await unpin.click();
@@ -346,12 +346,13 @@ test('says how a package differs from one holding the same modules', async ({ pa
         fs.mkdirSync(dir);
         fs.writeFileSync(path.join(dir, 'dpm.json'), '{"deps": []}');
         fs.writeFileSync(path.join(dir, 'unilog.json'), '{"check": ["Alike.ul"]}');
-        fs.writeFileSync(path.join(dir, 'Alike.ul'), `shared : a;\nabout_${name} : b;\n`);
+        fs.writeFileSync(path.join(dir, 'Alike.ul'), `shared : a;\n${name === 'second' ? 'only_here : b;\n' : ''}`);
         await openFolder(page, dir);
         await expect(current(page)).toContainText(name);
         cids.push(await pack(page));
     }
     await pickPackage(page, cids[1]!);
-    await expect(pop(page).locator('.pkg-alike')).toContainText('Another package holds the same modules');
-    await expect(pop(page).locator('.pkg-alike')).toContainText(/about_(first|second)/);
+    await expect(pop(page).locator('.pkg-alike')).toHaveText(
+        `Another package holds the same modules. This one adds only_here to ${short(cids[0]!)}.`,
+    );
 });

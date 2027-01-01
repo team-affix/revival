@@ -189,9 +189,9 @@ test('opens and closes a module from its pop-up, and adds a theorem to it in its
     const side = page.locator('#mside');
     const alone = box(page, 't:kant-vs-mill::Alone.alone');
     await expect(alone).toBeVisible();
-    await side.getByRole('button', { name: 'Close it' }).click();
+    await side.getByRole('button', { name: 'Collapse' }).click();
     await expect(alone).toHaveCount(0);
-    await side.getByRole('button', { name: 'Open it' }).click();
+    await side.getByRole('button', { name: 'Expand' }).click();
     await expect(alone).toBeVisible();
     await side.getByRole('button', { name: 'Create theorem under this' }).click();
     await expect(page.locator('#side h2')).toHaveText('Create theorem under Alone');

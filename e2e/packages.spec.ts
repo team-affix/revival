@@ -27,7 +27,7 @@ fresh("says why a package in the node didn't load, and asks again", async ({ pag
     await page.reload();
     const line = page.locator('#maplist .ml-unread');
     await expect(line).toHaveText('…dddddddd: timed out Try again');
-    const again = page.waitForRequest('**/@revival/node');
+    const again = page.waitForResponse('**/@revival/node');
     await line.getByRole('button').click();
     await again;
 });

@@ -8,7 +8,7 @@ import { $, esc } from '../ui/html';
 import { groupPackages, titleOfModules, type PackageGroup } from './groups';
 import { differsHtml } from './picker';
 import { rebaseLine, rebaseView, type RebaseRun } from './rebase-view';
-import { badgesOf, reasonHtml, stateText } from './words';
+import { badgesOf, readLine, reasonHtml, stateText } from './words';
 
 export function createPackagesView({ session, state, nav, parts, packages: data }: App) {
     const { browseLoad, cidOf, colorOf, depsOf, holderOf, isLocal, known, loadOf, local, modulesOf } = session;
@@ -105,6 +105,9 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
                 : '') +
             sharedLine(n, mods) +
             (draft ? contraLine(n) : '') +
+            (draft && data.lacking(n).length
+                ? `<p class="note bad">${readLine({ ...data.lackingState(n), partly: false }, n)}</p>`
+                : '') +
             (read.k === 'ok' ? '' : `<p class="note bad">${unread(n)}</p>`) +
             `<div class="btn-row">${button('show-pkg', 'Show its theorems', 'primary')}` +
             (draft

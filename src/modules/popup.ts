@@ -169,7 +169,7 @@ export function modulePopup(m: ModuleView): string {
     const actions =
         (empty || m.reading.k !== 'read'
             ? ''
-            : `<button type="button" class="${m.open ? 'ghost' : 'primary'}" data-act="box-toggle" data-box="m:${esc(m.id)}">${m.open ? 'Close it' : 'Open it'}</button>`) +
+            : `<button type="button" class="${m.open ? 'ghost' : 'primary'}" data-act="box-toggle" data-box="m:${esc(m.id)}">${m.open ? 'Collapse' : 'Expand'}</button>`) +
         (m.draft && m.reading.k !== 'misnamed'
             ? create('theorem', empty ? 'primary' : 'ghost') + create('module', 'ghost')
             : '');
