@@ -85,6 +85,13 @@ export function createResults(
         const lower = q.toLowerCase();
         const most = 12;
         const called = namesNow(session);
+        /** A package, by its nickname if it has one, with its CID beside it. */
+        const nick = (p: string) => {
+            const { nickname, title } = called(p);
+            return nickname
+                ? `<em class="pk"><b>${esc(nickname)}</b><small>${esc(title)} · ${esc(session.holds(p, 2))}</small></em>`
+                : pkgName(p);
+        };
         const from = (d: Theorem) => (pkgOf(d) === session.mine ? '' : ` · ${called(pkgOf(d)).name}`);
         const pkgs = writing()
             ? []
@@ -155,7 +162,7 @@ export function createResults(
                       .slice(0, most)
                       .map(
                           (p) =>
-                              `<button type="button" data-act="pkg-of" data-pkg="${esc(p)}">${dot(p)}${pkgName(p)}</button>`,
+                              `<button type="button" data-act="pkg-of" data-pkg="${esc(p)}">${dot(p)}${nick(p)}</button>`,
                       )
                       .join('')
                 : '') +
