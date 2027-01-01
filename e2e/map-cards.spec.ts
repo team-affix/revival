@@ -122,3 +122,29 @@ test('a phone shows a form opened from the list', async ({ page }) => {
     await page.locator('#side [data-act="cancel"]').first().click();
     await expect(page.locator('#maplist')).toBeVisible();
 });
+
+test('on a phone, the pop-up of what is picked is not over the list', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 750 });
+    await page.locator('#tabs [data-tab="list"]').click();
+    await page.locator('#maplist [data-act="box-go"][data-box="p:kant-vs-mill"]').click();
+    await expect(page.locator('#pside')).toBeVisible();
+    await page.locator('#tabs [data-tab="list"]').click();
+    await expect(page.locator('#pside')).toBeHidden();
+    // The panel to open a draft is not a form, but is opened from there.
+    await page.locator('#maplist [data-act="open-ws"]').click();
+    await expect(page.locator('#side [data-act="pick-open"]')).toBeInViewport();
+    await page.locator('#side [data-act="cancel"]').first().click();
+    await page.locator('#tabs [data-tab="map"]').click();
+    await expect(page.locator('#pside')).toBeVisible();
+});
+
+test('on a phone, a theorem added from the list is shown on the map', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 750 });
+    await page.locator('#tabs [data-tab="list"]').click();
+    await page.locator('#new-btn').click();
+    await page.locator('#f-name').fill('added_here');
+    await page.locator('#f-prop').fill('added here');
+    await page.locator('#f-add').click();
+    await expect(page.locator('#map')).toBeVisible();
+    await expect(page.locator('#side')).toContainText('added_here');
+});
