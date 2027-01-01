@@ -975,7 +975,7 @@ function closedRoom(p: PackageBox): Room {
         Math.min(WIDEST.package, Math.max(nameOf(p).length * (p.draft ? 8.6 : 8.2) + 8, underName(p).length * 7 + 12)) /
         2;
     // Why it is unavailable is a line more.
-    const why = p.here.k === 'unavailable' ? p.here.reason.length * 7 + 12 : 0;
+    const why = p.here.k === 'unavailable' ? Math.min(WIDEST.package, p.here.reason.length * 7 + 12) : 0;
     const x = Math.max(w, r + 9, why / 2);
     return { x0: -x, x1: x, y0: -r - 9, y1: r + (why ? 66 : 50) };
 }
