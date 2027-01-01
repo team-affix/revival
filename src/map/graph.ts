@@ -561,14 +561,16 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         },
         true,
     );
+    /** Whether this adds to what is picked, instead of picking anew. */
+    const adds = (e: MouseEvent | KeyboardEvent) => e.shiftKey || e.ctrlKey || e.metaKey;
     // A box's buttons and a theorem say what they do (data-act), and the window does it. The rest is here.
     map.addEventListener('click', (e) => {
         const key = keyAt(e);
         hideTip();
         if (!key) {
-            // A note's buttons do what they say.
-            if (!(e.target as Element).closest('button, a, .map-note') && state.picked) act.pick(null);
-        } else if (places.get(key)?.theorem && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+            // A note's buttons do what they say. With a key held, to add to what is picked, a miss drops nothing.
+            if (!adds(e) && !(e.target as Element).closest('button, a, .map-note') && state.picked) act.pick(null);
+        } else if (places.get(key)?.theorem && adds(e)) {
             e.stopPropagation();
             act.pickAlso([key]);
         }
@@ -584,10 +586,16 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
 
     const focus = (key: Key | undefined) => elementOf(key)?.focus({ preventScroll: true });
     map.addEventListener('keydown', (e) => {
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const key = keyAt(e);
         const p = key && places.get(key);
         if (!p) return;
+        // Not every browser makes a click of Enter with a key held.
+        if (p.theorem && adds(e) && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            if (!e.repeat) act.pickAlso([key]);
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const step = (by: number) => {
             const beside = [...places.values()].filter((q) => q.up === p.up);
             return beside[beside.findIndex((q) => q.key === p.key) + by]?.key;
