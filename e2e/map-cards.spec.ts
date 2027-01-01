@@ -96,3 +96,19 @@ test('a narrow window shows one tab at a time, and never scrolls sideways', asyn
     await expect(page.locator('#map')).toBeVisible();
     await expect(page.locator('#side')).toBeVisible();
 });
+
+test('shift and a click adds only a theorem of the set being worked in: another leaves the selection', async ({
+    page,
+}) => {
+    await tab(page, 'cards');
+    const clash = page.locator('#mapcards .card[data-box="t:kant-vs-mill::Debate.Clash.clash"]');
+    const shift = { modifiers: ['Shift' as const] };
+    await card(page, 'harm_is_wrong').click();
+    // Straight to the button: a pop-up may be over it.
+    await clash.dispatchEvent('click', { shiftKey: true, detail: 1 });
+    await expect(page.locator('#mapcards .card.sel')).toHaveCount(1);
+    await expect(card(page, 'harm_is_wrong')).toHaveClass(/sel/);
+    await page.keyboard.press('Escape');
+    await clash.click(shift); // with nothing picked, it is picked alone
+    await expect(clash).toHaveClass(/sel/);
+});

@@ -173,20 +173,25 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function pickAlso(keys: Key[], on?: boolean) {
         if (state.form) return;
         const was = at.picked?.k === 'one' && at.picked.key.startsWith('t:') ? [...at.also, at.picked.key] : [];
+        /** Whether it is in the belief set looked at: only its theorems are picked together. */
+        const joins = (k: Key) => {
+            const to = parseKey(k);
+            const d = to.k === 't' && currentLoad().byKey.get(to.name);
+            return !!d && thmKey(pkgOf(d), d.key) === k;
+        };
+        const here = keys.filter(joins);
+        // With nothing picked yet, one from another set is picked alone, as with a plain click.
+        if (!here.length && !was.length && keys.length === 1 && on !== false) return pick({ k: 'one', key: keys[0]! });
+        if (!here.length) return;
         const now = new Set(was);
-        for (const k of keys)
-            if (k.startsWith('t:') && (on ?? !now.has(k))) now.add(k);
+        for (const k of here)
+            if (on ?? !now.has(k)) now.add(k);
             else now.delete(k);
         const last = [...now].at(-1);
         choose(last ? { k: 'one', key: last } : null);
-        // Together, only theorems that are in one belief set: the one of the last.
-        const here = [...now].filter((k) => {
-            const { name } = parseKey(k) as { name: string };
-            const d = currentLoad().byKey.get(name);
-            return k !== last && d && thmKey(pkgOf(d), d.key) === k;
-        });
-        at.also = here;
-        state.also = here.map((k) => (parseKey(k) as { name: string }).name);
+        now.delete(last!);
+        at.also = [...now];
+        state.also = at.also.map((k) => (parseKey(k) as { name: string }).name);
         state.alsoFor = state.sel;
         data.stale();
         popups.theorem();
