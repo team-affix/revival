@@ -129,3 +129,20 @@ describe('a Modules page with nothing in it', () => {
         expect(noModules({ node, packages: 3, draft: 'notes' })).toContain('data-act="new-module"');
     });
 });
+
+describe('the module pop-up, on the map', () => {
+    it('opens or closes its box, in place of going to its theorems', () => {
+        expect(text(view({ open: false }))).toContain('Open it');
+        expect(text(view({ open: true }))).toContain('Close it');
+        expect(text(view({ open: false }))).not.toContain('Show its theorems');
+    });
+    it("doesn't offer to open what has nothing in it to show", () => {
+        expect(text(view({ open: false, reading: { k: 'read', axioms: 0, inferences: 0 } }))).not.toContain('Open it');
+        expect(text(view({ open: false, reading: { k: 'lacks' } }))).not.toContain('Open it');
+    });
+    it('says how many other packages hold a module of its name', () => {
+        expect(text(view({ others: 1 }))).toContain('Another package holds a module of this name');
+        expect(text(view({ others: 2 }))).toContain('2 other packages hold a module of this name');
+        expect(text(view({ others: 0 }))).not.toContain('of this name');
+    });
+});
