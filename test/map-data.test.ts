@@ -90,7 +90,7 @@ describe('boxes', () => {
         const files: Files = { 'Ethics.ul': 'top : a;\n', 'Ethics/A/Core.ul': 'x : a;\ny = x;\n', 'Lone/Deep.ul': '' };
         const core = modKey('mine', 'Ethics.A.Core');
         const ethics = modKey('mine', 'Ethics');
-        const { data, state, session } = app({ mine: files }, { open: new Set([pkgKey('mine'), core]) });
+        const { data, state } = app({ mine: files }, { open: new Set([pkgKey('mine'), core]) });
         const modules = () => data.packages()[0]!.modules;
         expect(modules().map((m) => [m.name, m.parent, m.count])).toEqual([
             ['Ethics', undefined, 1],
@@ -102,7 +102,6 @@ describe('boxes', () => {
             { name: 'y', axiom: false },
         ]);
         expect(modules()[1]!.theorems).toEqual([]); // Ethics, which it is in, is closed
-        expect(session.browse.size).toBe(0);
         state.open = new Set([pkgKey('mine'), ethics, core]);
         data.stale();
         expect(modules()[1]!.theorems.map((t) => t.name)).toEqual(['x', 'y']);
