@@ -36,7 +36,7 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
       <label for="k-name">Name <span>the folder's name</span></label>
       <input id="k-name" value="${esc(name)}" placeholder="my-arguments">
       ${areaField()}
-      <label>Depends on <span>all of each is in the new draft's set</span></label>
+      <label>Depends on <span>with all that each depends on</span></label>
       ${depList(dep ? [dep] : [])}
       <p class="status" id="k-status" aria-live="polite"></p>
       ${listActions('<button type="button" class="ghost" data-act="cancel">Cancel</button><button type="submit" class="primary" id="k-add">Create draft</button>')}

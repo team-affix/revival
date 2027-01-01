@@ -11,14 +11,14 @@ import { readFolder } from '../host/disk';
 import {
     createDraft,
     getTree,
-    keep,
+    pin,
     LIMITS,
     packDraft,
     ping,
     rebase,
     setDeps,
     status,
-    stopKeeping,
+    unpin,
     unpackDraft,
     clearLeftovers,
     installedIn,
@@ -97,7 +97,7 @@ it('reads only the dpm.json of a pin, unless it is a package, and tries again af
     expect(reads()).toEqual([`cat ${flaky}/dpm.json`]); // the other isn't a package, and never will be
 });
 
-it('says when the node answers, but its secret may not list what it keeps', async () => {
+it('says when the node answers, but its secret may not list its pins', async () => {
     const api = await kubo((req, res) => {
         if (req.url!.includes('/version')) return res.end(JSON.stringify({ Version: '1.2.3' }));
         res.statusCode = 403;
@@ -288,19 +288,19 @@ describe.runIf(hasKubo())('with a real node', () => {
     });
 
     describe('listing what the node has', () => {
-        it('says what is kept, and what is only there because something kept depends on it', async () => {
+        it('says what is pinned, and what is only there because something pinned depends on it', async () => {
             const loose = await make({ 'Loose.ul': 'l : good ex;\n' });
             const user = await make({ 'User.ul': 'import Loose;\nu : good ex;\n' }, [loose]);
-            const kept = async () =>
-                Object.fromEntries((await status()).packages.map((p) => [p.cid, p.kept] as [string, boolean]));
-            expect(await kept()).toMatchObject({ [loose]: true, [user]: true });
+            const pinned = async () =>
+                Object.fromEntries((await status()).packages.map((p) => [p.cid, p.pinned] as [string, boolean]));
+            expect(await pinned()).toMatchObject({ [loose]: true, [user]: true });
             real.ipfs('pin', 'rm', loose);
-            expect(await kept()).toMatchObject({ [loose]: false, [user]: true });
+            expect(await pinned()).toMatchObject({ [loose]: false, [user]: true });
             // Gone from the node, though Revival has read it before.
             real.ipfs('block', 'rm', loose);
-            expect(await kept()).not.toHaveProperty(loose);
+            expect(await pinned()).not.toHaveProperty(loose);
             real.ipfs('pin', 'rm', user);
-            expect(await kept()).not.toHaveProperty(user);
+            expect(await pinned()).not.toHaveProperty(user);
         });
 
         it("says which packages it couldn't read, but not what isn't a package", async () => {
@@ -392,27 +392,27 @@ describe.runIf(hasKubo())('with a real node', () => {
         });
     });
 
-    describe('keeping', () => {
+    describe('pinning', () => {
         const pins = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n').sort();
 
-        it('keeps a package with everything it depends on, and stops keeping only the one named', async () => {
+        it('pins a package with everything it depends on, and unpins only the one named', async () => {
             for (const cid of [base, mid, top]) real.ipfs('pin', 'rm', cid);
-            expect((await keep(top)).sort()).toEqual([base, mid, top].sort());
+            expect((await pin(top)).sort()).toEqual([base, mid, top].sort());
             real.ipfs('repo', 'gc', '-q');
             expect(pins()).toEqual(expect.arrayContaining([base, mid, top]));
-            await stopKeeping(top);
+            await unpin(top);
             expect(pins()).not.toContain(top);
             expect(pins()).toEqual(expect.arrayContaining([base, mid]));
-            await stopKeeping(top); // not kept already: fine
-            await keep(top);
+            await unpin(top); // not pinned already: fine
+            await pin(top);
         });
 
-        it("keeps nothing when a package it depends on can't be had", async () => {
+        it("pins nothing when a package it depends on can't be had", async () => {
             const nowhere = `bafybei${'a'.repeat(52)}`;
             const cid = await make({ 'Lacking.ul': 'l : good ex;\n' }, [base, nowhere]);
             real.ipfs('pin', 'rm', cid);
             const before = pins();
-            await expect(keep(cid)).rejects.toThrow("the node doesn't have it");
+            await expect(pin(cid)).rejects.toThrow("the node doesn't have it");
             expect(pins()).toEqual(before);
         });
 
@@ -420,18 +420,16 @@ describe.runIf(hasKubo())('with a real node', () => {
             const deps = path.resolve('samples/sets/my-beliefs/deps');
             const shipped = new Map(fs.readdirSync(deps).map((cid) => [cid, path.join(deps, cid)]));
             const root = [...shipped].find(([, dir]) => readManifest(dir).deps.length)![0];
-            await expect(keep(root)).rejects.toThrow("the node doesn't have it");
+            await expect(pin(root)).rejects.toThrow("the node doesn't have it");
             const changed = path.join(home, 'changed');
             fs.cpSync(shipped.get(root)!, changed, { recursive: true });
             fs.appendFileSync(path.join(changed, 'unilog.json'), '\n');
             const before = pins();
-            await expect(keep(root, new Map([...shipped, [root, changed]]))).rejects.toThrow(
-                "the node doesn't have it",
-            );
+            await expect(pin(root, new Map([...shipped, [root, changed]]))).rejects.toThrow("the node doesn't have it");
             expect(pins()).toEqual(before);
-            const kept = await keep(root, shipped);
-            expect(kept).toEqual(expect.arrayContaining([root, ...readManifest(shipped.get(root)!).deps]));
-            expect(pins()).toEqual(expect.arrayContaining(kept));
+            const pinned = await pin(root, shipped);
+            expect(pinned).toEqual(expect.arrayContaining([root, ...readManifest(shipped.get(root)!).deps]));
+            expect(pins()).toEqual(expect.arrayContaining(pinned));
         });
     });
 

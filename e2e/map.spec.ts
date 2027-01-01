@@ -35,10 +35,10 @@ const row = (page: Page, text: string) => page.locator('#mapside .vs > li', { ha
 const ONE = 'bafybeicrykc6zhov5yohr5hdyvb2jsiip46gk3xeuilluqf6ek3pwbxwiy';
 const TWO = 'bafybeife2zbnfe6u7wwbobedcg7xzrhbtov7fjxmgkvqpkxjwiipzrtxga';
 const GONE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
-/** Loads the map with a node that keeps just these packages. */
-async function nodeKeeping(page: Page, packages: Omit<NodePackage, 'kept'>[]) {
-    const kept = packages.map((p) => ({ ...p, kept: true }));
-    const node: NodeStatus = { api: 'http://127.0.0.1:5001', version: '1.2.3', packages: kept };
+/** Loads the map with a node that has just these packages. */
+async function nodeWith(page: Page, packages: Omit<NodePackage, 'pinned'>[]) {
+    const pinned = packages.map((p) => ({ ...p, pinned: true }));
+    const node: NodeStatus = { api: 'http://127.0.0.1:5001', version: '1.2.3', packages: pinned };
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api: node.api, version: node.version } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: node }));
     await page.route('**/@revival/get', (r) => r.fulfill({ json: { packages: [], missing: [GONE] } }));
@@ -48,7 +48,7 @@ const everywhere = (page: Page, name: string) =>
     page.locator(`#maplist [data-act="everywhere"][data-module="${name}"]`);
 
 test('compares one module in every package that holds it, and opens them all', async ({ page }) => {
-    await nodeKeeping(page, [
+    await nodeWith(page, [
         { cid: ONE, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : a;\nkilling_is_wrong : b;\n' } },
         { cid: TWO, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : false => a;\nkindness : c;\n' } },
     ]);
@@ -199,7 +199,7 @@ test('opens and closes a module from its pop-up, and adds a theorem to it in its
 });
 
 test('what a module lacks leads to choosing what its draft depends on', async ({ page }) => {
-    await nodeKeeping(page, [{ cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } }]);
+    await nodeWith(page, [{ cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } }]);
     const dir = sampleInHome('my-beliefs');
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'import Base;\nspare : a;\n');
     await openFolder(page, dir);
@@ -229,7 +229,7 @@ const uses = { cid: TWO, deps: [ONE], files: { 'Uses.ul': 'import Base;\nuses = 
 test("says what a module needs when that can't be had, never as if it were empty, and tries again", async ({
     page,
 }) => {
-    await nodeKeeping(page, [uses]);
+    await nodeWith(page, [uses]);
     let there = false;
     await page.route('**/@revival/get', (r) =>
         r.fulfill({ json: there ? { packages: [uses, base], missing: [] } : { packages: [uses], missing: [ONE] } }),
@@ -246,7 +246,7 @@ test("says what a module needs when that can't be had, never as if it were empty
 });
 
 test("compares what can be read, and says which package can't be", async ({ page }) => {
-    await nodeKeeping(page, [
+    await nodeWith(page, [
         { cid: ONE, deps: [], files: { 'Shared.ul': 'one : a;\n' } },
         { cid: TWO, deps: [GONE], files: { 'Shared.ul': 'import Gone;\none : a;\n' } },
     ]);

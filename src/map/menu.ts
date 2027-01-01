@@ -71,15 +71,15 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
                 { act: 'close-ws', text: 'Close the draft', of: { ws: pkg } },
             ];
         if (draft) return [create('module')];
-        const pinned = packages.keeping.has(pkg) ? undefined : packages.keptOf(pkg);
+        const pinned = packages.pinning.has(pkg) ? undefined : packages.pinnedOf(pkg);
         return [
-            { act: 'unpack', text: 'Start a draft from it', of: { pkg }, shows: true },
+            { act: 'unpack', text: 'Unpack', of: { pkg }, shows: true },
             { act: 'rebase', text: 'Rebase', of: { pkg }, shows: true },
             ...(pinned === undefined
                 ? []
                 : [
                       {
-                          act: pinned ? 'stop-keeping' : 'keep',
+                          act: pinned ? 'unpin' : 'pin',
                           text: pinned ? 'Unpin' : 'Pin',
                           of: { pkg },
                           shows: true,

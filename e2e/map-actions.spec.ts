@@ -25,9 +25,9 @@ const test = fresh.extend({
 /** What the node says it has. */
 const askNode = async (page: Page) =>
     (await (await page.request.post('/@revival/node', { data: {} })).json()) as NodeStatus;
-/** Whether the node keeps a package, as it says itself. */
-const kept = async (page: Page, cid: string) =>
-    (await askNode(page)).packages.find((p) => p.cid === cid)?.kept ?? false;
+/** Whether a package is pinned in the node, as it says itself. */
+const pinned = async (page: Page, cid: string) =>
+    (await askNode(page)).packages.find((p) => p.cid === cid)?.pinned ?? false;
 async function needsNode(page: Page) {
     test.skip(!!(await askNode(page)).error, 'needs an IPFS node: install Kubo, or set IPFS_BIN');
 }
@@ -154,7 +154,7 @@ test('makes a new draft in the drafts folder, with what it depends on installed,
     // The form for its first theorem is open: going to the draft puts it away.
     const cid = await pack(page);
     const made = (await askNode(page)).packages.find((p) => p.cid === cid);
-    expect([made?.kept, made?.deps]).toEqual([true, [ETHICS_CASES]]);
+    expect([made?.pinned, made?.deps]).toEqual([true, [ETHICS_CASES]]);
 });
 
 test('a packed draft is listed, and its theorems are found, with nothing open', async ({ page }) => {
@@ -166,7 +166,7 @@ test('a packed draft is listed, and its theorems are found, with nothing open', 
     fs.writeFileSync(path.join(dir, 'Mine.ul'), `${theorem} : \\X. a X => b X;\n`);
     await expect(current(page)).toHaveText(/mine\s*1/);
     const cid = await pack(page);
-    expect(await kept(page, cid)).toBe(true);
+    expect(await pinned(page, cid)).toBe(true);
     await expect(pop(page).locator('h2')).toHaveText(short(cid));
     await expect(box(page, `p:${cid}`)).toBeVisible();
     // Off the map, the draft stays off it when Revival starts again: only the package is there.
@@ -215,24 +215,24 @@ test('sets what a draft depends on: checked first, then written and installed', 
     expect(fs.existsSync(path.join(dir, 'deps', added))).toBe(true);
 });
 
-test('stops keeping a package on the second click, and keeps it again: the node says so too', async ({ page }) => {
+test('unpins a package on the second click, and pins it again: the node says so too', async ({ page }) => {
     await needsNode(page);
     await pickPackage(page, LOGIC);
     const badge = pop(page).locator('.badge').first();
-    const stop = pop(page).locator('[data-act="stop-keeping"]');
-    await expect(badge).toHaveText('Kept');
-    await stop.click();
-    await expect(stop).toHaveText('Click again to stop keeping it');
+    const unpin = pop(page).locator('[data-act="unpin"]');
+    await expect(badge).toHaveText('Pinned');
+    await unpin.click();
+    await expect(unpin).toHaveText('Click again to unpin it');
     await expect(pop(page)).toContainText('Your node may delete its copy.');
-    await expect(badge).toHaveText('Kept'); // one click does nothing yet
-    expect(await kept(page, LOGIC)).toBe(true);
-    await stop.click();
-    await expect(badge).toHaveText('Not kept');
-    expect(await kept(page, LOGIC)).toBe(false);
-    await pop(page).locator('[data-act="keep"]').click();
-    await expect(badge).toHaveText('Kept');
-    await expect(stop).toHaveText('Stop keeping');
-    expect(await kept(page, LOGIC)).toBe(true);
+    await expect(badge).toHaveText('Pinned'); // one click does nothing yet
+    expect(await pinned(page, LOGIC)).toBe(true);
+    await unpin.click();
+    await expect(badge).toHaveText('Not pinned');
+    expect(await pinned(page, LOGIC)).toBe(false);
+    await pop(page).locator('[data-act="pin"]').click();
+    await expect(badge).toHaveText('Pinned');
+    await expect(unpin).toHaveText('Unpin');
+    expect(await pinned(page, LOGIC)).toBe(true);
 });
 
 // ---------- Rebasing ----------
@@ -279,7 +279,7 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
     await expect(pop(page).locator('.cid')).not.toHaveText(root);
     const made = (await pop(page).locator('[data-copy]').first().getAttribute('data-copy'))!;
     await expect(box(page, `p:${made}`)).toBeVisible();
-    expect(await kept(page, made)).toBe(true);
+    expect(await pinned(page, made)).toBe(true);
 
     await rebase(withLess);
     await expect(page.locator('#r-status')).toContainText('The rebase stopped at', { timeout: 60_000 });
@@ -321,7 +321,7 @@ test('a rebase goes on while something else is looked at, and its result waits',
     await expect(line).toBeHidden();
     const made = (await pop(page).locator('[data-copy]').first().getAttribute('data-copy'))!;
     const rebuilt = (await askNode(page)).packages.find((p) => p.cid === made);
-    expect([rebuilt?.kept, rebuilt?.deps]).toEqual([true, [LOGIC]]);
+    expect([rebuilt?.pinned, rebuilt?.deps]).toEqual([true, [LOGIC]]);
 
     // Nothing to swap in a package that depends on nothing: it says so.
     await pickPackage(page, LOGIC);

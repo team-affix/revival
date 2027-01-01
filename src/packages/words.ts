@@ -1,4 +1,4 @@
-// What is said of a package's state: whether it is kept, who uses it, and why it can't be read. The same words
+// What is said of a package's state: whether it is pinned, who uses it, and why it can't be read. The same words
 // wherever a package is shown.
 import { esc } from '../ui/html';
 import { cidHtml } from './picker';
@@ -10,17 +10,18 @@ export interface Badge {
     tip: string;
 }
 
-/** Whether the node keeps a package (left out while no node says), and which open drafts use it. */
-export function badgesOf(kept: boolean | undefined, drafts: string[]): Badge[] {
+/** Whether a package is pinned in the node (left out while no node says), and which open drafts use it. */
+export function badgesOf(pinned: boolean | undefined, drafts: string[]): Badge[] {
     const out: Badge[] = [];
-    if (kept) out.push({ text: 'Kept', tip: 'Your IPFS node keeps this package.' });
+    if (pinned) out.push({ text: 'Pinned', tip: 'Pinned in your IPFS node.' });
     if (drafts.length === 1)
         out.push({
             text: `Used by ${drafts[0]!}`,
             tip: `${drafts[0]!} depends on it: a copy is in the draft's folder.`,
         });
     else if (drafts.length) out.push({ text: `Used by ${drafts.length} drafts`, tip: drafts.join(', ') });
-    if (kept === false) out.push({ text: 'Not kept', tip: 'Your node may throw it away when it makes room.' });
+    if (pinned === false)
+        out.push({ text: 'Not pinned', tip: 'Your IPFS node may delete it when it collects garbage.' });
     return out;
 }
 

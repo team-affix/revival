@@ -17,7 +17,7 @@ describe('the first screen', () => {
         const html = screen({});
         expect(html).toContain('class="primary" data-act="new-pkg"');
         expect(html).toContain('data-act="open-samples"');
-        expect(plain(html)).toContain('Your IPFS node keeps no packages yet.');
+        expect(plain(html)).toContain('No packages are pinned in your IPFS node yet.');
         expect(html).not.toContain('<h2>');
     });
 
@@ -26,9 +26,9 @@ describe('the first screen', () => {
         expect(plain(screen({ node: 'silent', api: 'http://127.0.0.1:5001' }))).toContain(
             'No IPFS node answers at http://127.0.0.1:5001.',
         );
-        expect(plain(screen({ node: 'unlisted' }))).toContain("doesn't let Revival list what it keeps");
+        expect(plain(screen({ node: 'unlisted' }))).toContain("doesn't let Revival list its pins");
         for (const node of ['asking', 'silent', 'unlisted'] as const)
-            expect(plain(screen({ node }))).not.toContain('keeps no packages');
+            expect(plain(screen({ node }))).not.toContain('No packages are pinned');
     });
 
     it('has one filled button at most, and none beside drafts to open', () => {

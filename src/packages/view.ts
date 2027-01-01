@@ -37,7 +37,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
                               .map(({ module, name, prop }) => ({ module, name, prop }))
                         : undefined,
                 deps: p.deps,
-                kept: data.keptOf(p.cid),
+                pinned: data.pinnedOf(p.cid),
                 nickname: names.get(p.cid),
             })),
             [...session.locals.values()].filter((f) => session.open.includes(f.name)),
@@ -50,11 +50,11 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
 
     // ---------- The pop-up ----------
 
-    // A rebase goes on while other things are looked at, so it is kept here, not in its pop-up.
+    // A rebase goes on while other things are looked at, so it is held here, not in its pop-up.
     let run: RebaseRun | null = null;
     let showsRun = false; // whether the pop-up shows it, rather than a package
-    let stopping: string | null = null; // the package whose Stop keeping was clicked once
-    let failed: { cid: string; text: string } | null = null; // what couldn't be kept, or let go, and why
+    let unpinning: string | null = null; // the package whose Unpin was clicked once
+    let failed: { cid: string; text: string } | null = null; // what couldn't be pinned or unpinned, and why
 
     function renderPkgSide() {
         line.innerHTML = run && !showsRun ? rebaseLine(run, nameOf) : '';
@@ -81,13 +81,13 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         const self = group?.packages.find((p) => p.cid === n);
         const nick = draft ? undefined : nicks.get(n);
         const ax = decls.filter((d) => d.kind === 'axiom').length;
-        const kept = draft ? undefined : data.keptOf(n);
+        const pinned = draft ? undefined : data.pinnedOf(n);
         const badges = draft
             ? `<span class="badge root" style="--c:${colorOf(n)}">Draft</span>`
-            : badgesOf(kept, draftsUsing(n))
+            : badgesOf(pinned, draftsUsing(n))
                   .map(
                       (b) =>
-                          `<span class="badge ${b.text === 'Not kept' ? 'browse' : 'mod'}" title="${esc(b.tip)}">${esc(b.text)}</span>`,
+                          `<span class="badge ${b.text === 'Not pinned' ? 'browse' : 'mod'}" title="${esc(b.tip)}">${esc(b.text)}</span>`,
                   )
                   .join('');
         const differs = self?.differs ? differsHtml(self.differs) : '';
@@ -115,7 +115,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
                 ? draftButtons(n)
                 : button(
                       'unpack',
-                      'Start a draft from it',
+                      'Unpack',
                       'ghost',
                       'Its files in a new folder, to change and pack as a new package',
                   ) +
@@ -125,10 +125,10 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
                       'ghost',
                       'Make a new package from it, with something it depends on swapped',
                   ) +
-                  keepButton(n, kept, button)) +
+                  pinButton(n, pinned, button)) +
             `</div>` +
             packedLine(n) +
-            (stopping === n ? `<p class="note" role="status">${stopWarning(n, users)}</p>` : '') +
+            (unpinning === n ? `<p class="note" role="status">${stopWarning(n, users)}</p>` : '') +
             (failed?.cid === n ? `<p class="note bad" role="status">${esc(failed.text)}</p>` : '') +
             more(
                 'package',
@@ -211,29 +211,29 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             ? `<p class="note contra-note">It proves <b>false</b>: what ${contras.length === 1 ? 'this rests' : 'these rest'} on can't all be true together.</p><ul class="links">${contras.map(link).join('')}</ul>`
             : '';
     }
-    /** Keep, or Stop keeping, or what is under way. None while no node says whether it keeps it. */
-    function keepButton(
+    /** Pin, or Unpin, or what is under way. None while no node says whether it is pinned. */
+    function pinButton(
         n: string,
-        kept: boolean | undefined,
+        pinned: boolean | undefined,
         button: (act: string, text: string, cls?: string, title?: string) => string,
     ): string {
-        if (data.keeping.has(n))
-            return `<span class="note" role="status">Keeping it and what it depends on… ${button('pkg-cancel', 'Cancel', 'linkish')}</span>`;
-        if (kept === undefined) return '';
-        if (!kept) return button('keep', 'Keep', 'ghost', 'Your IPFS node keeps it, and everything it depends on');
-        return button('stop-keeping', stopping === n ? 'Click again to stop keeping it' : 'Stop keeping');
+        if (data.pinning.has(n))
+            return `<span class="note" role="status">Pinning it and what it depends on… ${button('pkg-cancel', 'Cancel', 'linkish')}</span>`;
+        if (pinned === undefined) return '';
+        if (!pinned) return button('pin', 'Pin', 'ghost', 'Pins it in your IPFS node, with everything it depends on');
+        return button('unpin', unpinning === n ? 'Click again to unpin it' : 'Unpin');
     }
     function stopWarning(n: string, users: string[]): string {
-        const keepers = users.filter((u) => data.keptOf(u)).length;
+        const pinnedUsers = users.filter((u) => data.pinnedOf(u)).length;
         return (
             "Your node may delete its copy. Copies in your drafts' folders stay." +
-            (keepers
-                ? ` ${keepers} package${keepers === 1 ? '' : 's'} you keep depend${keepers === 1 ? 's' : ''} on it.`
+            (pinnedUsers
+                ? ` ${pinnedUsers} package${pinnedUsers === 1 ? '' : 's'} pinned in your node depend${pinnedUsers === 1 ? 's' : ''} on it.`
                 : '')
         );
     }
-    /** Keeps a package, or lets it go: then draws what changed. */
-    async function changeKept(n: string, change: Promise<void>) {
+    /** Pins or unpins a package: then draws what changed. */
+    async function changePin(n: string, change: Promise<void>) {
         failed = null;
         renderPkgSide(); // it says it is under way
         try {
@@ -244,7 +244,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         nav.redraw();
     }
 
-    /** What the user calls a package: kept in this browser alone. */
+    /** What the user calls a package: saved in this browser alone. */
     function openNickname(n: string) {
         $('pside').innerHTML = `<form id="nform" class="pform" autocomplete="off" spellcheck="false">
       <div class="side-head"><h2>Nickname</h2><button type="button" class="x" data-act="pkg-of" data-pkg="${esc(n)}" aria-label="Close">×</button></div>
@@ -258,7 +258,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             e.preventDefault();
             if (!nicks.set(n, field('n-name').value)) {
                 $('n-status').className = 'status bad';
-                $('n-status').textContent = "This browser can't keep it.";
+                $('n-status').textContent = "This browser can't save it.";
                 return;
             }
             $('pside').innerHTML = ''; // the form is done with
@@ -272,7 +272,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         state.pkgSel = n;
         if (showsRun && run?.end) run = null; // over, and seen
         showsRun = false;
-        stopping = null;
+        unpinning = null;
         failed = null;
         renderPkgSide();
     }
@@ -295,19 +295,19 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             data.cancel(el.dataset.pkg ?? '');
             nav.render();
         },
-        keep: (el) => {
+        pin: (el) => {
             const n = el.dataset.pkg ?? '';
-            void changeKept(n, data.keep(n));
+            void changePin(n, data.pin(n));
         },
-        'stop-keeping': (el) => {
+        unpin: (el) => {
             const n = el.dataset.pkg ?? '';
-            if (stopping !== n) {
-                stopping = n;
+            if (unpinning !== n) {
+                unpinning = n;
                 renderPkgSide();
-                return document.querySelector<HTMLElement>('#pside [data-act="stop-keeping"]')?.focus();
+                return document.querySelector<HTMLElement>('#pside [data-act="unpin"]')?.focus();
             }
-            stopping = null;
-            void changeKept(n, data.stopKeeping(n));
+            unpinning = null;
+            void changePin(n, data.unpin(n));
         },
         nickname: (el) => openNickname(el.dataset.pkg ?? ''),
         'rebase-show': () => {

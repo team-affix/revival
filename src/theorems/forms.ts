@@ -1,5 +1,5 @@
-// Writing: creating a theorem or a module under what was right-clicked, editing a theorem, and refuting a contradiction. Unilog checks each as it is typed, and nothing
-// is written that doesn't check.
+// Writing: creating a theorem or a module under what was right-clicked, editing a theorem, and adding a refutation.
+// Unilog checks each as it is typed, and nothing is written that doesn't check.
 import { refutation } from '../model/refutation';
 import {
     appendDecl,
@@ -178,7 +178,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
       <label for="m-name">Name</label>
       ${under ? `<div class="under"><code>${esc(under)}.</code><input id="m-name" placeholder="Stances"></div>` : '<input id="m-name" placeholder="Stances">'}
       <p class="reading" id="m-file"></p>
-      <label for="m-desc">Description <span>optional, a comment at the top of the file</span></label>
+      <label for="m-desc">Description <span>optional, written as a comment at the top of the file</span></label>
       <textarea id="m-desc" rows="3" placeholder="What this module is for"></textarea>
       <div class="form-foot"><p class="status" id="m-status" aria-live="polite"></p>
       <div class="actions"><button type="button" class="ghost" data-act="cancel">Cancel</button>
@@ -252,10 +252,10 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         nav.render();
     }
 
-    // ---------- Refuting a contradiction ----------
+    // ---------- Adding a refutation ----------
 
-    /** Creates a theorem in draft t that refutes the contradiction picked: opens the form there, filled in. */
-    function createRefutation(t: string) {
+    /** Adds a refutation of the selected contradiction to draft t: opens the form there, filled in. */
+    function addRefutation(t: string) {
         const S = currentLoad(),
             src = session.mine;
         const d = state.sel ? S.byKey.get(state.sel) : undefined;
@@ -294,7 +294,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         return 'at' in found ? found.at.name : undefined;
     }
 
-    /** What a new theorem starts from: a theorem to copy, or a refutation to keep. */
+    /** What a new theorem starts from: a theorem to copy, or a refutation to add. */
     interface Start {
         name: string;
         prop: string;
@@ -335,7 +335,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
       <label for="f-proof">Proof <span>leave empty for an axiom</span></label>
       <textarea id="f-proof" rows="2" placeholder="Empty: an axiom"></textarea>
       <div id="f-imports"></div>
-      <label for="f-desc">Description <span>optional, a comment above it</span></label>
+      <label for="f-desc">Description <span>optional, written as a comment above it</span></label>
       <textarea id="f-desc" rows="2" placeholder="What it means, in your words"></textarea>
       <label for="f-module">Module</label>
       ${!d && !mods.length ? `<input id="f-module" value="${esc(firstModule())}">` : d || under ? `<p class="fixed" id="f-module" data-value="${esc(curMod)}">${esc(curMod)} <span>${esc(d ? localPath(d.file) : (fileOfModule(curMod) ?? ''))}</span></p>` : `<select id="f-module">${mods.map((m) => `<option${m === curMod ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`}
@@ -655,9 +655,9 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     return {
         createModule,
         addModule,
-        createRefutation,
         createTheorem,
         unfinished,
+        addRefutation,
         openForm,
         closeForm,
         hideForm,

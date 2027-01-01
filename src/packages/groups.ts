@@ -12,8 +12,8 @@ export interface PackageFacts {
     theorems?: { module: string; name: string; prop: string }[];
     /** What its dpm.json says it depends on. */
     deps: string[];
-    /** Whether the IPFS node keeps it. Left out while no node says. */
-    kept?: boolean;
+    /** Whether it is pinned in the IPFS node. Left out while no node says. */
+    pinned?: boolean;
     /** What the user calls it, on this computer only. */
     nickname?: string;
 }

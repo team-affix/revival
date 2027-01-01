@@ -50,10 +50,10 @@ describe('packages in groups', () => {
         expect(titleOfModules(['A', 'B', 'C', 'D'])).toBe('A, B + 2 more');
     });
 
-    it('gives the short CID, and passes on whether it is kept and its nickname', () => {
-        const p = groupPackages([core('bafybeia3sqfhji', [], { kept: false, nickname: 'mine' })])[0]!.packages[0]!;
-        expect([p.short, p.kept, p.nickname]).toEqual(['…a3sqfhji', false, 'mine']);
-        expect(groupPackages([core('a', [])])[0]!.packages[0]!.kept).toBeUndefined();
+    it('gives the short CID, and passes on whether it is pinned and its nickname', () => {
+        const p = groupPackages([core('bafybeia3sqfhji', [], { pinned: false, nickname: 'mine' })])[0]!.packages[0]!;
+        expect([p.short, p.pinned, p.nickname]).toEqual(['…a3sqfhji', false, 'mine']);
+        expect(groupPackages([core('a', [])])[0]!.packages[0]!.pinned).toBeUndefined();
     });
 });
 
