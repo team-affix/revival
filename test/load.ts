@@ -1,17 +1,20 @@
-// Loads a draft's tree from samples/ with Unilog, as Revival does: every module of every package in it.
-import { readFolder, readPinned } from '../host/disk';
-import type { Files, Library, Package } from '../src/model/packages';
+// Loads a draft's tree from test/fixtures/ with Unilog, as Revival does: every module of every package in it.
+import fs from 'node:fs';
+import path from 'node:path';
+import { readFolder } from '../host/disk';
+import type { Files, Library } from '../src/model/packages';
 import { moduleOfPath } from '../src/model/source';
 import { load } from '../src/unilog';
 
-/** The samples, as Revival has them once they are opened: both folders, and every package found. */
-export const library: Library = (() => {
-    const opened = ['samples/sets/my-beliefs', 'samples/sets/kant-vs-mill'].map((dir) => readFolder(dir));
-    const packages = new Map<string, Package>();
-    for (const p of [...opened.flatMap((o) => o.packages), ...readPinned('samples/pinned')])
-        if (!packages.has(p.cid)) packages.set(p.cid, p);
-    return { folders: opened.map((o) => o.folder), packages: [...packages.values()] };
-})();
+const PACKAGES = 'test/fixtures/packages';
+/** The fixtures, as Revival has them once both drafts are open: the packages are what the node would give. */
+export const library: Library = {
+    folders: ['my-beliefs', 'kant-vs-mill'].map((name) => readFolder(`test/fixtures/drafts/${name}`).folder),
+    packages: fs.readdirSync(PACKAGES).map((cid) => {
+        const { deps, files } = readFolder(path.join(PACKAGES, cid)).folder;
+        return { cid, deps, files };
+    }),
+};
 const all = [
     ...library.folders.map((f) => ({ id: f.name, ...f })),
     ...library.packages.map((p) => ({ id: p.cid, ...p })),

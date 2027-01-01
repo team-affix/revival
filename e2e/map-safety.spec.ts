@@ -2,22 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus, Package } from '../src/model/packages';
-import { clickInTree, clickTheorem, expect, fresh, inHome, menu, openFolder, sampleInHome, setPanel } from './fixtures';
+import { clickInTree, clickTheorem, expect, fresh, inHome, menu, openFolder, draftInHome, setPanel } from './fixtures';
 
 // What Revival promises whatever goes wrong: nothing written is lost, one bad file or package spoils nothing else,
 // and what didn't load is never passed off as empty.
 
 // ---------- What stands in for the disk and the node ----------
 
-/** A new folder in the tests' home holding the published package samples/sources/logic: a draft with no dependencies. */
+/** A new folder in the tests' home holding the published package test/fixtures/packages/bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe: a draft with no dependencies. */
 function logicInHome(): string {
     const dir = path.join(inHome('safety'), 'logic');
-    fs.cpSync(path.resolve('samples/sources/logic'), dir, { recursive: true });
+    fs.cpSync(path.resolve('test/fixtures/packages/bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe'), dir, {
+        recursive: true,
+    });
     return dir;
 }
-/** Opens a copy of the sample my-beliefs, on its own: gives its folder. */
+/** Opens a copy of the draft my-beliefs, on its own: gives its folder. */
 async function openBeliefs(page: Page): Promise<string> {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     await openFolder(page, dir);
     await expect(page.locator('#maplist .ml-row.cur')).toHaveText(/my-beliefs\s*6/);
     return dir;
@@ -259,7 +261,10 @@ fresh("says what a module needs when that can't be had, and tries again", async 
 
 fresh('shows the theorems of the module asked for, not of its whole package', async ({ page }) => {
     const files = Object.fromEntries(
-        ['Logic/Prelude.ul', 'Logic/Quantifiers.ul'].map((f) => [f, read('samples/sources/logic', f)]),
+        ['Logic/Prelude.ul', 'Logic/Quantifiers.ul'].map((f) => [
+            f,
+            read('test/fixtures/packages/bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe', f),
+        ]),
     );
     await nodeWith(page, [{ cid: TWO, deps: [], files }]);
     await clickInTree(page, 'Logic.Prelude');

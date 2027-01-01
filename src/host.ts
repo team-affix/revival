@@ -3,7 +3,6 @@
 import {
     type Draft,
     type FolderList,
-    type Got,
     type Host,
     type NodeLink,
     NoFolder,
@@ -38,9 +37,32 @@ async function ask<T>(what: string, body: unknown, signal?: AbortSignal): Promis
     return data;
 }
 
+/** As `ask`, for what takes long: the host says it a line at a time, as it goes. */
+async function askLines<T>(what: string, body: unknown, say: (line: T) => void, signal?: AbortSignal): Promise<void> {
+    const res = await fetch(`./@revival/${what}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+    });
+    if (!res.ok || !res.body) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(data?.error ?? `The disk didn't answer (${res.status}).`);
+    }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = '';
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const lines = (rest + value).split('\n');
+        rest = lines.pop() ?? '';
+        for (const line of lines) if (line.trim()) say(JSON.parse(line) as T);
+    }
+    if (rest.trim()) say(JSON.parse(rest) as T);
+}
+
 export const serverHost: Host = {
     open: (path) => ask<Opened>('open', { path }),
-    samples: () => ask<{ folders: Opened[]; pinned: Package[] }>('samples', {}),
     watch(changed) {
         if (typeof EventSource === 'undefined') return;
         const events = new EventSource('./@revival/events');
@@ -48,8 +70,8 @@ export const serverHost: Host = {
     },
     write: async (folder, file, text, was) => void (await ask<object>('write', { folder, file, text, was })),
     ping: () => ask<NodeLink>('ping', {}),
-    node: (signal) => ask<NodeStatus>('node', {}, signal),
-    get: (cid, signal) => ask<Got>('get', { cid }, signal),
+    node: (also, signal) => ask<NodeStatus>('node', { also }, signal),
+    get: (cids, say, signal) => askLines('get', { cids }, say, signal),
     pin: (cid, signal) => ask<string[]>('pin', { cid }, signal),
     unpin: async (cid, signal) => void (await ask<object>('unpin', { cid }, signal)),
     create: (area, name, deps, signal) => ask<Opened>('create', { area, name, deps }, signal),
@@ -59,27 +81,5 @@ export const serverHost: Host = {
     folders: (path) => ask<FolderList>('folders', path === undefined ? {} : { path }),
     drafts: (area) => ask<Draft[]>('drafts', { area }),
     makeFolder: async (parent, name) => (await ask<{ path: string }>('mkdir', { parent, name })).path,
-    async rebase(root, from, to, say, signal) {
-        const res = await fetch('./@revival/rebase', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ root, from, to }),
-            signal,
-        });
-        if (!res.ok || !res.body) {
-            const data = (await res.json().catch(() => null)) as { error?: string } | null;
-            throw new Error(data?.error ?? `The disk didn't answer (${res.status}).`);
-        }
-        // One event per line, as the rebase goes.
-        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-        let rest = '';
-        for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            const lines = (rest + value).split('\n');
-            rest = lines.pop() ?? '';
-            for (const line of lines) if (line.trim()) say(JSON.parse(line) as RebaseEvent);
-        }
-        if (rest.trim()) say(JSON.parse(rest) as RebaseEvent);
-    },
+    rebase: (root, from, to, say, signal) => askLines<RebaseEvent>('rebase', { root, from, to }, say, signal),
 };

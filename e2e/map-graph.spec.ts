@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test';
+import { openDrafts } from './fixtures';
 
 // The map itself, on the one page: its boxes open where they are, and what is picked stands out.
 
@@ -8,8 +9,7 @@ const test = base.extend({
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('/');
         await expect(page.locator('#map .map-world')).toBeAttached();
-        // The samples, whichever part of the page has the button for them.
-        await act(page, { act: 'open-samples' });
+        await openDrafts(page);
         await expect(box(page, 'p:my-beliefs')).toBeVisible();
         await expect(box(page, 'p:kant-vs-mill')).toBeVisible();
         await use(page);
@@ -173,7 +173,6 @@ test('a circle goes where it is dragged, what is linked to it comes along, and i
     await expect(page.locator('#map .sel')).toHaveCount(0);
 
     await page.reload();
-    await act(page, { act: 'open-samples' });
     await expect(box(page, 'p:my-beliefs')).toBeVisible();
     await closeAll(page);
     await expect.poll(() => spotOf('p:my-beliefs')).toEqual({ x: Math.round(now.x), y: Math.round(now.y) });

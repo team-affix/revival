@@ -4,13 +4,13 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { Kubo, readManifest } from '@team-affix/dpm';
+import { Kubo } from '@team-affix/dpm';
 import { pack } from '@team-affix/dpm/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFolder } from '../host/disk';
 import {
     createDraft,
-    getTree,
+    getPackages,
     pin,
     LIMITS,
     packDraft,
@@ -21,14 +21,19 @@ import {
     unpin,
     unpackDraft,
     clearLeftovers,
-    installedIn,
 } from '../host/node';
+import type { Got } from '../src/model/packages';
 // @ts-expect-error a script, without types
 import * as script from '../scripts/kubo.mjs';
 
+interface Real {
+    api: string;
+    ipfs(...args: string[]): string;
+    stop(): Promise<void>;
+}
 const { hasKubo, startKubo } = script as {
     hasKubo(): boolean;
-    startKubo(): Promise<{ api: string; ipfs(...args: string[]): string; stop(): Promise<void> }>;
+    startKubo(how?: { online: boolean }): Promise<Real>;
 };
 
 let home: string;
@@ -46,6 +51,17 @@ afterEach(() => {
     server = undefined;
     fs.rmSync(home, { recursive: true, force: true });
 });
+/** All that comes of getting a package. */
+async function getTree(cid: string, signal?: AbortSignal): Promise<Required<Got>> {
+    const all: Required<Got> = { packages: [], missing: [], why: {} };
+    const say = ({ packages, missing, why }: Got) => {
+        all.packages.push(...packages);
+        all.missing.push(...missing);
+        Object.assign(all.why, why);
+    };
+    await getPackages([cid], say, signal);
+    return all;
+}
 /** A stand-in for Kubo, and dpm pointed at it, as `dpm node set` does. */
 async function kubo(answer: http.RequestListener): Promise<string> {
     server = http.createServer(answer);
@@ -131,7 +147,7 @@ describe('a node that stops halfway', () => {
             res.on('close', () => left++);
         });
         const [one, two] = [new AbortController(), new AbortController()];
-        const asked = [status(one.signal), status(two.signal)].map((a) => a.catch((e: Error) => e.name));
+        const asked = [status([], one.signal), status([], two.signal)].map((a) => a.catch((e: Error) => e.name));
         await vi.waitFor(() => expect(hung).toBe(1));
         one.abort();
         expect(await asked[0]).toBe('AbortError');
@@ -144,7 +160,7 @@ describe('a node that stops halfway', () => {
 });
 
 describe.runIf(hasKubo())('with a real node', () => {
-    let real: Awaited<ReturnType<typeof startKubo>>;
+    let real: Real;
     /** What stands between Revival and the node, for one test: a wait before a request, or an error in its place. */
     let between: (command: string, arg: string) => unknown;
     let asked: string[];
@@ -227,9 +243,9 @@ describe.runIf(hasKubo())('with a real node', () => {
         it('makes one of two asked for at once under the same name, whole', async () => {
             const two = await Promise.allSettled([unpackDraft(top, area, 'twice'), unpackDraft(mid, area, 'twice')]);
             expect(two.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
-            const { folder, packages } = readFolder(path.join(area, 'twice'));
-            expect(folder.files).toEqual({ 'Top.ul': 'import Mid;\nt : good zed;\n' });
-            expect(packages.map((p) => p.cid).sort()).toEqual([base, mid].sort());
+            const at = path.join(area, 'twice');
+            expect(readFolder(at).folder.files).toEqual({ 'Top.ul': 'import Mid;\nt : good zed;\n' });
+            expect(fs.readdirSync(path.join(at, 'deps')).sort()).toEqual([base, mid].sort());
         });
 
         it('leaves nothing behind when it fails halfway, so it can be tried again', async () => {
@@ -258,9 +274,7 @@ describe.runIf(hasKubo())('with a real node', () => {
             const dir = await createDraft(area, 'busy', []);
             between = (command) => new Promise((resolve) => setTimeout(resolve, command === 'get' ? 20 : 0));
             await Promise.all([setDeps(dir, [top]), setDeps(dir, [base]), setDeps(dir, [mid])]);
-            const { folder, packages } = readFolder(dir);
-            expect(folder.deps).toEqual([mid]);
-            expect(packages.map((p) => p.cid).sort()).toEqual([base, mid].sort());
+            expect(readFolder(dir).folder.deps).toEqual([mid]);
             expect(fs.readdirSync(path.join(dir, 'deps')).sort()).toEqual([base, mid].sort());
         });
     });
@@ -308,12 +322,14 @@ describe.runIf(hasKubo())('with a real node', () => {
             fs.writeFileSync(file, 'not a package');
             const other = real.ipfs('add', '-Q', '--cid-version=1', file).trim();
             // Asked for by its CID, it is said to be something else, and not to be missing from the node.
-            expect(await getTree(other, new Map())).toMatchObject({ why: { [other]: 'not a Unilog package' } });
+            expect(await getTree(other)).toMatchObject({ why: { [other]: 'not a Unilog package' } });
             const slow = await make({ 'Slow.ul': 's : good ex;\n' });
             between = (command, arg) =>
                 command === 'cat' && arg.startsWith(slow) ? 'context deadline exceeded' : undefined;
             const s = await status();
-            expect(s.unread).toEqual([{ cid: slow, error: expect.stringContaining('deadline') as string }]);
+            expect(s.unread).toEqual([
+                { cid: slow, error: expect.stringContaining('deadline') as string, pinned: true },
+            ]);
             expect(s.packages.map((p) => p.cid)).toEqual(expect.arrayContaining([base, mid, top]));
             between = () => undefined;
             const again = await status();
@@ -390,7 +406,7 @@ describe.runIf(hasKubo())('with a real node', () => {
             const more = await make({ 'Base.ul': 'b : good ex;\nc : good why;\n' });
             await giveUp('add', (signal) => rebase(top, base, more, () => undefined, signal));
             const unread = await make({ 'Unread.ul': 'u : good ex;\n' });
-            await giveUp('cat', (signal) => getTree(unread, new Map(), signal));
+            await giveUp('cat', (signal) => getTree(unread, signal));
         });
     });
 
@@ -417,65 +433,83 @@ describe.runIf(hasKubo())('with a real node', () => {
             await expect(pin(cid)).rejects.toThrow("the node doesn't have it");
             expect(pins()).toEqual(before);
         });
+    });
 
-        it('adds what ships with Revival when the node lacks it, and only if it is the very same package', async () => {
-            const deps = path.resolve('samples/sets/my-beliefs/deps');
-            const shipped = new Map(fs.readdirSync(deps).map((cid) => [cid, path.join(deps, cid)]));
-            const root = [...shipped].find(([, dir]) => readManifest(dir).deps.length)![0];
-            await expect(pin(root)).rejects.toThrow("the node doesn't have it");
-            const changed = path.join(home, 'changed');
-            fs.cpSync(shipped.get(root)!, changed, { recursive: true });
-            fs.appendFileSync(path.join(changed, 'unilog.json'), '\n');
-            const before = pins();
-            await expect(pin(root, new Map([...shipped, [root, changed]]))).rejects.toThrow("the node doesn't have it");
-            expect(pins()).toEqual(before);
-            const pinned = await pin(root, shipped);
-            expect(pinned).toEqual(expect.arrayContaining([root, ...readManifest(shipped.get(root)!).deps]));
-            expect(pins()).toEqual(expect.arrayContaining(pinned));
+    describe('fetching', () => {
+        /** Takes a package out of a node, and what only it held. */
+        const remove = (from: Real, cid: string) => {
+            try {
+                from.ipfs('pin', 'rm', cid);
+            } catch {
+                // It wasn't pinned.
+            }
+            from.ipfs('repo', 'gc', '-q');
+        };
+
+        it('gets what another node has, all the way down, and pins nothing', async () => {
+            const was = real;
+            const [one, two] = [await startKubo({ online: true }), await startKubo({ online: true })];
+            try {
+                real = two; // where they are made
+                const low = await make({ 'FarLow.ul': 'l : good ex;\n' });
+                const mid = await make({ 'FarMid.ul': 'import FarLow;\nm : good why;\n' }, [low]);
+                real = one;
+                const high = await make({ 'FarHigh.ul': 'import FarMid;\nh : good why;\n' }, [mid]);
+                vi.stubEnv('DPM_KUBO_API', one.api);
+                expect((await status()).packages.map((p) => p.cid)).toEqual([high]);
+                one.ipfs('swarm', 'connect', two.ipfs('id', '-f', '<addrs>').split('\n')[0]!);
+                const got = await getTree(high);
+                expect([got.packages.map((p) => p.cid), got.missing]).toEqual([[high, mid, low], []]);
+                const now = Object.fromEntries((await status()).packages.map((p) => [p.cid, p.pinned]));
+                expect(now).toEqual({ [high]: true, [mid]: false, [low]: false });
+            } finally {
+                real = was;
+                await Promise.all([one.stop(), two.stop()]);
+            }
+        }, 60_000);
+
+        it('says what nobody has, and the rest all the same, though Revival read it before', async () => {
+            const low = await make({ 'GoneLow.ul': 'l : good ex;\n' });
+            const high = await make({ 'GoneHigh.ul': 'import GoneLow;\nh : good why;\n' }, [low, base]);
+            expect((await getTree(high)).missing).toEqual([]);
+            expect((await status([low])).packages.map((p) => p.cid)).toContain(low);
+            remove(real, low);
+            const now = (await status([low])).packages.map((p) => p.cid);
+            expect([now.includes(high), now.includes(low)]).toEqual([true, false]);
+            const got = await getTree(high);
+            expect(got.missing).toEqual([low]);
+            expect(got.packages.map((p) => p.cid).sort()).toEqual([base, high].sort());
+        });
+
+        it('says each as it comes, whatever takes long, and looks once for what two ask for', async () => {
+            let release: () => void = () => undefined;
+            const held = new Promise<void>((resolve) => (release = resolve));
+            const slow = await make({ 'Slowly.ul': 's : good ex;\n' });
+            between = (command, arg) => (command === 'cat' && arg.startsWith(slow) ? held : undefined);
+            const said: string[] = [];
+            const one = getPackages([slow, top], ({ packages }) => said.push(...packages.map((p) => p.cid)));
+            const two = getTree(slow);
+            await vi.waitFor(() => expect(said).toEqual([top, mid, base]));
+            release();
+            await one;
+            expect(said).toContain(slow);
+            expect((await two).packages.map((p) => p.cid)).toEqual([slow]);
+            expect(asked.filter((a) => a === `cat ${slow}/dpm.json`)).toHaveLength(1);
+        });
+
+        it('says so when no node answers', async () => {
+            vi.stubEnv('DPM_KUBO_API', 'http://127.0.0.1:9');
+            expect(await getTree(base)).toMatchObject({ missing: [base], why: { [base]: 'no IPFS node answers' } });
         });
     });
 
-    describe('packages that are on this computer, but not in the node', () => {
-        /** A draft with a package and what that depends on installed, and neither in the node any more. */
-        async function gone(name: string): Promise<{ dir: string; low: string; high: string }> {
-            const low = await make({ [`${name}Low.ul`]: 'l : good ex;\n' });
-            const high = await make({ [`${name}High.ul`]: `import ${name}Low;\nh : good why;\n` }, [low]);
-            const dir = await createDraft(area, name.toLowerCase(), [high]);
-            for (const cid of [low, high]) {
-                real.ipfs('pin', 'rm', cid);
-                real.ipfs('block', 'rm', cid);
-            }
-            return { dir, low, high };
-        }
-        const pins = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n').sort();
-
-        it('are installed from their copies, and nothing is pinned', async () => {
-            const { dir, low, high } = await gone('Disk');
-            const before = pins();
-            await expect(unpackDraft(high, area, 'from-disk')).rejects.toThrow("the node doesn't have it");
-            const made = await unpackDraft(high, area, 'from-disk', undefined, installedIn(dir));
-            expect(readFolder(made).folder.files).toHaveProperty(['DiskHigh.ul']);
-            expect(readFolder(made).packages.map((p) => p.cid)).toEqual([low]);
-            expect(pins()).toEqual(before);
-        });
-
-        it("don't stop a draft that has them from depending on more", async () => {
-            const { dir, low, high } = await gone('Own');
-            await setDeps(dir, [high, base]);
-            expect(
-                readFolder(dir)
-                    .packages.map((p) => p.cid)
-                    .sort(),
-            ).toEqual([low, high, base].sort());
-        });
-
-        it("aren't taken from a copy that was changed", async () => {
-            const { dir, high } = await gone('Changed');
-            fs.appendFileSync(path.join(dir, 'deps', high, 'ChangedHigh.ul'), '# more\n');
-            await expect(createDraft(area, 'fooled', [high], undefined, installedIn(dir))).rejects.toThrow(
-                'Could not fetch',
-            );
-        });
+    it("never reads a draft's deps/: what it packs is checked against what the node has", async () => {
+        const dir = await createDraft(area, 'altered', [base]);
+        fs.writeFileSync(path.join(dir, 'Mine.ul'), 'import Base;\none = b;\n');
+        fs.writeFileSync(path.join(dir, 'deps', base, 'Base.ul'), 'altered : x;\n');
+        const { cid } = await packDraft(dir);
+        fs.rmSync(path.join(dir, 'deps'), { recursive: true });
+        expect((await packDraft(dir)).cid).toBe(cid);
     });
 
     it('rebases away from a package nobody has', async () => {
@@ -486,7 +520,7 @@ describe.runIf(hasKubo())('with a real node', () => {
         await rebase(root, nowhere, base, (e) => said.push(e));
         expect(said.at(-1)).toMatchObject({ k: 'done' });
         const { root: now } = said.at(-1) as { root: string };
-        expect((await getTree(now, new Map())).missing).toEqual([]);
+        expect((await getTree(now)).missing).toEqual([]);
         // Not when another is missing too.
         const other = `bafybei${'b'.repeat(52)}`;
         const two = await make({ 'Two.ul': 't : good why;\n' }, [nowhere, other]);

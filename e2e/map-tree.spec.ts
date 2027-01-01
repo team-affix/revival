@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { clickTheorem, expect, fresh, openSamples, test } from './fixtures';
+import { clickTheorem, expect, fresh, openDrafts, test } from './fixtures';
 
 // The tree in the left column, and a package's or a draft's pop-up there.
 const names = [
@@ -20,13 +20,13 @@ const PACKAGES = Array.from({ length: 40 }, (_, i) => ({
     files: { [`${names[i % 6]!.replace('.', '/')}.ul`]: `about_${i} : \\X. p${i} X;\n` },
 }));
 
-/** The samples open, and forty packages in the node. */
+/** Both drafts open, and forty packages in the node. */
 async function openMap(page: Page) {
     const api = 'http://127.0.0.1:5001';
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages: PACKAGES } }));
     await page.goto('/');
-    await openSamples(page);
+    await openDrafts(page);
 }
 const row = (page: Page, key: string) => page.locator(`#maplist .ml-go[data-box="${key}"]`);
 const climate = `m:${cidOf(11)}::Topic.Climate`;

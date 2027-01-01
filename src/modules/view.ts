@@ -8,7 +8,7 @@ import { $, esc } from '../ui/html';
 
 export function createModulesView({ host, session, state, nav, packages }: App) {
     const { isLocal } = session;
-    const { view, look, remove } = createModulesData(session, packages);
+    const { view, remove } = createModulesData(session, packages);
     // How far deleting the module in the pop-up has gone: asked for once, or why it failed.
     let deleting: NonNullable<ModuleView['draft']>['deleting'];
 
@@ -29,7 +29,6 @@ export function createModulesView({ host, session, state, nav, packages }: App) 
     function renderModSide() {
         drawWarnings();
         const id = state.modSel;
-        if (id) look(id); // before view(), which then says that what it needs is being fetched
         const m = id ? view(id) : undefined;
         if (m?.draft) m.draft.deleting = deleting;
         if (m) {

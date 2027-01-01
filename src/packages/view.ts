@@ -12,7 +12,6 @@ import { badgesOf, reasonHtml } from './words';
 export function createPackagesView({ session, state, nav, parts, packages: data }: App) {
     const { browseLoad, cidOf, colorOf, depsOf, holderOf, isLocal, known, loadOf, local, modulesOf } = session;
     const { titleOf, wants } = session;
-    const { getMissing, notFound } = data;
     const { nodeLine, pkgChip, unread } = parts;
 
     // A line about a rebase, in the left column: it goes on while other things are looked at.
@@ -61,7 +60,6 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         if (showsRun && run) return void ($('pside').innerHTML = rebaseView(run, nameOf));
         const n = state.pkgSel;
         if (!n || !known(n)) return void ($('pside').innerHTML = '');
-        void getMissing(n);
         $('pside').innerHTML = sideHtml(n);
     }
 
@@ -252,8 +250,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     const acts: Acts = {
         node: () => void nav.askNode(),
         get: (el) => {
-            notFound.delete(el.dataset.pkg ?? '');
-            void getMissing(el.dataset.pkg ?? '');
+            for (const c of data.lacking(el.dataset.pkg ?? '')) data.retry(c);
             nav.render();
         },
         'pkg-of': (el) => nav.go({ view: 'packages', pkg: el.dataset.pkg ?? null }),

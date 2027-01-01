@@ -133,7 +133,7 @@ describe('why a module could not be read', () => {
 });
 
 describe('the unilog command, on the same folder', () => {
-    it('agrees on what every module in the samples imports', () => {
+    it('agrees on what every module in the fixtures imports', () => {
         const find = (id: string) => library.packages.find((p) => p.cid === id)!;
         for (const f of library.folders) {
             const ids = [...f.deps];

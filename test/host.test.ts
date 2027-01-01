@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { copySamples, listDrafts, listFolders, makeFolder, readFolder, writeModule } from '../host/disk';
+import { listDrafts, listFolders, makeFolder, writeModule } from '../host/disk';
 import { WriteConflict } from '../src/model/packages';
 
 const made: string[] = [];
@@ -99,18 +99,6 @@ describe('writing to an open folder', () => {
         });
         expect(() => writeModule(dir, 'A.ul', 'x : c;\n')).toThrow('disk trouble');
         expect([fs.readdirSync(dir), fs.readFileSync(at, 'utf8')]).toEqual([['A.ul'], 'x : b;\n']);
-    });
-});
-
-describe('the samples', () => {
-    it("open as a fresh copy each time, so that editing them never changes Revival's own", () => {
-        const [a] = copySamples(['samples/sets/my-beliefs']);
-        const [b] = copySamples(['samples/sets/my-beliefs']);
-        made.push(path.dirname(a!), path.dirname(b!));
-        expect(a).not.toBe(b);
-        expect(readFolder(a!).folder.files).toEqual(readFolder('samples/sets/my-beliefs').folder.files);
-        writeModule(a!, 'New.ul', 'n : a;\n');
-        expect(fs.existsSync('samples/sets/my-beliefs/New.ul')).toBe(false);
     });
 });
 

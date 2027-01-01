@@ -22,7 +22,7 @@ export default tseslint.config(
     },
     {
         // Scripts run by Node, in plain JavaScript: no types to check them against.
-        files: ['scripts/**/*.mjs', 'e2e/**/*.mjs'],
+        files: ['scripts/**/*.mjs', 'e2e/**/*.mjs', 'test/**/*.mjs'],
         extends: [tseslint.configs.disableTypeChecked],
         languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
     },

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodePackage, NodeStatus } from '../src/model/packages';
-import { clickInTree, expect, fresh, menu, pick, sampleInHome } from './fixtures';
+import { clickInTree, expect, fresh, menu, openDrafts, pick, draftInHome } from './fixtures';
 
 /** The map, with nothing open. */
 const test = fresh.extend({
@@ -13,10 +13,6 @@ const test = fresh.extend({
         await use(page);
     },
 });
-async function openSamples(page: Page) {
-    await menu(page, null, 'open-samples');
-    await expect(box(page, 'p:my-beliefs')).toBeVisible();
-}
 async function openFolder(page: Page, dir: string) {
     await menu(page, null, 'pick-open');
     await pick(page, dir);
@@ -54,7 +50,7 @@ test('compares one module in every package that holds it, and opens them all', a
         { cid: ONE, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : a;\nkilling_is_wrong : b;\n' } },
         { cid: TWO, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : false => a;\nkindness : c;\n' } },
     ]);
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     fs.mkdirSync(path.join(dir, 'Ethics'));
     await openFolder(page, dir);
     await everywhere(page, 'Ethics.Core');
@@ -82,7 +78,7 @@ test('compares one module in every package that holds it, and opens them all', a
 // ---------- A theorem's pop-up ----------
 
 test('shows a theorem as Unilog has it, laid out under More, and goes on to what it names', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await click(page, 't:my-beliefs::Beliefs.lie_is_wrong');
     const side = page.locator('#side');
     await expect(side.locator('.badge')).toHaveText('∴ Inference');
@@ -111,7 +107,7 @@ test('shows a theorem as Unilog has it, laid out under More, and goes on to what
 });
 
 test('edits a theorem, and a copy of one in another package, in the draft asked for', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await click(page, 't:my-beliefs::Beliefs.honesty_matters');
     await page.locator('#side [data-act="edit"]').click();
     await page.fill('#f-desc', 'Edited on the map.');
@@ -135,7 +131,7 @@ test('edits a theorem, and a copy of one in another package, in the draft asked 
 });
 
 test('writes a new theorem, taking names for its proof from the map', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await clickInTree(page, 'Ethics.Kant');
     await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'kant_says_lie_is_wrong');
@@ -150,7 +146,7 @@ test('writes a new theorem, taking names for its proof from the map', async ({ p
 });
 
 test('shift and a click picks several theorems, each with its pop-up', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await click(page, 't:my-beliefs::Beliefs.harm_is_wrong');
     const other = box(page, 't:my-beliefs::Beliefs.lie_is_wrong');
     await other.focus();
@@ -165,7 +161,7 @@ test('shift and a click picks several theorems, each with its pop-up', async ({ 
 // ---------- A module's pop-up ----------
 
 test('deletes a module that nothing imports, once asked twice', async ({ page }) => {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'import Trolley;\nspare : a;\n');
     await openFolder(page, dir);
     const side = page.locator('#mside');
@@ -184,10 +180,10 @@ test('deletes a module that nothing imports, once asked twice', async ({ page })
 });
 
 test('opens and closes a module from its pop-up, and adds a theorem to it in its own draft', async ({ page }) => {
-    const second = sampleInHome('kant-vs-mill');
+    const second = draftInHome('kant-vs-mill');
     fs.writeFileSync(path.join(second, 'Alone.ul'), 'alone : a;\n');
     await openFolder(page, second);
-    await openFolder(page, sampleInHome('my-beliefs')); // now the one being worked in
+    await openFolder(page, draftInHome('my-beliefs')); // now the one being worked in
     await expect(page.locator('#maplist .ml-row.cur')).toContainText('my-beliefs');
     await click(page, 'm:kant-vs-mill::Alone');
     const side = page.locator('#mside');
@@ -204,7 +200,7 @@ test('opens and closes a module from its pop-up, and adds a theorem to it in its
 
 test('what a module lacks leads to choosing what its draft depends on', async ({ page }) => {
     await nodeWith(page, [{ cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } }]);
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'import Base;\nspare : a;\n');
     await openFolder(page, dir);
     await click(page, 'm:my-beliefs::Spare');
@@ -214,7 +210,7 @@ test('what a module lacks leads to choosing what its draft depends on', async ({
 });
 
 test("says when the unilog command looks for a draft's modules elsewhere", async ({ page }) => {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     await openFolder(page, dir);
     await expect(page.locator('#mwarn')).toBeHidden();
     const at = path.join(dir, 'unilog.json');
@@ -262,7 +258,7 @@ test("compares what can be read, and says which package can't be", async ({ page
 });
 
 test('on a phone, every pop-up is a sheet inside the window', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await page.setViewportSize({ width: 390, height: 750 });
     for (const [key, side] of [
         ['t:my-beliefs::Beliefs.lie_is_wrong', '#side'],
