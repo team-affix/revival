@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus } from '../src/model/packages';
-import { chooseArea, expect, fresh, inHome, pick, sampleInHome } from './fixtures';
+import { chooseArea, expect, fresh, inHome, pick, sampleInHome, setPanel } from './fixtures';
 
 const ETHICS_CORE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
 const ETHICS_CASES = 'bafybeidmeilt7ubb2u24rrm4zfqsq6uxc4vx43y7rjwnyadiexkeg7v3mu';
@@ -170,6 +170,9 @@ test('a packed draft is listed, and its theorems are found, with nothing open', 
     expect(await kept(page, cid)).toBe(true);
     await expect(pop(page).locator('h2')).toHaveText(short(cid));
     await expect(box(page, `p:${cid}`)).toBeVisible();
+    // Off the map, the draft stays off it when Revival starts again: only the package is there.
+    await setPanel(page);
+    await page.locator('#pside [data-act="close-ws"]').click();
     await page.reload();
     await pickPackage(page, cid);
     await page.fill('#q', theorem);
