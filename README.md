@@ -25,7 +25,7 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
   they differ: what each adds, lacks or states differently.
 - **Search.** Start typing anywhere, or click the magnifying glass in the header: the search opens over the header. It
   finds everything, by name, symbol or pattern: the open sets, the drafts in your drafts folder by name, and every
-  package your IPFS node keeps, with nothing open too. Up and down go through the results, Enter goes to
+  package pinned in your IPFS node, with nothing open too. Up and down go through the results, Enter goes to
   one (the first, if none is chosen), Escape closes it, and Ctrl+K opens it too. Paste the CID of a
   package you don't have, and Revival offers to get it through your node, to look at: that doesn't keep it.
 - **Reading.** A click on a theorem shows it in a plain sentence, and under that its proposition, proof and name
