@@ -68,7 +68,7 @@ describe('the tree', () => {
     const packages = [
         pkg('mine', { Trolley: [['lever']] }, { title: 'mine', draft: true, current: true }),
         pkg('aaa', { Ethics: [['good']], 'Ethics.Core': [['wrong', 'right'], 'Ethics'] }),
-        pkg('bbb', { 'Ethics.Core': [['wrong']], Logic: [[]] }, { trouble: 'Missing dependency <b>' }),
+        pkg('bbb', { 'Ethics.Core': [['wrong']], Logic: [[]] }, { trouble: '…a unavailable <b>' }),
     ];
     const tree = (typed = '', more: Partial<TreeView> = {}) =>
         treeHtml({ packages, picked: new Set(), state: { open: new Set(), filter: filter(typed) }, ...more });
@@ -85,7 +85,7 @@ describe('the tree', () => {
     it('has every draft and every package, collapsed until they are open', () => {
         expect(rows(tree())).toEqual(['1 p:mine', '1 p:aaa', '1 p:bbb']);
         expect(rows(tree('', open('p:mine')))).toEqual(['1 p:mine', '2 m:mine::Trolley', '1 p:aaa', '1 p:bbb']);
-        expect(tree()).toContain('title="Missing dependency &lt;b&gt;"');
+        expect(tree()).toContain('title="…a unavailable &lt;b&gt;"');
     });
     it('has modules under a package, modules and theorems under a module', () => {
         const html = tree('', open('p:aaa', 'm:aaa::Ethics', 'm:aaa::Ethics.Core', 'p:bbb'));

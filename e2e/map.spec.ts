@@ -40,6 +40,19 @@ async function nodeWith(page: Page, packages: Omit<NodePackage, 'pinned'>[]) {
     await page.route('**/@revival/get', (r) => r.fulfill({ json: { packages: [], missing: [GONE] } }));
     await page.reload();
 }
+/** What my-beliefs depends on, in test/fixtures/packages. */
+function itsDependencies() {
+    const all = 'test/fixtures/packages';
+    return fs.readdirSync(all).flatMap((cid) => {
+        if (cid === ONE || cid === TWO) return [];
+        const dir = path.join(all, cid);
+        const { deps } = JSON.parse(fs.readFileSync(path.join(dir, 'dpm.json'), 'utf8')) as { deps: string[] };
+        const names = (fs.readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith('.ul'));
+        return [
+            { cid, deps, files: Object.fromEntries(names.map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')])) },
+        ];
+    });
+}
 async function everywhere(page: Page, name: string) {
     await clickInTree(page, name);
     await page.locator('#mside [data-act="everywhere"]').click();
@@ -47,6 +60,7 @@ async function everywhere(page: Page, name: string) {
 
 test('compares one module in every package that holds it, and opens them all', async ({ page }) => {
     await nodeWith(page, [
+        ...itsDependencies(),
         { cid: ONE, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : a;\nkilling_is_wrong : b;\n' } },
         { cid: TWO, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : false => a;\nkindness : c;\n' } },
     ]);
@@ -133,6 +147,7 @@ test('edits a theorem, and a copy of one in another package, in the draft asked 
 test('writes a new theorem, taking names for its proof from the map', async ({ page }) => {
     await openDrafts(page);
     await clickInTree(page, 'Ethics.Kant');
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'kant_says_lie_is_wrong');
     await page.locator('#f-proof').focus();
@@ -236,12 +251,12 @@ test("says what a module needs when that can't be had, never as if it were empty
     );
     await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
-    await expect(side).toContainText('Missing dependency');
-    await expect(side).toContainText(ONE.slice(-8));
+    await expect(side).toContainText(`…${ONE.slice(-8)} unavailable: could not be located`);
     await expect(side).not.toHaveText(/\b0\b|no theorems/i);
     there = true;
     await side.getByRole('button', { name: 'Try again' }).click();
     await expect(side).toContainText('1 axiom and 1 inference');
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     await expect(box(page, `t:${TWO}::Uses.uses`)).toBeVisible();
 });
 
@@ -252,7 +267,7 @@ test("compares what can be read, and says which package can't be", async ({ page
     ]);
     await everywhere(page, 'Shared');
     await expect(row(page, '…3pwbxwiy')).toContainText('1 theorem: one');
-    await expect(row(page, '…ipzrtxga')).toContainText('Missing dependency …nf6hlzq4');
+    await expect(row(page, '…ipzrtxga')).toContainText('…nf6hlzq4 unavailable');
     await expect(row(page, '…ipzrtxga')).not.toContainText('The same theorems');
     await expect(page.locator('#mapside')).not.toContainText('compared with');
 });

@@ -141,6 +141,7 @@ fresh('a package with an oversized proposition empties neither the search nor th
     ]);
     await expect(page.locator('#maplist .ml-p')).toHaveCount(2);
     await clickInTree(page, 'Notes');
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     await expect(page.locator('#map .map-th')).toHaveText(['small_one']);
     await expect(page.locator('#map .a-package')).toHaveCount(2);
     await page.fill('#q', 'small_one');
@@ -220,25 +221,26 @@ const base: Package = { cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } 
 const uses: Package = { cid: TWO, deps: [ONE], files: { 'Uses.ul': 'import Base;\nuses = base;\nmore : b;\n' } };
 const noCount = /\b0\b|no theorems/i;
 
-fresh('gets what a module needs when it is looked at, and never counts what it has not read', async ({ page }) => {
+fresh('fetches what a module needs by itself, and never counts what it has not read', async ({ page }) => {
     let arrive!: (v?: unknown) => void;
     const held = new Promise((done) => (arrive = done));
     await page.route('**/@revival/get', async (r) => {
         await held;
         await r.fulfill({ json: { packages: [uses, base], missing: [] } });
     });
+    const asked = page.waitForRequest('**/@revival/get', { timeout: 5000 });
     await nodeWith(page, [uses]);
+    await asked;
     const listed = moduleRow(page, 'Uses');
     await expect(listed).toBeVisible();
     await expect(listed).not.toHaveText(noCount);
-    const asked = page.waitForRequest('**/@revival/get', { timeout: 5000 });
     await clickInTree(page, 'Uses');
-    await asked;
     const node = moduleNode(page, 'Uses');
     await expect(node).toBeVisible();
     await expect(node.locator('.map-head')).not.toHaveText(noCount);
     await expect(page.locator('#mside')).not.toHaveText(noCount);
     arrive();
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     await expect(node.locator('.map-th')).toHaveCount(2);
     await expect(page.locator('#mside')).toContainText('1 axiom and 1 inference');
 });
@@ -251,8 +253,7 @@ fresh("says what a module needs when that can't be had, and tries again", async 
     await nodeWith(page, [uses]);
     await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
-    await expect(side).toContainText('Missing dependency');
-    await expect(side).toContainText(ONE.slice(-8));
+    await expect(side).toContainText(`…${ONE.slice(-8)} unavailable: could not be located`);
     await expect(side).not.toHaveText(noCount);
     there = true;
     await side.getByRole('button', { name: 'Try again' }).click();

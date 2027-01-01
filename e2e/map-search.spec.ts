@@ -1,4 +1,6 @@
-import { clickInTree, expect, fresh, menu, openDrafts, test } from './fixtures';
+import fs from 'node:fs';
+import path from 'node:path';
+import { clickInTree, expect, fresh, inHome, menu, openFolder, test } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const api = 'http://127.0.0.1:5001';
@@ -84,10 +86,10 @@ fresh("finds theorems in the IPFS node's packages with nothing open, and shows t
     await results.locator('button').click();
     await expect(page.locator('#pside h2')).toHaveText('…bbbbbbbb');
     await page.locator('#pside details.more summary').click();
-    await expect(page.locator('#pside .chip.missing')).toHaveText('…cccccccc (missing)');
+    await expect(page.locator('#pside .chip.missing')).toHaveText('…cccccccc Unavailable');
 });
 
-fresh('gets what a package depends on when it is looked at, and says so if it is nowhere', async ({ page }) => {
+fresh('fetches what a package depends on by itself, once, and says so if it is nowhere', async ({ page }) => {
     const mine = {
         cid: ETHICS,
         deps: [LOGIC],
@@ -101,10 +103,10 @@ fresh('gets what a package depends on when it is looked at, and says so if it is
         return r.fulfill({ json: got });
     });
     await clickInTree(page, '…bbbbbbbb', 'p');
-    await expect(page.locator('#pside .note.bad').first()).toContainText("IPFS node doesn't have it");
+    await expect(page.locator('#pside .note.bad').first()).toContainText('could not be located');
     await page.locator('#pside [data-act="show-pkg"]').click();
     await expect(page.locator('#map .a-package .map-note').first()).toContainText(
-        "Missing dependency …aaaaaaaa: IPFS node doesn't have it",
+        '…aaaaaaaa unavailable: could not be located',
     );
     expect(asked).toBe(1); // not again and again
     got = { packages: [mine, packages[0]], missing: [] };
@@ -118,7 +120,12 @@ fresh("says when the node's packages aren't searched", async ({ page }) => {
     await nodeIs(page, { api, error: 'Cannot reach the IPFS node', packages: [] });
     await page.fill('#q', 'lies');
     await expect(page.locator('#results')).toContainText(`No IPFS node answers at ${api}`);
-    await openDrafts(page);
+    // A draft that depends on nothing needs no node.
+    const dir = inHome('search');
+    fs.writeFileSync(path.join(dir, 'dpm.json'), '{"deps": []}');
+    fs.writeFileSync(path.join(dir, 'unilog.json'), '{"check": ["Notes.ul"]}');
+    fs.writeFileSync(path.join(dir, 'Notes.ul'), 'small_lie : \\X. lies X;\n');
+    await openFolder(page, dir);
     await page.fill('#q', 'lies');
     await expect(page.locator('#results')).toContainText('Using the symbol lies');
 });
@@ -155,7 +162,7 @@ fresh('a pasted CID that Revival does not have can be got, and looked at', async
     const get = page.locator('#results [data-act="get-cid"]');
     await page.fill('#q', pkg!.cid);
     await get.click();
-    await expect(page.locator('#results .bad')).toContainText("IPFS node doesn't have it");
+    await expect(page.locator('#results .bad')).toContainText('could not be located');
     found = true;
     await page.fill('#q', pkg!.cid);
     await page.locator('#q').press('Enter');
