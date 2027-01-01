@@ -58,10 +58,10 @@ describe('the module pop-up', () => {
         }
         const why = { b: 'no IPFS node answers' };
         const missing = modulePopup(view({ reading: { k: 'missing', needs: ['b'], why } }));
-        expect(plain(missing)).toContain('Missing dependency …b: no IPFS node answers Try again');
+        expect(plain(missing)).toContain('…b unavailable: no IPFS node answers Try again');
         expect(missing).toContain('data-act="get" data-pkg="a"');
-        expect(text(view({ reading: { k: 'missing', needs: ['b'], why: {} } }))).toContain('dependency …b Get it');
-        expect(text(view({ reading: { k: 'getting', needs: ['b'] } }))).toContain('Getting …b… Cancel');
+        expect(text(view({ reading: { k: 'missing', needs: ['b'], why: {} } }))).toContain('…b unavailable Try again');
+        expect(text(view({ reading: { k: 'getting', needs: ['b'] } }))).toContain('Fetching …b');
     });
 
     it('says where a module does not check, with what it says made safe', () => {
@@ -111,12 +111,12 @@ describe('the module pop-up', () => {
 
 describe('the module pop-up, on the map', () => {
     it('opens or closes its box, in place of going to its theorems', () => {
-        expect(text(view({ open: false }))).toContain('Open it');
-        expect(text(view({ open: true }))).toContain('Close it');
+        expect(text(view({ open: false }))).toContain('Expand');
+        expect(text(view({ open: true }))).toContain('Collapse');
     });
     it("doesn't offer to open what has nothing in it to show", () => {
-        expect(text(view({ open: false, reading: { k: 'read', axioms: 0, inferences: 0 } }))).not.toContain('Open it');
-        expect(text(view({ open: false, reading: { k: 'lacks', name: 'M', in: [] } }))).not.toContain('Open it');
+        expect(text(view({ open: false, reading: { k: 'read', axioms: 0, inferences: 0 } }))).not.toContain('Expand');
+        expect(text(view({ open: false, reading: { k: 'lacks', name: 'M', in: [] } }))).not.toContain('Expand');
     });
     it('says how many other packages hold a module of its name', () => {
         expect(text(view({ others: 1 }))).toContain('Another package holds a module of this name');

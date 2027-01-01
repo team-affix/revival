@@ -1,13 +1,12 @@
 import fs from 'node:fs';
-import { shortCid as short } from '../src/model/packages';
-import type { Page } from '@playwright/test';
 import { expect, fresh, more, test } from './fixtures';
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) <= 720, 'Checked on wide windows; map-page.spec checks phones.');
 
 test('draws each package once, by the CID in dpm.json, and goes from one to its module', async ({ page }) => {
     const deps = ['my-beliefs', 'kant-vs-mill'].flatMap(
-        (set) => (JSON.parse(fs.readFileSync(`samples/sets/${set}/dpm.json`, 'utf8')) as { deps: string[] }).deps,
+        (set) =>
+            (JSON.parse(fs.readFileSync(`test/fixtures/drafts/${set}/dpm.json`, 'utf8')) as { deps: string[] }).deps,
     );
     // Both drafts depend on one of them: it is one box.
     expect(new Set(deps).size).toBeLessThan(deps.length);
@@ -18,53 +17,17 @@ test('draws each package once, by the CID in dpm.json, and goes from one to its 
     await expect(page.locator('#mside h2')).toHaveText('Beliefs');
 });
 
-const many = (n: number) =>
-    Array.from({ length: n }, (_, i) => ({
-        cid: `bafybei${'a'.repeat(44)}${String(i).padStart(8, 'z')}`,
-        deps: [],
-        pinned: i !== 1,
-        files: { [`Topic/T${i > 1 ? i : 0}.ul`]: `about_${i} : \\X. p${i} X;\nshared : a;\n` },
-    }));
-/** The map with nothing open, these packages in the node, and so in the tree. */
-async function nodeHas(page: Page, packages: object[], unread: object[] = []) {
-    const api = 'http://127.0.0.1:5001';
-    await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
-    await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages, unread } }));
-    await page.reload();
-}
-const row = (page: Page, cid: string) => page.locator(`#maplist .ml-go[data-box="p:${cid}"]`);
-
-fresh('says how a package differs from one holding the same modules', async ({ page }) => {
-    await nodeHas(page, many(3));
-    await row(page, many(2)[1]!.cid).click();
-    await expect(page.locator('#pside .pkg-alike')).toHaveText(
-        `Another package holds the same modules. This one adds about_1 to ${short(many(1)[0]!.cid)}; lacks about_0.`,
-    );
-});
-
-fresh('while it gets what a package needs, it says so, and can be stopped', async ({ page }) => {
-    const gone = `bafybei${'c'.repeat(52)}`;
-    const { cid } = many(1)[0]!;
-    let asked = 0;
-    await page.route('**/@revival/get', async (r) => {
-        // The first is never answered.
-        if (asked++) await r.fulfill({ json: { packages: [], missing: [gone] } });
-    });
-    await nodeHas(page, [{ cid, deps: [gone], pinned: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
-    await row(page, cid).click();
-    const why = page.locator('#pside .note.bad').first();
-    await expect(why).toContainText('Getting …cccccccc');
-    await page.locator('#pside [data-act="pkg-cancel"]').click();
-    await expect(why).toContainText('Missing dependency …cccccccc.');
-    await why.locator('button', { hasText: 'Get it' }).click();
-    await expect(why).toContainText("IPFS node doesn't have it");
-});
-
 fresh("says why a package in the node didn't load, and asks again", async ({ page }) => {
-    await nodeHas(page, many(2), [{ cid: `bafybei${'d'.repeat(52)}`, error: 'timed out' }]);
+    // What the node says, and one package more that it was too slow to give.
+    await page.route('**/@revival/node', async (r) => {
+        const response = await r.fetch();
+        const unread = [{ cid: `bafybei${'d'.repeat(52)}`, error: 'timed out' }];
+        await r.fulfill({ response, json: { ...((await response.json()) as object), unread } });
+    });
+    await page.reload();
     const line = page.locator('#maplist .ml-unread');
     await expect(line).toHaveText('…dddddddd: timed out Try again');
-    const again = page.waitForRequest('**/@revival/node');
+    const again = page.waitForResponse('**/@revival/node');
     await line.getByRole('button').click();
     await again;
 });

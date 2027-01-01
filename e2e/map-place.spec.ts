@@ -1,9 +1,9 @@
 // Where things go on the map: the panel about a module in every package stays clear of its boxes, a draft opened beside
 // others is gone to.
 import type { Page } from '@playwright/test';
-import { clickInTree, expect, fresh, menu, pick, sampleInHome } from './fixtures';
+import { clickInTree, expect, fresh, menu, pick, draftInHome } from './fixtures';
 
-// Of no real package: the samples need the real ones.
+// Of no real package: the drafts need the real ones.
 const ONE = `bafybei${'a'.repeat(44)}sharedb1`;
 const TWO = `bafybei${'a'.repeat(44)}sharedb2`;
 
@@ -36,7 +36,7 @@ for (const [width, height, where] of [
         page,
     }) => {
         await page.setViewportSize({ width, height });
-        await openFolder(page, sampleInHome('my-beliefs'));
+        await openFolder(page, draftInHome('my-beliefs'));
         await clickInTree(page, 'Topic.Shared');
         await page.locator('#mside [data-act="everywhere"]').click();
         const panel = page.locator('#mapside');
@@ -65,8 +65,8 @@ for (const [width, height, where] of [
 
 test('a draft opened beside others is gone to', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 500 }); // too low for both drafts
-    await openFolder(page, sampleInHome('my-beliefs'));
-    await openFolder(page, sampleInHome('kant-vs-mill'));
+    await openFolder(page, draftInHome('my-beliefs'));
+    await openFolder(page, draftInHome('kant-vs-mill'));
     await expect
         .poll(async () => {
             const map = (await page.locator('#map').boundingBox())!;

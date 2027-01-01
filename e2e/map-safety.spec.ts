@@ -2,22 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus, Package } from '../src/model/packages';
-import { clickInTree, clickTheorem, expect, fresh, inHome, menu, openFolder, sampleInHome, setPanel } from './fixtures';
+import { clickInTree, clickTheorem, expect, fresh, inHome, menu, openFolder, draftInHome, setPanel } from './fixtures';
 
 // What Revival promises whatever goes wrong: nothing written is lost, one bad file or package spoils nothing else,
 // and what didn't load is never passed off as empty.
 
 // ---------- What stands in for the disk and the node ----------
 
-/** A new folder in the tests' home holding the published package samples/sources/logic: a draft with no dependencies. */
+/** A new folder in the tests' home holding the published package test/fixtures/packages/bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe: a draft with no dependencies. */
 function logicInHome(): string {
     const dir = path.join(inHome('safety'), 'logic');
-    fs.cpSync(path.resolve('samples/sources/logic'), dir, { recursive: true });
+    fs.cpSync(path.resolve('test/fixtures/packages/bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe'), dir, {
+        recursive: true,
+    });
     return dir;
 }
-/** Opens a copy of the sample my-beliefs, on its own: gives its folder. */
+/** Opens a copy of the draft my-beliefs, on its own: gives its folder. */
 async function openBeliefs(page: Page): Promise<string> {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     await openFolder(page, dir);
     await expect(page.locator('#maplist .ml-row.cur')).toHaveText(/my-beliefs\s*6/);
     return dir;
@@ -139,6 +141,7 @@ fresh('a package with an oversized proposition empties neither the search nor th
     ]);
     await expect(page.locator('#maplist .ml-p')).toHaveCount(2);
     await clickInTree(page, 'Notes');
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     await expect(page.locator('#map .map-th')).toHaveText(['small_one']);
     await expect(page.locator('#map .a-package')).toHaveCount(2);
     await page.fill('#q', 'small_one');
@@ -218,25 +221,26 @@ const base: Package = { cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } 
 const uses: Package = { cid: TWO, deps: [ONE], files: { 'Uses.ul': 'import Base;\nuses = base;\nmore : b;\n' } };
 const noCount = /\b0\b|no theorems/i;
 
-fresh('gets what a module needs when it is looked at, and never counts what it has not read', async ({ page }) => {
+fresh('fetches what a module needs by itself, and never counts what it has not read', async ({ page }) => {
     let arrive!: (v?: unknown) => void;
     const held = new Promise((done) => (arrive = done));
     await page.route('**/@revival/get', async (r) => {
         await held;
         await r.fulfill({ json: { packages: [uses, base], missing: [] } });
     });
+    const asked = page.waitForRequest('**/@revival/get', { timeout: 5000 });
     await nodeWith(page, [uses]);
+    await asked;
     const listed = moduleRow(page, 'Uses');
     await expect(listed).toBeVisible();
     await expect(listed).not.toHaveText(noCount);
-    const asked = page.waitForRequest('**/@revival/get', { timeout: 5000 });
     await clickInTree(page, 'Uses');
-    await asked;
     const node = moduleNode(page, 'Uses');
     await expect(node).toBeVisible();
     await expect(node.locator('.map-head')).not.toHaveText(noCount);
     await expect(page.locator('#mside')).not.toHaveText(noCount);
     arrive();
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     await expect(node.locator('.map-th')).toHaveCount(2);
     await expect(page.locator('#mside')).toContainText('1 axiom and 1 inference');
 });
@@ -249,8 +253,7 @@ fresh("says what a module needs when that can't be had, and tries again", async 
     await nodeWith(page, [uses]);
     await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
-    await expect(side).toContainText('Missing dependency');
-    await expect(side).toContainText(ONE.slice(-8));
+    await expect(side).toContainText(`…${ONE.slice(-8)} unavailable: could not be located`);
     await expect(side).not.toHaveText(noCount);
     there = true;
     await side.getByRole('button', { name: 'Try again' }).click();
@@ -259,11 +262,14 @@ fresh("says what a module needs when that can't be had, and tries again", async 
 
 fresh('shows the theorems of the module asked for, not of its whole package', async ({ page }) => {
     const files = Object.fromEntries(
-        ['Logic/Prelude.ul', 'Logic/Quantifiers.ul'].map((f) => [f, read('samples/sources/logic', f)]),
+        ['Logic/Prelude.ul', 'Logic/Quantifiers.ul'].map((f) => [
+            f,
+            read('test/fixtures/packages/bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe', f),
+        ]),
     );
     await nodeWith(page, [{ cid: TWO, deps: [], files }]);
     await clickInTree(page, 'Logic.Prelude');
-    await page.locator('#mside').getByRole('button', { name: 'Open it' }).click();
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     // Prelude's 11.
     const shown = page.locator('#map .map-th');
     await expect(shown.filter({ hasText: 'contradiction' })).toHaveCount(1);

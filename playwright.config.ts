@@ -36,7 +36,7 @@ export default defineConfig({
         },
     ],
     webServer: {
-        // The preview server, with an IPFS node of its own holding the sample packages when Kubo is installed.
+        // The preview server, with an IPFS node of its own holding the packages in test/fixtures/.
         command: `node e2e/serve.mjs ${port}`,
         port,
         reuseExistingServer: !process.env.CI,

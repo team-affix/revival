@@ -54,28 +54,42 @@ describe('the tree', () => {
             names: names.map((n) => ({ name: n, axiom: true })),
             ...(parent ? { parent: modKey(id, parent) } : {}),
         }));
-        const box = { key: pkgKey(id), title: `…${id}`, color: 'red', draft: false, current: false, count: 1 };
+        const box = {
+            key: pkgKey(id),
+            title: `…${id}`,
+            color: 'red',
+            draft: false,
+            current: false,
+            here: { k: 'ok' } as const,
+            count: 1,
+        };
         return { ...box, modules: boxes, ...more };
     };
     const packages = [
         pkg('mine', { Trolley: [['lever']] }, { title: 'mine', draft: true, current: true }),
         pkg('aaa', { Ethics: [['good']], 'Ethics.Core': [['wrong', 'right'], 'Ethics'] }),
-        pkg('bbb', { 'Ethics.Core': [['wrong']], Logic: [[]] }, { trouble: 'Missing dependency <b>' }),
+        pkg('bbb', { 'Ethics.Core': [['wrong']], Logic: [[]] }, { trouble: '…a unavailable <b>' }),
     ];
     const tree = (typed = '', more: Partial<TreeView> = {}) =>
-        treeHtml({ packages, folds: new Map(), picked: new Set(), ...more }, typed);
+        treeHtml({ packages, picked: new Set(), state: { open: new Set(), filter: filter(typed) }, ...more });
+    const filter = (text: string, ...expanded: Key[]) => ({
+        text,
+        rows: new Map(expanded.map((k) => [k, true])),
+        collapsed: false,
+    });
     /** Each row: how deep, and its key. */
     const rows = (html: string) =>
         [...html.matchAll(/aria-level="(\d)".*?data-box="([^"]*)"/g)].map((m) => `${m[1]} ${m[2]}`);
-    const open = (...keys: string[]) => ({ folds: new Map(keys.map((k) => [k as Key, true])) });
+    const open = (...keys: string[]) => ({ state: { open: new Set(keys as Key[]), filter: filter('') } });
 
-    it('has every draft, unfolded, and every package, folded', () => {
-        expect(rows(tree())).toEqual(['1 p:mine', '2 m:mine::Trolley', '1 p:aaa', '1 p:bbb']);
-        expect(tree()).toContain('title="Missing dependency &lt;b&gt;"');
+    it('has every draft and every package, collapsed until they are open', () => {
+        expect(rows(tree())).toEqual(['1 p:mine', '1 p:aaa', '1 p:bbb']);
+        expect(rows(tree('', open('p:mine')))).toEqual(['1 p:mine', '2 m:mine::Trolley', '1 p:aaa', '1 p:bbb']);
+        expect(tree()).toContain('title="…a unavailable &lt;b&gt;"');
     });
     it('has modules under a package, modules and theorems under a module', () => {
         const html = tree('', open('p:aaa', 'm:aaa::Ethics', 'm:aaa::Ethics.Core', 'p:bbb'));
-        expect(rows(html).slice(2)).toEqual([
+        expect(rows(html).slice(1)).toEqual([
             '1 p:aaa',
             '2 m:aaa::Ethics',
             '3 m:aaa::Ethics.Core',
@@ -89,14 +103,13 @@ describe('the tree', () => {
         expect(html).toMatch(/Ethics<\/span><small class="ml-count">3</); // with those of Ethics.Core
         // Under Ethics it is Core; where there is no Ethics, it is Ethics.Core.
         expect([...html.matchAll(/is-mod.*?ml-name">([^<]*)</g)].map((m) => m[1])).toEqual([
-            'Trolley',
             'Ethics',
             'Core',
             'Ethics.Core',
             'Logic',
         ]);
     });
-    it('filters by theorem, module and CID, unfolding to what matches', () => {
+    it('filters by theorem, module and CID, whatever is open, expanding to what matches', () => {
         const wrong = ['1 p:bbb', '2 m:bbb::Ethics.Core', '3 t:bbb::Ethics.Core.wrong'];
         expect(rows(tree('wrong'))).toEqual([
             '1 p:aaa',
@@ -108,8 +121,25 @@ describe('the tree', () => {
         expect(rows(tree('…bbb ethics.core.wrong'))).toEqual(wrong);
         expect(rows(tree('logic'))).toEqual(['1 p:bbb', '2 m:bbb::Logic']);
         expect(rows(tree('bbb'))).toEqual(['1 p:bbb']);
-        // What matches by itself can be unfolded, to all that is in it.
-        expect(rows(tree('bbb', open('p:bbb')))).toEqual(['1 p:bbb', '2 m:bbb::Ethics.Core', '2 m:bbb::Logic']);
+        // What matches by itself can be expanded, to all that is in it.
+        expect(rows(tree('', { state: { open: new Set(), filter: filter('bbb', 'p:bbb') } }))).toEqual([
+            '1 p:bbb',
+            '2 m:bbb::Ethics.Core',
+            '2 m:bbb::Logic',
+        ]);
         expect(plain(tree('zzz'))).toContain('is called “zzz”');
+    });
+    it('says what is not pinned, and what is not here and why', () => {
+        const html = tree('', {
+            packages: [
+                pkg('aaa', { Logic: [[]] }, { pinned: false }),
+                pkg('bbb', {}, { here: { k: 'unavailable', reason: 'could not be located' } }),
+                pkg('ccc', {}, { here: { k: 'fetching' } }),
+            ],
+        });
+        expect(html.match(/aria-label="Not pinned"/g)).toHaveLength(1);
+        expect(plain(html)).toContain('…bbb Unavailable: could not be located');
+        expect(plain(html)).toContain('…ccc Fetching');
+        expect(html.match(/data-fold/g)).toHaveLength(1); // nothing to expand in what is not here
     });
 });

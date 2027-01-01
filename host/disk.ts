@@ -6,16 +6,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DEPS, isCid, readInstalled, readManifest, readPackageFolder } from '@team-affix/dpm';
-import {
-    type Draft,
-    type Files,
-    type FolderList,
-    NoFolder,
-    type Opened,
-    type Package,
-    WriteConflict,
-} from '../src/model/packages';
+import { DEPS, readManifest, readPackageFolder } from '@team-affix/dpm';
+import { type Draft, type Files, type FolderList, NoFolder, type Opened, WriteConflict } from '../src/model/packages';
 import { moduleOfPath } from '../src/model/source';
 
 /** A package's Unilog files, as DPM sees the package: without deps/ and hidden entries. */
@@ -25,15 +17,6 @@ export function unilogFiles(dir: string): Files {
         if (!e.dir && e.path.endsWith('.ul')) files[e.path] = e.content.toString('utf8');
     return files;
 }
-
-const subfolders = (dir: string): string[] =>
-    fs.existsSync(dir)
-        ? fs
-              .readdirSync(dir, { withFileTypes: true })
-              .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-              .map((e) => e.name)
-              .sort()
-        : [];
 
 /** Where a folder's unilog.json tells the unilog command to look for modules, if it says, and can be read. */
 function rootsOf(dir: string): string[] | undefined {
@@ -46,33 +29,18 @@ function rootsOf(dir: string): string[] | undefined {
 }
 
 /**
- * Reads one package folder: a DPM project, with its dependencies installed in deps/. Gives its own files, and every
- * package installed in it. A folder that isn't a DPM project, or whose dependencies aren't all installed, is an
- * error, as it is for DPM: run `dpm init`, or `dpm install`, in it.
+ * Reads one package folder, a draft: its own files, and the CIDs its dpm.json says it depends on. What those packages
+ * are, only the IPFS node says: deps/ is written for the unilog command, and never read. A folder without a valid
+ * dpm.json is an error, as it is for DPM.
  */
 export function readFolder(dir: string): Opened {
     const at = path.resolve(dir);
     if (!fs.existsSync(at) || !fs.statSync(at).isDirectory()) throw new NoFolder(`There is no folder at ${at}`);
-    const tree = readInstalled(at);
-    const packages = Object.entries(tree.packages).map(([cid, { deps }]) => ({
-        cid,
-        deps: [...deps],
-        files: unilogFiles(path.join(at, DEPS, cid)),
-    }));
-    const name = path.basename(at);
-    const files = unilogFiles(at);
+    const { deps } = readManifest(at);
     const roots = rootsOf(at);
-    return { folder: { name, path: at, deps: [...tree.root], files, ...(roots && { roots }) }, packages };
-}
-
-/** Reads a folder of published packages, each in a folder named by its CID: they stand in for an IPFS node's pins. */
-export function readPinned(dir: string): Package[] {
-    return subfolders(dir)
-        .filter(isCid)
-        .map((cid) => {
-            const at = path.join(dir, cid);
-            return { cid, deps: [...readManifest(at).deps], files: unilogFiles(at) };
-        });
+    return {
+        folder: { name: path.basename(at), path: at, deps: [...deps], files: unilogFiles(at), ...(roots && { roots }) },
+    };
 }
 
 /**
@@ -161,19 +129,6 @@ export function writeModule(dir: string, file: string, text: string | null, was?
     fs.mkdirSync(path.dirname(at), { recursive: true });
     replaceFile(at, text);
     if (now === null) updateChecked(dir, file, true);
-}
-
-/**
- * A fresh copy of each sample folder, deps/ and all, in a new folder under the system's temporary folder: editing
- * the samples changes the copy, never Revival's own. Gives the copies' paths, in the same order.
- */
-export function copySamples(dirs: readonly string[]): string[] {
-    const into = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-samples-'));
-    return dirs.map((dir) => {
-        const to = path.join(into, path.basename(dir));
-        fs.cpSync(dir, to, { recursive: true });
-        return to;
-    });
 }
 
 const isDir = (p: string) => {

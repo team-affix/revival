@@ -1,2 +1,0 @@
-# What "wrong" and "permitted" mean: nothing is both.
-wrong_excludes_permitted : \X. wrong X => permitted X => false;

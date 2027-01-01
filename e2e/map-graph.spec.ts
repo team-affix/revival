@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test';
+import { openDrafts } from './fixtures';
 
 // The map itself, on the one page: its boxes open where they are, and what is picked stands out.
 
@@ -8,8 +9,7 @@ const test = base.extend({
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('/');
         await expect(page.locator('#map .map-world')).toBeAttached();
-        // The samples, whichever part of the page has the button for them.
-        await act(page, { act: 'open-samples' });
+        await openDrafts(page);
         await expect(box(page, 'p:my-beliefs')).toBeVisible();
         await expect(box(page, 'p:kant-vs-mill')).toBeVisible();
         await use(page);
@@ -21,7 +21,7 @@ const act = (page: Page, data: Record<string, string>) =>
     page.evaluate((data) => {
         const b = document.createElement('button');
         Object.assign(b.dataset, data);
-        document.querySelector('#maphead')!.append(b);
+        document.body.append(b);
         b.click();
         b.remove();
     }, data);
@@ -29,7 +29,7 @@ const box = (page: Page, key: string) => page.locator(`#map .map-box[data-key="$
 const theorem = (page: Page, name: string) => page.locator(`#map .map-th[data-box="t:my-beliefs::${name}"]`);
 const toggle = (page: Page, key: string) => box(page, key).locator('> .map-head .map-toggle');
 const face = (page: Page, key: string) => box(page, key).locator('> .map-head .map-face');
-const closeAll = (page: Page) => page.locator('#maphead [data-act="close-all"]').click();
+const closeAll = (page: Page) => act(page, { act: 'collapse-all' });
 /** Where every package is, on the screen. */
 const places = (page: Page) =>
     page.locator('#map .a-package').evaluateAll((els) =>
@@ -173,7 +173,6 @@ test('a circle goes where it is dragged, what is linked to it comes along, and i
     await expect(page.locator('#map .sel')).toHaveCount(0);
 
     await page.reload();
-    await act(page, { act: 'open-samples' });
     await expect(box(page, 'p:my-beliefs')).toBeVisible();
     await closeAll(page);
     await expect.poll(() => spotOf('p:my-beliefs')).toEqual({ x: Math.round(now.x), y: Math.round(now.y) });

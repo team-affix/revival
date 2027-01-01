@@ -1,5 +1,4 @@
-import os from 'node:os';
-import { expect, menu, more, setPanel, test, theorem } from './fixtures';
+import { expect, menu, more, test, theorem } from './fixtures';
 
 test('a theorem is checked as it is typed, and its proposition filled in from its proof', async ({ page }) => {
     await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
@@ -34,11 +33,4 @@ test('a refutation says that not all of what the contradiction rests on can be t
     await page.locator('#f-add').click();
     await expect(page.locator('#side .pretty .pv-rule').first()).toContainText('so not all of them can be true');
     await expect(page.locator('#side')).toContainText('Rests on 0 axioms');
-});
-
-test("the samples open as a copy: changing them never changes Revival's own", async ({ page }) => {
-    await setPanel(page);
-    await expect(page.locator('#pside h2')).toHaveText('my-beliefs');
-    await more(page, '#pside');
-    await expect(page.locator('#pside .facts dd code').first()).toContainText(os.tmpdir());
 });

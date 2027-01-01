@@ -4,13 +4,6 @@
 const DRAFTS = 'revival.opened';
 const LAST = 'revival.last';
 
-/** A draft's folder, as it is remembered. */
-export interface Remembered {
-    path: string;
-    /** A copy of a sample, in the system's temporary folder: it may be cleared away at any time. */
-    sample?: boolean;
-}
-
 const get = (key: string): string | null => {
     try {
         return localStorage.getItem(key);
@@ -26,29 +19,18 @@ const set = (key: string, value: string) => {
     }
 };
 
-/** The drafts opened before. They are read again each time, since another window may have changed them. */
-export function rememberedDrafts(): Remembered[] {
+/** The folders of the drafts opened before. They are read again each time, since another window may have changed them. */
+export function rememberedDrafts(): string[] {
     try {
         const saved: unknown = JSON.parse(get(DRAFTS) ?? '[]');
         if (!Array.isArray(saved)) return [];
-        return (saved as unknown[]).flatMap((k) => {
-            const { path, sample } = (k ?? {}) as Record<string, unknown>;
-            return typeof path === 'string' ? [{ path, ...(sample ? { sample } : {}) }] : [];
-        }) as Remembered[];
+        return (saved as ({ path?: unknown } | null)[]).flatMap((k) => (typeof k?.path === 'string' ? [k.path] : []));
     } catch {
         return [];
     }
 }
-/** Remembers a draft, or something else about one. */
-export function rememberDraft(path: string, about: Partial<Remembered> = {}): void {
-    const all = rememberedDrafts();
-    const was = all.find((k) => k.path === path);
-    if (was) Object.assign(was, about);
-    else all.push({ path, ...about });
-    set(DRAFTS, JSON.stringify(all));
-}
-export const forgetDraft = (path: string): void =>
-    set(DRAFTS, JSON.stringify(rememberedDrafts().filter((k) => k.path !== path)));
+export const rememberDraft = (path: string): void =>
+    set(DRAFTS, JSON.stringify([...new Set([...rememberedDrafts(), path])].map((p) => ({ path: p }))));
 
 /** The folder of the draft last worked in. */
 export const lastDraft = () => get(LAST) ?? '';

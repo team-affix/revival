@@ -5,11 +5,11 @@ import { type Change, createSession, NotSaved } from '../src/session/session';
 import type { Problem } from '../src/unilog';
 
 /** A session working in one draft, on a disk that is only `files`; `meanwhile` happens just before the next write. */
-function draft(files: Record<string, string>) {
+function draft(files: Record<string, string>, deps: string[] = []) {
     let meanwhile: (() => void) | undefined;
     const writes: string[] = [];
     let banner: Problem | undefined;
-    const opened = (): Opened => ({ folder: { name: 'd', path: '/d', deps: [], files: { ...files } }, packages: [] });
+    const opened = (): Opened => ({ folder: { name: 'd', path: '/d', deps, files: { ...files } } });
     const host = {
         open: () => Promise.resolve(opened()),
         write: (_: string, file: string, text: string | null, was?: string | null) => {
@@ -86,6 +86,18 @@ describe('what already did not check', () => {
     it('stops a save that would break another module', () => {
         const d = draft({ 'A.ul': 'one : a;\n', 'B.ul': 'import A;\ntwo = one;\n', ...stray });
         expect(d.session.check('A.ul', 'uno : a;\n').problem).toContain('B.ul');
+    });
+});
+
+describe('a draft that depends on a package that is not here', () => {
+    const CID = `bafybei${'a'.repeat(52)}`;
+    it('is still written in, and says which package is unavailable when more of it is imported', async () => {
+        const d = draft({ 'A.ul': 'import Gone;\none = Gone.g;\n', 'B.ul': 'two : b;\n' }, [CID]);
+        await d.session.save('A.ul', add('three : c;'));
+        await d.session.save('B.ul', add('four : d;'));
+        expect(d.files['A.ul']).toContain('three : c;');
+        const said = 'Module Gone not found: …aaaaaaaa is unavailable.';
+        await expect(d.session.save('B.ul', () => ({ text: 'import Gone;\n' }))).rejects.toThrow(said);
     });
 });
 

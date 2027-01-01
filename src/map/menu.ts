@@ -34,10 +34,10 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
             return [
                 { act: 'new-pkg', text: 'New draft' },
                 { act: 'pick-open', text: 'Open a draft folder…' },
-                { act: 'open-samples', text: 'Open the samples' },
             ];
         const to = parseKey(key);
         const { pkg } = to;
+        if (!session.known(pkg)) return []; // it isn't here: its pop-up says why
         const draft = isLocal(pkg);
         const create = (what: 'theorem' | 'module', module?: string): Item => ({
             act: `create-${what}`,
@@ -59,7 +59,7 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
             const open = state.open.has(key);
             const holders = data.modules().find((m) => m.name === to.name)?.holders.length ?? 0;
             return [
-                { act: 'box-toggle', text: open ? 'Close it' : 'Open it', of: { box: key } },
+                { act: 'box-toggle', text: open ? 'Collapse' : 'Expand', of: { box: key } },
                 ...(holders > 1
                     ? [{ act: 'everywhere', text: `Compare it in ${holders} packages`, of: { module: to.name } }]
                     : []),

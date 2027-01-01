@@ -2,23 +2,26 @@
 // for looking: a click goes where the same click on the map does. What it says is read from files and what the node
 // said alone: no theorem is loaded for it.
 import { shortCid } from '../model/packages';
-import { badgesOf, reasonText } from '../packages/words';
+import { badgesOf, reasonText, stateText } from '../packages/words';
 import { clean } from '../session/session';
 import { $, esc } from '../ui/html';
+import { rowExpanded } from './state';
 import {
     type Key,
     type MapContext,
-    modKey,
+    type MapState,
     type ModuleBox,
     type PackageBox,
     parseKey,
     type Part,
-    pkgKey,
     thmKey,
 } from './types';
 
 /** A draft or a package, as the tree shows it. */
-export interface TreePackage extends Pick<PackageBox, 'key' | 'title' | 'color' | 'draft' | 'current' | 'count'> {
+export interface TreePackage extends Pick<
+    PackageBox,
+    'key' | 'title' | 'color' | 'draft' | 'current' | 'pinned' | 'here' | 'count'
+> {
     modules: Pick<ModuleBox, 'key' | 'name' | 'parent' | 'count' | 'names'>[];
     /** What its tooltip says. */
     tip?: string;
@@ -37,14 +40,19 @@ interface Item {
     tip: string;
     /** The draft being worked in. */
     current: boolean;
-    /** Unfolded until it is folded: a draft. */
-    open: boolean;
     under: Item[];
 }
 
 /** A short CID, in the one font that never draws two of its characters as something else. */
 const cidHtml = (title: string) => `<code class="pkg-cid">${esc(title)}</code>`;
 const mark = (cls: string, color = '') => `<i class="ml-mark is-${cls}"${color && ` style="--c:${color}"`}></i>`;
+/** The mark of a package: as in the graph, one that isn't pinned has a halo, and one that isn't here is hollow. */
+function packageMark(p: TreePackage): string {
+    if (p.draft) return mark('draft', p.color);
+    const k = p.here.k === 'ok' ? 'pkg' : p.here.k;
+    const halo = p.pinned === false ? ' unpinned" role="img" aria-label="Not pinned" title="Not pinned' : '';
+    return `<i class="ml-mark is-${k}${halo}" style="--c:${p.color}">${{ pkg: '', fetching: '…', unavailable: '?' }[k]}</i>`;
+}
 const countHtml = (n: number) => `<small class="ml-count">${n}</small>`;
 
 /** Everything in a package, each under what it is in. */
@@ -71,7 +79,6 @@ function itemOf(p: TreePackage): Item {
                     html: `${mark('mod', p.color)}<span class="ml-name">${esc(label)}</span>${countHtml(countOf(m))}`,
                     tip: m.name,
                     current: false,
-                    open: false,
                     under: [...inside(m.key), ...m.names.map((t) => theoremItem(pkg, m.name, t, full))],
                 };
             });
@@ -86,11 +93,12 @@ function itemOf(p: TreePackage): Item {
         own: names,
         full: names,
         html:
-            `${mark(p.draft ? 'draft' : 'pkg', p.color)}<span class="ml-name">${p.draft ? esc(p.title) : cidHtml(p.title)}` +
-            ` <small>${more}</small></span>${trouble}${countHtml(p.count)}`,
+            `${packageMark(p)}<span class="ml-name">${p.draft ? esc(p.title) : cidHtml(p.title)}` +
+            (p.here.k === 'ok'
+                ? ` <small>${more}</small></span>${trouble}${countHtml(p.count)}`
+                : ` <small class="is-${p.here.k}">${esc(stateText(p.here))}</small></span>`),
         tip: p.tip ?? '',
         current: p.current,
-        open: p.draft,
         under: inside(undefined),
     };
 }
@@ -104,15 +112,14 @@ function theoremItem(pkg: string, module: string, t: { name: string; axiom: bool
         html: `${mark(t.axiom ? 'ax' : 'inf')}<span class="ml-name">${esc(t.name)}</span>`,
         tip: `${t.axiom ? 'Axiom' : 'Inference'}: ${module}.${t.name}`,
         current: false,
-        open: false,
         under: [],
     };
 }
 
 export interface TreeView {
     packages: readonly TreePackage[];
-    /** What the user unfolded (true) and folded (false). */
-    folds: ReadonlyMap<Key, boolean>;
+    /** What is expanded, and what is typed in the filter. */
+    state: Pick<MapState, 'open' | 'filter'>;
     /** What is picked: its row is marked. One module everywhere is several. */
     picked: ReadonlySet<Key>;
     /** The row that Tab goes to: the first, if it isn't shown. */
@@ -126,7 +133,8 @@ const itemFor = (p: TreePackage) => worked.get(p) ?? worked.set(p, itemOf(p)).ge
  * The rows: all of them, or those that match what is typed, in what they are in. Something matches when every word is
  * in its name or in those of what it is in, and one at least is in its own.
  */
-export function treeHtml(v: TreeView, typed = ''): string {
+export function treeHtml(v: TreeView): string {
+    const typed = v.state.filter.text;
     const words = typed.toLowerCase().replaceAll('…', ' ').split(/\s+/).filter(Boolean);
     /** What matches, and what that is in. */
     const found = new Set<Item>();
@@ -142,10 +150,10 @@ export function treeHtml(v: TreeView, typed = ''): string {
         return `<p class="note" role="status">No package, module or theorem is called “${esc(typed.trim())}”.</p>`;
 
     const row = (i: Item, level: number): string => {
-        // Under something that matches, when nothing in it does, is all that is in it: folded, until it is unfolded.
+        // Under something that matches, when nothing in it does, is all that is in it: collapsed, until it is expanded.
         const hits = i.under.filter((u) => found.has(u));
         const under = hits.length ? hits : i.under;
-        const open = under.length > 0 && (v.folds.get(i.key) ?? (words.length ? hits.length > 0 : i.open));
+        const open = under.length > 0 && rowExpanded(v.state, i.key, hits.length > 0);
         const on = v.picked.has(i.key);
         const cls = ['ml-row', `ml-${i.k}`, on && 'on', i.current && 'cur', open && 'open'].filter(Boolean).join(' ');
         const fold = under.length
@@ -161,75 +169,59 @@ export function treeHtml(v: TreeView, typed = ''): string {
     return `<ul role="tree" aria-label="Packages">${top.map((p) => row(p, 1)).join('')}</ul>`;
 }
 
-/** What a theorem or a module is in, from the package down. */
-function above(key: Key, packages: readonly TreePackage[]): Key[] {
-    const to = parseKey(key);
-    if (to.k === 'p') return [];
-    const modules = new Map(packages.find((p) => p.key === pkgKey(to.pkg))?.modules.map((m) => [m.key, m]));
-    const out: Key[] = [];
-    let at = to.k === 'm' ? modules.get(key)?.parent : modKey(to.pkg, to.name.slice(0, to.name.lastIndexOf('.')));
-    for (; at; at = modules.get(at)?.parent) out.unshift(at);
-    return [pkgKey(to.pkg), ...out];
-}
+/** Two sheets, the nearer with a minus on it: what editors have for this. */
+const COLLAPSE_ALL = `<button type="button" class="ml-collapse" data-act="collapse-all" aria-label="Collapse all" title="Collapse all"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4.5v-1a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-1"/><rect x="2.5" y="5.5" width="8" height="8" rx="1"/><path d="M4.5 9.5h4"/></svg></button>`;
 
 /** How long a finger stays on a row to open its menu, in milliseconds. */
 const HOLD = 500;
 
 /**
- * Keeps the tree drawn in `el`. What is typed in the filter, what is unfolded, where it is scrolled to and what has the
- * keyboard all stay when it is drawn again.
+ * Keeps the tree drawn in `el`. What is typed in the filter, where it is scrolled to and what has the keyboard all stay when it
+ * is drawn again. What is expanded and picked is the page's (MapState), and the graph shows the same.
  */
-function createColumn(el: HTMLElement, menu: MapContext['act']['menu']) {
-    const folds = new Map<Key, boolean>();
-    /** While something is typed, what matches is unfolded: what is folded then is folded for that alone. */
-    let typedFolds = new Map<Key, boolean>();
-    let shown: { packages: TreePackage[]; picked: ReadonlySet<Key>; notes: string } | undefined;
+function createColumn(el: HTMLElement, act: MapContext['act']) {
+    let shown: (Pick<TreeView, 'packages' | 'state' | 'picked'> & { notes: string }) | undefined;
     let at: Key | undefined;
     let drawn = '';
-    el.innerHTML = `<input type="search" class="ml-filter" autocomplete="off" spellcheck="false" placeholder="Filter" aria-label="Filter packages, modules and theorems"><div class="ml-rows"></div>`;
+    el.innerHTML = `<div class="ml-top"><input type="search" class="ml-filter" autocomplete="off" spellcheck="false" placeholder="Filter" aria-label="Filter packages, modules and theorems">${COLLAPSE_ALL}</div><div class="ml-rows"></div>`;
     const filter = el.querySelector<HTMLInputElement>('.ml-filter')!;
     const rows = el.querySelector<HTMLElement>('.ml-rows')!;
     const items = () => Array.from(rows.querySelectorAll<HTMLButtonElement>('.ml-go'));
     const rowOf = (key: Key | undefined) =>
         key ? rows.querySelector<HTMLButtonElement>(`.ml-go[data-box="${CSS.escape(key)}"]`) : null;
     const keyOf = (b: HTMLElement) => b.dataset.box as Key;
-    const now = () => (filter.value.trim() ? typedFolds : folds);
+    const collapse = el.querySelector<HTMLButtonElement>('.ml-collapse')!;
 
     function draw() {
         if (!shown) return;
-        const html = treeHtml({ ...shown, folds: now(), at }, filter.value) + shown.notes;
+        const html = treeHtml({ ...shown, at }) + shown.notes;
         if (html === drawn) return;
         drawn = html;
         const top = el.scrollTop;
         const had = rows.contains(document.activeElement);
         rows.innerHTML = html;
+        collapse.disabled = !rows.querySelector('.open');
         el.scrollTop = top;
         const row = rowOf(at) ?? rows.querySelector<HTMLButtonElement>('.ml-go');
         if (row) row.tabIndex = 0;
         if (had) row?.focus({ preventScroll: true });
     }
-    function fold(key: Key, open: boolean) {
-        now().set(key, open);
-        draw();
-    }
-    filter.addEventListener('input', () => {
-        typedFolds = new Map();
+    /** Filters by what is typed now, from the top. */
+    function typed() {
         el.scrollTop = 0;
-        draw();
-    });
+        act.filter(filter.value);
+    }
+    filter.addEventListener('input', typed);
     el.addEventListener('click', (e) => {
         const target = e.target as Element;
         const chevron = target.closest<HTMLElement>('.ml-fold[data-fold]');
         if (chevron) {
             e.stopPropagation(); // the page has nothing to do for it
-            fold(chevron.dataset.fold as Key, !chevron.parentElement!.classList.contains('open'));
+            act.toggleRow(chevron.dataset.fold as Key, !chevron.parentElement!.classList.contains('open'));
             return;
         }
         const go = target.closest<HTMLElement>('.ml-go');
-        if (!go) return;
-        at = keyOf(go);
-        // The page shows its pop-up; what is in it shows here.
-        if (go.getAttribute('aria-expanded') === 'false') now().set(at, true);
+        if (go) at = keyOf(go); // and the page picks it
     });
     el.addEventListener('focusin', (e) => {
         const go = (e.target as Element).closest<HTMLElement>('.ml-go');
@@ -250,7 +242,7 @@ function createColumn(el: HTMLElement, menu: MapContext['act']['menu']) {
                 e.preventDefault();
                 e.stopPropagation(); // clears the filter, and only that
                 filter.value = '';
-                draw();
+                typed();
             } else if (e.key === 'ArrowDown' || e.key === 'Enter') go(items()[0]);
             return;
         }
@@ -266,7 +258,7 @@ function createColumn(el: HTMLElement, menu: MapContext['act']['menu']) {
         else {
             e.preventDefault();
             const right = e.key === 'ArrowRight';
-            if (open === String(!right)) fold(keyOf(on), right);
+            if (open === String(!right)) act.toggleRow(keyOf(on), right);
             else if (!right) go(on.closest('ul')!.closest('.ml-row')?.querySelector<HTMLElement>('.ml-go'));
             else if (open) go(all[i + 1]);
         }
@@ -276,7 +268,7 @@ function createColumn(el: HTMLElement, menu: MapContext['act']['menu']) {
 
     const openMenu = (target: Element, x: number, y: number) => {
         const go = target.closest('.ml-row')?.querySelector<HTMLElement>(':scope > .ml-go');
-        menu(go ? keyOf(go) : null, { x, y }, go ?? el);
+        act.menu(go ? keyOf(go) : null, { x, y }, go ?? el);
     };
     let held = 0;
     el.addEventListener('contextmenu', (e) => {
@@ -318,14 +310,11 @@ function createColumn(el: HTMLElement, menu: MapContext['act']['menu']) {
     return {
         /** Draws what there is now. Call it whenever anything changed: the same again changes nothing. */
         render(v: NonNullable<typeof shown>) {
-            // What was just picked, on the map say, is unfolded to. It can be folded away again while it stays picked.
+            // What was just picked, in the graph say, comes into view: the page has expanded what it is in.
             const fresh = [...v.picked].filter((k) => !shown?.picked.has(k));
             const one = fresh.length === 1 ? fresh[0] : undefined;
             shown = v;
-            if (one) {
-                for (const k of above(one, v.packages)) folds.set(k, true);
-                at = one;
-            }
+            if (one) at = one;
             draw();
             if (one) rowOf(one)?.scrollIntoView({ block: 'nearest' });
         },
@@ -335,26 +324,28 @@ function createColumn(el: HTMLElement, menu: MapContext['act']['menu']) {
 /** Makes the left column. */
 export function createMapTree({ app, state, data, act }: MapContext): Part {
     const { session, packages } = app;
-    const column = createColumn($('maplist'), (...to) => act.menu(...to));
+    const column = createColumn($('maplist'), act);
 
+    /** Which of what it depends on are unavailable, in a few words. */
+    const unavailable = ({ unavailable: all }: PackageBox) =>
+        all.length ? reasonText({ k: 'missing', needs: all.map((k) => parseKey(k).pkg), why: {} }) : undefined;
     function shownPackages(): TreePackage[] {
         const trees = session.open.map((id) => [id, new Set(session.treeOf(id))] as const);
         const of = (p: PackageBox): TreePackage => {
             if (p.draft) {
                 const wrong = p.problem && reasonText({ k: 'broken', message: clean(p.problem) });
-                return { ...p, tip: 'Draft', trouble: p.lost ?? wrong };
+                return { ...p, tip: 'Draft', trouble: p.lost ?? unavailable(p) ?? wrong };
             }
-            const needs = packages.lacking(p.pkg);
             const usedBy = trees.flatMap(([id, tree]) => (tree.has(p.pkg) ? [id] : []));
-            const badges = badgesOf(packages.pinnedOf(p.pkg), usedBy);
+            const tip = badgesOf(p.pinned, usedBy).map((b) => b.text);
             return {
                 ...p,
-                tip: badges.map((b) => b.text).join(', '),
-                trouble: needs.length ? reasonText(packages.lackingState(p.pkg, needs)) : undefined,
+                tip: [...(p.here.k === 'ok' ? [] : [stateText(p.here)]), ...tip].join(', '),
+                trouble: unavailable(p),
             };
         };
-        // Drafts first.
-        const order = (p: PackageBox) => (p.draft ? 0 : 1);
+        // Drafts first, and what isn't here last.
+        const order = (p: PackageBox) => (p.draft ? 0 : p.here.k === 'ok' ? 1 : 2);
         const first = (p: PackageBox) => (p.draft ? '' : (p.modules[0]?.name ?? ''));
         return [...data.packages()].sort((a, b) => order(a) - order(b) || first(a).localeCompare(first(b))).map(of);
     }
@@ -381,5 +372,7 @@ export function createMapTree({ app, state, data, act }: MapContext): Part {
         const all = data.modules().find((m) => m.name === p.module);
         return new Set(all?.holders.map((h) => h.key));
     }
-    return { draw: () => column.render({ packages: shownPackages(), picked: picked(), notes: notes() }) };
+    return {
+        draw: () => column.render({ packages: shownPackages(), state, picked: picked(), notes: notes() }),
+    };
 }

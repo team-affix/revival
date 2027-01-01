@@ -23,9 +23,15 @@ function app(drafts: Record<string, Files>, first: Partial<MapState> = {}) {
     const session = createSession(host, () => undefined);
     session.addPackages(packages);
     for (const [name, files] of Object.entries(drafts))
-        session.work(session.takeIn({ folder: { name, path: `/${name}`, deps: [KANT], files }, packages: [] }));
+        session.work(session.takeIn({ folder: { name, path: `/${name}`, deps: [KANT], files } }));
     if (drafts.mine) session.work('mine');
-    const state = { tab: 'map' as const, open: new Set<Key>(), picked: null as Picked | null, also: [] };
+    const state = {
+        tab: 'map' as const,
+        open: new Set<Key>(),
+        picked: null as Picked | null,
+        also: [],
+        filter: { text: '', rows: new Map(), collapsed: false },
+    };
     Object.assign(state, first);
     const data = createMapData(session, createPackagesData(host, session, {} as UiState, {} as Nav), state);
     return { session, state, data };
@@ -50,6 +56,23 @@ describe('what is on the map', () => {
             [ALONE, null],
             [LACKS, null],
         ]);
+    });
+    it('is what a draft depends on that is not here too, with an arrow to it and nothing in it', () => {
+        const { data, session } = app({ mine });
+        const folder = { name: 'other', path: '/other', deps: [LACKS, cid('f')], files: {} };
+        session.node = { api: '', error: 'refused', packages: [] };
+        session.work(session.takeIn({ folder }));
+        data.stale();
+        const box = (pkg: string) => data.packages().find((p) => p.pkg === pkg);
+        expect(box('other')!.deps).toEqual([pkgKey(LACKS), pkgKey(cid('f'))]);
+        expect(box('other')!.unavailable).toEqual([pkgKey(cid('f')), pkgKey(cid('e'))]);
+        expect(box(cid('f'))).toMatchObject({
+            depth: 1,
+            here: { k: 'unavailable', reason: 'no IPFS node answers' },
+            modules: [],
+        });
+        expect(box(cid('e'))).toBeUndefined(); // only LACKS, which isn't pinned, depends on it
+        expect(box(LACKS)).toMatchObject({ here: { k: 'ok' }, deps: [], unavailable: [pkgKey(cid('e'))] });
     });
 });
 
@@ -113,7 +136,7 @@ describe('boxes', () => {
     it('say what a package needs that is not here, and what is wrong with a draft', () => {
         const { data } = app({ mine: { 'Bad.ul': 'x : ;\n' } });
         const at = (pkg: string) => data.packages().find((p) => p.pkg === pkg)!;
-        expect(at(LACKS).read).toMatchObject({ k: 'missing', needs: [cid('e')] });
+        expect(at(LACKS).read).toMatchObject({ k: 'getting', needs: [cid('e')] });
         expect(at(ALONE).read).toEqual({ k: 'ok' });
         expect(at('mine').problem).toBeTruthy();
         expect(at('mine').modules).toMatchObject([{ name: 'Bad', count: 1 }]);
