@@ -14,11 +14,11 @@ export const fresh = base.extend({
         expect(errors, 'errors in the page').toEqual([]);
     },
 });
-/** Whether the window is a phone's, which shows one of the list, the map and the cards at a time. */
+/** Whether the window is a phone's, which shows the tree or the map, one at a time. */
 export const phone = (page: Page) => page.viewportSize()!.width <= 720;
 /** Shows the left column: on a phone it is a tab. */
 export async function showList(page: Page) {
-    if (phone(page)) await page.locator('#tabs [data-tab="list"]').click();
+    if (phone(page)) await page.locator('#tabs [data-tab="tree"]').click();
 }
 export async function openSamples(page: Page) {
     await showList(page);

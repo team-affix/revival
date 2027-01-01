@@ -4,12 +4,11 @@
 // action, and page.ts then draws every part again. Each part is made once, by its own file:
 //
 //   graph.ts    createMapGraph    the map, in #map                                Graph
-//   cards.ts    createMapCards    the same boxes, as cards, in #mapcards          Drawn
 //   list.ts     createMapList     the left column, in #maplist                    Part
 //   compare.ts  createCompare     what a pick of one module everywhere says,      Pop
 //                                 in #mapside
 //
-// page.ts draws the map's head (#maphead: show every package, close all, map or cards) and a phone's tabs (#tabs), and
+// page.ts draws the map's head (#maphead: close all) and a phone's tabs (#tabs), and
 // shows a pop-up by asking the part that has it: a theorem's in #side, a module's in #mside, a package's or an open
 // draft's in #pside. Forms are where they always were: in #side and #pside.
 //
@@ -40,8 +39,8 @@ export function parseKey(key: Key): { k: 'p'; pkg: string } | { k: 'm' | 't'; pk
 
 /** What is picked: one thing on the map, or one module wherever it is, by its name ("Ethics.Core, in 3 packages"). */
 export type Picked = { k: 'one'; key: Key } | { k: 'everywhere'; module: string };
-/** `list` is a phone's: elsewhere the left column is always there. */
-export type Tab = 'list' | 'map' | 'cards';
+/** What a phone shows, one at a time: elsewhere both are there. */
+export type Tab = 'tree' | 'map';
 
 /** What page.ts holds. Every part reads it; only the actions change it. */
 export interface MapState {
@@ -156,14 +155,11 @@ export interface MapContext {
 export interface Part {
     draw(): void;
 }
-/** Where things are to be seen: the map, and the cards. */
-export interface Drawn extends Part {
+export interface Graph extends Part {
     /** What the pop-up stands beside: the element of this, if it is drawn. */
     elementOf(key: Key): Element | null;
     /** Brings these into view, after draw(). */
     reveal(keys: Key[]): void;
-}
-export interface Graph extends Drawn {
     /** The wheel, turned over a pop-up on top of the map: the map zooms. */
     wheel(e: WheelEvent): void;
     /** When the wheel last zoomed it: a zoom that is under way goes on zooming, whatever it passes over. */

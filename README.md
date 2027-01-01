@@ -13,19 +13,20 @@ What version 1 does is in [the design](docs/design/revival-v1.md).
 Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser for now:
 
 - **The first screen.** Only while there is nothing to put on the map, Revival says what it is for and what there is to
-  go on with: **New draft**, **Open the samples**, and what your IPFS node keeps, or why it shows nothing.
+  go on with: **New draft**, **Open a draft folder…**, **Open the samples**, and what your IPFS node keeps, or why it shows nothing.
 - **The map.** Everything on one page: every package you look at is a box, with its modules as boxes inside it, and
   their theorems inside those. A closed box says how much it holds, and opens where it is. Lines show what depends on
   what: between packages, modules and theorems, as far as they are open. Revival
-  opens on it, with every draft it knows and every package your node has. **Cards** shows the same boxes as text to read, all of it
-  or only the axioms or the inferences. On a phone, the list, the map and the cards are three tabs.
+  opens on it, with every draft it knows and every package your node has. On a phone, the
+  tree and the map are two tabs.
 - **The left column.** The open drafts, every module by name whichever packages hold it, and the packages, with one
   filter over all three. A module that several packages hold unfolds to them.
 - **Comparing.** Picking a module that several packages hold lights up each of them on the map, and a panel says how
   they differ: what each adds, lacks or states differently.
-- **Search.** One box over everything, by name, symbol or pattern: the open sets, the drafts in your drafts folder by
-  name, and every package your IPFS node keeps, with nothing open too. Up and down go through the results, Enter goes to
-  one (the first, if none is chosen), Escape puts them away, and Ctrl+K comes back to the box. Paste the CID of a
+- **Search.** Start typing anywhere, or click the magnifying glass in the header: the search opens over the header. It
+  finds everything, by name, symbol or pattern: the open sets, the drafts in your drafts folder by name, and every
+  package your IPFS node keeps, with nothing open too. Up and down go through the results, Enter goes to
+  one (the first, if none is chosen), Escape closes it, and Ctrl+K opens it too. Paste the CID of a
   package you don't have, and Revival offers to get it through your node, to look at: that doesn't keep it.
 - **Reading.** A click on a theorem shows it in a plain sentence, and under that its proposition, proof and name
   exactly as Unilog has them; under More, the proposition laid out as a rule, one antecedent per line, and the proof step
@@ -173,7 +174,7 @@ bottom of a phone's screen.
 | `src/model/` | Packages, modules, a theorem's place in its file and changes to it, what a change breaks, and refutations. No page code. |
 | `src/session/` | What Revival has open, in memory: loading it with Unilog, checking and saving changes, the IPFS node's packages, and search. No page code. |
 | `src/shell/` | The window: clicks and keys, where the pop-ups go, opening folders, the folder picker, search results and the footer. |
-| `src/map/` | The map, with the left column, the cards and the comparison of a module in several packages. `types.ts` says what its parts tell each other. |
+| `src/map/` | The map, with the left column and the comparison of a module in several packages. `types.ts` says what its parts tell each other. |
 | `src/theorems/`, `src/modules/`, `src/packages/` | What is known of each, its pop-up and its forms. |
 | `src/ui/words.ts` | Propositions in words, laid out as rules, and proofs step by step. |
 | `src/style.css`, `src/styles/` | The styles, one file for each part of the window. |

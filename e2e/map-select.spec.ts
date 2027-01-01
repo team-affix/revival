@@ -82,9 +82,6 @@ test('a pop-up takes the keyboard at once, not from what is gone to next', async
             return Promise.resolve().then(() => document.activeElement?.id);
         }, sel);
     expect(await focused('#map .map-th')).toBe('side');
-    await page.keyboard.press('Escape');
-    await page.locator('#maphead [data-tab="cards"]').click();
-    expect(await focused('#mapcards .card')).toBe('side');
 });
 
 test('with little room, every pop-up is still in the window, which stays where it is', async ({ page }) => {
@@ -263,22 +260,6 @@ test('shift and a drag draws a box, and selects the theorems in it', async ({ pa
     await expect(popups(page)).toHaveCount(2);
     // Drawing a box doesn't pan the graph.
     expect(await page.locator('#map .map-world').getAttribute('style')).toBe(before);
-});
-
-test('shift and a click selects several cards too, each with its pop-up', async ({ page }) => {
-    await page.locator('#maphead [data-tab="cards"]').click();
-    const card = (name: string) =>
-        page.locator('#mapcards .card[data-box^="t:my-beliefs::"]', {
-            has: page.locator('.nm', { hasText: new RegExp(`^${name}$`) }),
-        });
-    await card('harm_is_wrong').click();
-    await card('lie_is_wrong').click({ modifiers: ['Shift'] });
-    await expect(page.locator('.card.sel .nm')).toHaveText(['harm_is_wrong', 'lie_is_wrong']);
-    await expect(popups(page)).toHaveCount(2);
-    // And they stay selected in the graph.
-    await page.locator('#maphead [data-tab="map"]').click();
-    await expect(selected(page)).toHaveCount(2);
-    await expect(popups(page)).toHaveCount(2);
 });
 
 test('only theorems of the set being worked in join a selection', async ({ page }) => {

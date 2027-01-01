@@ -1,4 +1,4 @@
-/* Theorems: cards, and a proposition and its proof laid out. */
+/* Theorems: a proposition and its proof laid out. */
 .canvas-head {
     display: flex;
     flex-wrap: wrap;
@@ -6,129 +6,6 @@
     justify-content: flex-end;
     gap: 8px 14px;
     padding: 14px max(16px, 2vw) 6px;
-}
-.filters {
-    display: flex;
-    gap: 6px;
-}
-.filters button {
-    border: 1px solid var(--line);
-    background: none;
-    border-radius: 99px;
-    padding: 5px 12px;
-    min-height: 34px;
-    font-size: 14px;
-}
-.filters button.on {
-    background: var(--ink);
-    color: var(--bg);
-    border-color: var(--ink);
-}
-.mod {
-    margin-top: 18px;
-}
-.mod-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 10px;
-    margin-bottom: 10px;
-}
-.mod-head b {
-    font-size: 16px;
-}
-.mod-head span {
-    font-size: 13px;
-    color: var(--soft);
-    font-family: var(--mono);
-}
-.grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-}
-.card {
-    position: relative;
-    width: 236px;
-    max-width: 100%;
-    text-align: left;
-    padding: 14px 16px 12px;
-    cursor: pointer;
-    transition:
-        opacity 0.15s,
-        transform 0.15s,
-        box-shadow 0.15s;
-}
-.card .kind {
-    display: block;
-    font-size: 12px;
-    font-weight: 600;
-    margin-bottom: 4px;
-    opacity: 0.85;
-}
-.card .say {
-    display: block;
-    font-size: 15px;
-    line-height: 1.4;
-}
-.card .desc {
-    display: block;
-    font-size: 13px;
-    line-height: 1.4;
-    margin-top: 6px;
-    opacity: 0.8;
-}
-.card .nm {
-    display: block;
-    margin-top: 8px;
-    font: 12px var(--mono);
-    opacity: 0.75;
-    overflow-wrap: anywhere;
-}
-.card.ax {
-    background: var(--c);
-    color: var(--on);
-    border: 0;
-    border-radius: 26px;
-}
-.card.inf {
-    background: var(--bg);
-    border: 2px solid var(--c);
-    border-radius: 12px;
-}
-.card.inf .kind {
-    color: var(--c);
-}
-.card.browse {
-    background: var(--bg);
-    border: 2px dashed var(--line);
-    border-radius: 18px;
-}
-.card.browse .kind {
-    color: var(--soft);
-}
-.card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px #0002;
-}
-.card.sel {
-    box-shadow: 0 0 0 3px var(--ink);
-    transform: none;
-}
-.dim .card:not(.sel):not(.rel) {
-    opacity: 0.28;
-}
-.card.rel::after {
-    content: attr(data-rel);
-    position: absolute;
-    bottom: -9px;
-    left: 14px;
-    font-size: 11px;
-    font-weight: 600;
-    background: var(--accent);
-    color: var(--on);
-    padding: 0 7px;
-    border-radius: 99px;
 }
 .legend {
     display: flex;
@@ -358,17 +235,6 @@
     font: 500 12.5px var(--mono);
     text-decoration: underline;
     text-underline-offset: 2px;
-}
-@media (max-width: 720px) {
-    .card {
-        width: 100%;
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .card {
-        transition: none;
-        animation: none;
-    }
 }
 
 /* A theorem's pop-up: what it says, in words, over how Unilog has it. */

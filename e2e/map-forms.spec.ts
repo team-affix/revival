@@ -83,7 +83,7 @@ fresh("a form's message and buttons are always in the window", async ({ page }) 
         { width: 390, height: 700 },
     ]) {
         await page.setViewportSize(size);
-        if (size.width < 720) await page.locator('#tabs [data-tab="list"]').click();
+        if (size.width < 720) await page.locator('#tabs [data-tab="tree"]').click();
         await page.locator('#new-btn').click();
         await page.fill('#f-name', 'x');
         await page.fill('#f-prop', 'nothing_of (');

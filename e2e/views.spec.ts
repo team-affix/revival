@@ -1,26 +1,6 @@
-import type { Page } from '@playwright/test';
 import { expect, test, theorem } from './fixtures';
 
-/** Where the map is panned and zoomed to. */
-const view = (page: Page) => page.locator('#map .map-world').evaluate((e: HTMLElement) => e.style.transform);
-
-test('the map stays where it was after the cards are shown', async ({ page }) => {
-    const b = (await page.locator('#map').boundingBox())!;
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    const first = await view(page);
-    await page.mouse.wheel(0, -400);
-    await expect.poll(() => view(page)).not.toBe(first);
-    const zoomed = await view(page);
-    await page.locator('#maphead [data-tab="cards"]').click();
-    await expect(page.locator('#mapcards .card').first()).toBeVisible();
-    await page.locator('#maphead [data-tab="map"]').click();
-    await expect(page.locator('#map')).toBeVisible();
-    expect(await view(page)).toBe(zoomed);
-});
-
-test('everything is in the window, by readable names, after a resize while the cards were shown too', async ({
-    page,
-}) => {
+test('everything is in the window, by readable names, after a resize too', async ({ page }) => {
     const look = () =>
         page.locator('#map').evaluate((map) => {
             const w = map.getBoundingClientRect();
@@ -33,9 +13,7 @@ test('everything is in the window, by readable names, after a resize while the c
             };
         });
     await expect.poll(look).toEqual({ out: 0, readable: true });
-    await page.locator('#maphead [data-tab="cards"]').click();
     await page.setViewportSize({ width: 1150, height: 800 });
-    await page.locator('#maphead [data-tab="map"]').click();
     await expect.poll(look).toEqual({ out: 0, readable: true });
 });
 

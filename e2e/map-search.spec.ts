@@ -15,9 +15,56 @@ async function nodeIs(page: Page, node: object) {
     await page.reload();
 }
 
-fresh('the top is the search alone, ready to type in', async ({ page }) => {
-    await expect(page.locator('#q')).toBeFocused();
-    await expect(page.locator('.top button:visible')).toHaveCount(0);
+async function openPicker(page: Page) {
+    await page.locator('#maplist [data-act="open-ws"]').click();
+    await page.locator('#side [data-act="pick-open"]').click();
+    await expect(page.locator('#picker')).toBeVisible();
+}
+const width = async (page: Page) => (await page.locator('.search').boundingBox())!.width;
+
+test('the header has a magnifying glass, and typing anywhere opens the search over all of it', async ({ page }) => {
+    const q = page.locator('#q');
+    await expect(q).not.toBeFocused();
+    expect(await width(page)).toBeLessThan(50);
+    await page.keyboard.press(' ');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Control+b');
+    await expect(q).not.toBeFocused();
+    // The first letter is in it, and nothing was clicked.
+    await page.keyboard.type('lie_is');
+    await expect(q).toHaveValue('lie_is');
+    await expect(page.locator('#results button').first()).toBeVisible();
+    const header = (await page.locator('.top').boundingBox())!.width;
+    expect(header - (await width(page))).toBeLessThan(40);
+    await page.keyboard.press('Escape');
+    await expect(q).not.toBeFocused();
+    await expect(q).toHaveValue('');
+    expect(await width(page)).toBeLessThan(50);
+    // By a click and by Ctrl+K too; left empty, it closes.
+    for (const open of [() => page.locator('.search').click(), () => page.keyboard.press('Control+k')]) {
+        await open();
+        await expect(q).toBeFocused();
+        expect(await width(page)).toBeGreaterThan(500);
+        await page.locator('#map').click({ position: { x: 5, y: 5 } });
+        expect(await width(page)).toBeLessThan(50);
+    }
+});
+
+test('what is typed in a text field, or in the folder picker, is not a search', async ({ page }) => {
+    await page.locator('#maplist input').first().click();
+    await page.keyboard.type('kant');
+    await expect(page.locator('#maplist input').first()).toHaveValue('kant');
+    await expect(page.locator('#q')).toHaveValue('');
+    await page.locator('#maplist input').first().fill('');
+    await openPicker(page);
+    await page.keyboard.type('a');
+    await expect(page.locator('#q')).toHaveValue('');
+});
+
+test('a search finds a module, and goes to it', async ({ page }) => {
+    await page.locator('#q').fill('ethics.kant');
+    await page.locator('#results [data-act="box-go"]', { hasText: 'Ethics.Kant' }).click();
+    await expect(page.locator('#mside')).toContainText('Ethics.Kant');
 });
 
 fresh("finds theorems in the IPFS node's packages with nothing open, and shows them", async ({ page }) => {
@@ -33,12 +80,9 @@ fresh("finds theorems in the IPFS node's packages with nothing open, and shows t
     await expect(page.locator('#map .map-th span')).toHaveText(['lying']);
     await expect(page.locator('#side .fields .formal code').first()).toHaveText('\\X. lies X => wrong X');
     await expect(page.locator('#map .a-package.open .map-who').first()).toContainText('…bbbbbbbb');
-    // Another, in another package, from any tab; and a package by its CID.
-    await page.locator('#maphead [data-tab="cards"]').click();
+    // Another, in another package; and a package by its CID.
     await page.fill('#q', 'modus');
     await results.locator('button').first().click();
-    await expect(page.locator('#mapcards .card.sel .nm')).toHaveText('modus');
-    await page.locator('#maphead [data-tab="map"]').click();
     await expect(page.locator('#map .map-th.sel span')).toHaveText(['modus']);
     await page.fill('#q', 'bbbbbbbb');
     await results.locator('button').click();

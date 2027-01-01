@@ -1,6 +1,6 @@
 /**
  * Unilog, as Revival uses it: the real checker, given a package's files from memory.
- * Everything a card shows (its kind, what it proves, what it rests on) comes from here.
+ * Everything a pop-up shows (its kind, what it proves, what it rests on) comes from here.
  */
 import {
     keyOf,

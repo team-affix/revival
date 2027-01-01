@@ -102,7 +102,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     let back: { open: string; cam: typeof cam; framed: boolean }[] = [];
     /** Nobody moved the view since it was framed: then it is framed again when the window changes. */
     let framed = true;
-    /** The size it was framed for: the window can change while the cards are shown. */
+    /** The size it was framed for: the window can change while a phone shows the tree. */
     let fitted = { w: 0, h: 0 };
     /** There was no room to draw in: a hidden map is drawn once it shows. */
     let stale = true;

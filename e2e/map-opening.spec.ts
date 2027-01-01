@@ -32,7 +32,7 @@ test('starts with nothing there, saying what Revival is for and what there is to
     await expect(page.locator('#start .start-what')).toBeVisible();
     await expect(page.locator('#start [data-act="new-pkg"]')).toBeVisible();
     await expect(page.locator('#maphead')).toBeHidden();
-    await expect(page.locator('[data-act="pick-open"]')).toHaveCount(0);
+    await expect(page.locator('#start [data-act="pick-open"]')).toBeVisible();
     await page.locator('#maplist [data-act="open-ws"]').click();
     await expect(page.locator('#side [data-act="pick-open"]')).toBeVisible();
     // Nowhere to type a path.

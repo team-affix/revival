@@ -1,35 +1,25 @@
-/* The one page on a narrow window. body[data-tab] is there only on the one page. */
+/* A phone: body[data-tab] says which of its two tabs is shown. */
 #tabs {
     display: none;
 }
-@media (min-width: 721px) and (max-width: 860px) {
-    /* There is still room for the left column, and the map needs it. */
-    body[data-tab] #app {
-        display: grid;
-    }
-    body[data-tab] :is(#rail, #main) {
-        display: flex;
-    }
-    body[data-tab] .rail-head {
-        flex-direction: column;
-        flex-wrap: nowrap;
-        align-items: stretch;
-        gap: 14px;
-        padding: 17px 10px 4px;
-    }
-    body[data-tab] #new-btn {
-        margin-left: 0;
-    }
-}
 @media (max-width: 720px) {
-    /* A phone: the search, three tabs, and what the tab says, filling the window. Nothing but that scrolls. */
+    /* The header, two tabs, and what the tab says, filling the window. Nothing but that scrolls. */
     body[data-tab] {
         height: 100dvh;
         overflow: hidden;
     }
     body[data-tab] .top {
         order: 0;
+        gap: 10px;
         padding: 8px 10px;
+    }
+    .top .brand {
+        display: flex;
+        margin-right: auto;
+    }
+    /* The search opens over the name. */
+    .top:has(.search:is(:focus-within, :has(input:not(:placeholder-shown)), :has(#results:not([hidden])))) .brand {
+        display: none;
     }
     body[data-tab] #banner {
         order: 1;
@@ -61,10 +51,7 @@
         min-height: 0;
         border: 0;
     }
-    body[data-tab] .rail-head {
-        padding: 10px 10px 4px;
-    }
-    body[data-tab] .rail-head .brand {
+    .rail-head .brand {
         display: none;
     }
     body[data-tab] #new-btn {
@@ -82,21 +69,17 @@
         display: grid;
         min-height: 0;
     }
-    body[data-tab='list'] #mapcanvas,
-    body[data-tab]:not([data-tab='list']) #rail {
+    body[data-tab='tree'] #mapcanvas,
+    body[data-tab]:not([data-tab='tree']) #rail {
         display: none;
     }
-    /* A form opened from the list comes up over it. What else a pop-up says is about the map, and would cover rows. */
-    body[data-tab='list'] :is(#side, #pside, #mside, #mapside, .also-pop):not(:has(form, #form)) {
+    /* A form opened from the tree comes up over it. What else a pop-up says is about the map, and would cover rows. */
+    body[data-tab='tree'] :is(#side, #pside, #mside, #mapside, .also-pop):not(:has(form, #form)) {
         display: none;
     }
-    body[data-tab='list'] #mapview {
+    body[data-tab='tree'] #mapview {
         flex: none;
         height: 0;
-    }
-    /* The tabs have these two. */
-    #maphead .filters {
-        display: none;
     }
     body[data-tab] #maphead {
         padding: 8px 10px;
