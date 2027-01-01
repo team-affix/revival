@@ -21,7 +21,7 @@ const act = (page: Page, data: Record<string, string>) =>
     page.evaluate((data) => {
         const b = document.createElement('button');
         Object.assign(b.dataset, data);
-        document.querySelector('#maphead')!.append(b);
+        document.body.append(b);
         b.click();
         b.remove();
     }, data);
@@ -29,7 +29,7 @@ const box = (page: Page, key: string) => page.locator(`#map .map-box[data-key="$
 const theorem = (page: Page, name: string) => page.locator(`#map .map-th[data-box="t:my-beliefs::${name}"]`);
 const toggle = (page: Page, key: string) => box(page, key).locator('> .map-head .map-toggle');
 const face = (page: Page, key: string) => box(page, key).locator('> .map-head .map-face');
-const closeAll = (page: Page) => page.locator('#maphead [data-act="close-all"]').click();
+const closeAll = (page: Page) => act(page, { act: 'collapse-all' });
 /** Where every package is, on the screen. */
 const places = (page: Page) =>
     page.locator('#map .a-package').evaluateAll((els) =>

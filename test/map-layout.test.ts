@@ -18,6 +18,8 @@ const box = (pkg: string, depth: number | null, counts: number[]): PackageBox =>
     read: { k: 'ok' },
     here: { k: 'ok' },
     unavailable: [],
+    here: { k: 'ok' },
+    unavailable: [],
     modules: counts.map((count, m) => ({
         key: modKey(pkg, `M${m}`),
         name: `M${m}`,

@@ -74,7 +74,7 @@ export const nameIn = (m: ModuleBox) =>
 export const moduleHasNote = (m: ModuleBox, p: PackageBox) =>
     !m.theorems.length && (m.count > 0 || !modulesIn(m.key, p).length);
 /** Whether a package is fetched still, or can't be had: nothing of it is known but its CID. */
-export const isAway = (p: PackageBox) => p.here !== undefined && p.here.k !== 'ok';
+export const isAway = (p: PackageBox) => p.here.k !== 'ok';
 /** What an open one says, besides what is in it: why a package doesn't load, or what is wrong with a draft. */
 export const hasNote = (p: PackageBox) => p.read.k !== 'ok' || !!p.problem || !!p.lost;
 
@@ -420,10 +420,15 @@ function circleRound(bodies: Pick<Body, 'x' | 'y' | 'r' | 'room'>[], pad: number
 
 /** The line under a closed package's name. */
 export function underName(p: PackageBox): string {
-    if (isAway(p)) return p.here!.k === 'unavailable' ? 'Unavailable' : 'Fetching';
+    if (isAway(p)) return p.here.k === 'unavailable' ? 'Unavailable' : 'Fetching';
     if (p.lost) return p.lost;
     if (p.problem) return "Doesn't check";
     if (p.read.k === 'bad') return "Doesn't check";
+    const [gone] = p.unavailable;
+    if (gone)
+        return p.unavailable.length > 1
+            ? `${p.unavailable.length} dependencies unavailable`
+            : `${shortCid(parseKey(gone).pkg)} is unavailable`;
     // There is room for the dependency's CID, and not for why: that is in the tree, and inside once it is open.
     if (p.read.k === 'missing')
         return `Missing ${p.read.needs.length === 1 ? shortCid(p.read.needs[0]!) : `${p.read.needs.length} dependencies`}`;
@@ -970,7 +975,7 @@ function closedRoom(p: PackageBox): Room {
         Math.min(WIDEST.package, Math.max(nameOf(p).length * (p.draft ? 8.6 : 8.2) + 8, underName(p).length * 7 + 12)) /
         2;
     // Why it is unavailable is a line more.
-    const why = p.here?.k === 'unavailable' ? p.here.why.length * 7 + 12 : 0;
+    const why = p.here.k === 'unavailable' ? p.here.why.length * 7 + 12 : 0;
     const x = Math.max(w, r + 9, why / 2);
     return { x0: -x, x1: x, y0: -r - 9, y1: r + (why ? 66 : 50) };
 }

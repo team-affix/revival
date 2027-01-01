@@ -532,12 +532,3 @@
         }
     }
 }
-/* Over the map. */
-#maphead {
-    justify-content: flex-start;
-    padding-bottom: 10px;
-}
-#maphead button:disabled {
-    opacity: 0.45;
-    cursor: default;
-}

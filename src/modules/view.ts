@@ -15,7 +15,7 @@ export function createModulesView({ host, session, state, nav, packages }: App) 
     // Over the map: the open drafts whose modules the unilog command looks for elsewhere than Revival does.
     const warnings = document.createElement('div');
     warnings.id = 'mwarn';
-    $('maphead').after(warnings);
+    $('map').before(warnings);
     function drawWarnings() {
         const says = session.open.filter(isLocal).flatMap((r) => {
             const { files, roots } = session.local(r);

@@ -33,7 +33,6 @@ test('starts with nothing there, saying what Revival is for and what there is to
     await expect(page.locator('#map .map-box:visible')).toHaveCount(0);
     await expect(page.locator('#start .start-what')).toBeVisible();
     await expect(page.locator('#start [data-act="new-pkg"]')).toBeVisible();
-    await expect(page.locator('#maphead')).toBeHidden();
     await expect(page.locator('#start [data-act="pick-open"]')).toBeVisible();
     await rightClick(page, null);
     await expect(page.locator('#menu button')).toHaveText(['New draft', 'Open a draft folder…', 'Open the samples']);

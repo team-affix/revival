@@ -277,7 +277,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         const { pkg, open } = p;
         const name = pkg.title;
         const count = isAway(pkg)
-            ? pkg.here!.k === 'fetching'
+            ? pkg.here.k === 'fetching'
                 ? '…'
                 : '?'
             : pkg.lost || pkg.problem
@@ -292,7 +292,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             p,
             name,
             open ? '' : String(count),
-            `<b${cid}>${esc(name)}</b>${open ? '' : `<small>${esc(underName(pkg))}</small>`}${pkg.here?.k === 'unavailable' ? `<small>${esc(pkg.here.why)}</small>` : ''}`,
+            `<b${cid}>${esc(name)}</b>${open ? '' : `<small>${esc(underName(pkg))}</small>`}${pkg.here.k === 'unavailable' ? `<small>${esc(pkg.here.why)}</small>` : ''}`,
         );
     }
     function moduleHead(p: Place) {
@@ -371,7 +371,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.classList.toggle('unread', p.pkg.read.k !== 'ok');
         el.classList.toggle('unpinned', p.pkg.pinned === false);
         el.classList.toggle('away', isAway(p.pkg));
-        el.classList.toggle('unavailable', p.pkg.here?.k === 'unavailable');
+        el.classList.toggle('unavailable', p.pkg.here.k === 'unavailable');
         el.classList.toggle('hollow', !(p.module ? countOf(p.module, p.pkg) : p.pkg.count));
         el.classList.toggle('broken', !!(p.pkg.lost || p.pkg.problem));
         const html = p.module ? moduleHead(p) : packageHead(p);
@@ -466,8 +466,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         const all = [...places.values()];
         const says: Record<string, boolean> = {
             unpinned: all.some((p) => p.pkg.pinned === false),
-            fetching: all.some((p) => p.pkg.here?.k === 'fetching'),
-            unavailable: all.some((p) => p.pkg.here?.k === 'unavailable'),
+            fetching: all.some((p) => p.pkg.here.k === 'fetching'),
+            unavailable: all.some((p) => p.pkg.here.k === 'unavailable'),
             theorem: all.some((p) => p.theorem),
         };
         for (const e of legend.querySelectorAll<HTMLElement>('[data-says]')) e.hidden = !says[e.dataset.says!];
@@ -1027,7 +1027,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         if (module)
             return `<b>${esc(module.name)}</b><small>${plural(countOf(module, pkg))} · in ${where(pkg)}</small>`;
         if (isAway(pkg))
-            return `<b>${esc(app.session.cidOf(pkg.pkg))}</b><small>${esc(underName(pkg))}${pkg.here?.k === 'unavailable' ? `: ${esc(pkg.here.why)}` : ''}</small>`;
+            return `<b>${esc(app.session.cidOf(pkg.pkg))}</b><small>${esc(underName(pkg))}${pkg.here.k === 'unavailable' ? `: ${esc(pkg.here.why)}` : ''}</small>`;
         const holds = pkg.modules.map((m) => m.name);
         const more = holds.length > 12 ? ` and ${holds.length - 12} more` : '';
         return `<b>${esc(pkg.draft ? pkg.pkg : app.session.cidOf(pkg.pkg))}</b><small>Holds ${esc(holds.slice(0, 12).join(', ') || 'no modules')}${more} · ${plural(pkg.count)}${pkg.draft ? ' · not published' : pkg.pinned === false ? ' · not pinned' : ''}</small>`;
