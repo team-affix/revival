@@ -12,6 +12,7 @@ import { createCompare } from './compare';
 import { createMapData } from './data';
 import { createMapGraph } from './graph';
 import { createMapList } from './list';
+import { drawTabs } from './tabs';
 import {
     type Key,
     type MapActions,
@@ -103,6 +104,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function setTab(tab: Tab) {
         at.tab = tab;
         draw();
+        if (at.picked && tab !== 'list') reveal(at.picked); // the same thing, in the other place
     }
 
     // ---------- What is picked ----------
@@ -266,6 +268,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         $('map').hidden = tab === 'cards';
         $('mapcards').hidden = tab !== 'cards';
         document.body.dataset.tab = tab; // on a phone, one of the three is there at a time
+        drawTabs(tab);
         list.draw();
         popups.start(); // first: what is hidden has no size to be drawn to
         (tab === 'cards' ? cards : graph).draw();
@@ -336,6 +339,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     const page: Page = { render, close: () => pick(null), acts: { ...mapActs, ...instead } };
     return {
         ...page,
+        modules: data.modules,
         go: goTarget,
         click,
         graph,
