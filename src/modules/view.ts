@@ -113,6 +113,11 @@ export function createModulesView({ host, session, state, nav, packages }: App, 
     }
 
     function renderModSide() {
+        if (state.view === 'map') {
+            // There is no modules graph to draw them with: they are over the map.
+            if (warnings.parentElement !== $('mapcanvas')) $('maphead').after(warnings);
+            drawWarnings();
+        }
         const id = state.modGraphSel;
         if (id) look(id); // before view(), which then says that what it needs is being fetched
         const m = id ? view(id) : undefined;

@@ -118,3 +118,9 @@ dl.facts.mod-links {
     background: var(--panel);
     color: var(--ink);
 }
+#mapcanvas #mwarn {
+    position: static;
+    width: 100%;
+    max-width: none;
+    padding: 0 10px;
+}
