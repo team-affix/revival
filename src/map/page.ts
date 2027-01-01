@@ -48,6 +48,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     const { session, state, nav, packages } = app;
     const { currentLoad, writing } = theorems;
     const open = new Set<Key>();
+    state.boxes = open;
     const at: { -readonly [K in keyof MapState]: MapState[K] } = {
         tab: 'map',
         open,
@@ -73,6 +74,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         else open.delete(key);
         // What was picked in it is out of sight.
         if (!want && at.picked?.k === 'one' && at.picked.key !== key && within(at.picked.key, key)) choose(null);
+        else redrawPopup(); // it says whether its box is open
         draw();
     }
     /** Opens a box, and the package it is in. A package with one module opens that with it. */
@@ -80,6 +82,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         const { k, pkg } = parseKey(key);
         if (k === 't') return;
         open.add(key).add(pkgKey(pkg));
+        if (!session.isLocal(pkg)) void packages.getMissing(pkg); // once: and it is drawn again when it has come
         const only = k === 'p' ? session.modulesOf(pkg) : [];
         if (only.length === 1) open.add(modKey(pkg, only[0]!));
     }
@@ -145,7 +148,16 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         if (!state.form) popups.theorem();
         popups.module(to?.k === 'm' ? `${to.pkg}::${to.name}` : null);
         popups.package(to?.k === 'p' ? to.pkg : null);
-        $('mapside').innerHTML = what?.k === 'everywhere' ? compare.html(what.module) : '';
+        drawCompare();
+    }
+    const drawCompare = () =>
+        ($('mapside').innerHTML = at.picked?.k === 'everywhere' ? compare.html(at.picked.module) : '');
+    /** Has the pop-up say how things are now. A form in it stays as it is. */
+    function redrawPopup() {
+        if (!state.form) popups.theorem();
+        popups.redrawModule();
+        if (!document.querySelector('#pside form')) popups.redrawPackage();
+        drawCompare();
     }
     /** Works in the open draft that holds a theorem; or else its package is looked at on its own. */
     function lookIn(pkg: string, key: string) {
@@ -223,8 +235,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         for (const k of open) if (!session.known(parseKey(k).pkg)) open.delete(k);
         data.stale();
         const found = catchUp();
-        if (!found && !document.querySelector('#pside form')) popups.redrawPackage();
-        if (!found) popups.redrawModule();
+        if (!found) redrawPopup();
         draw();
         popups.formDrawn();
         if (found) reveal(found);
@@ -254,13 +265,13 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
             return what;
         }
         if (was && was !== theorem && was !== pkg && was !== module) choose(null);
-        else if (!state.form) popups.theorem();
         return null;
     }
 
     /** Draws every part again, as things are now. */
     function draw() {
         data.stale();
+        state.mapPkgs = data.looked();
         const { tab } = at;
         drawHead();
         $('map').hidden = tab === 'cards';
@@ -299,6 +310,11 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         'box-pick': (el) => pick({ k: 'one', key: box(el) }),
         'box-go': (el) => go({ k: 'one', key: box(el) }),
         everywhere: (el) => go({ k: 'everywhere', module: el.dataset.module ?? '' }),
+        'open-everywhere': (el) => {
+            const module = el.dataset.module ?? '';
+            for (const h of data.modules().find((m) => m.name === module)?.holders ?? []) openBox(h.key);
+            go({ k: 'everywhere', module });
+        },
         'close-all': closeAll,
         'show-all': () => showAll(!at.all),
         'map-tab': (el) => setTab(el.dataset.tab as Tab),

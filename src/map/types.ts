@@ -102,7 +102,7 @@ export interface PackageBox {
     open: boolean;
     /** All of them, by name, open or not. */
     modules: ModuleBox[];
-    /** Whether all of it can be read. Asked only while it is open: 'ok' otherwise. */
+    /** Whether all of it can be read. Closed, it says only what it needs that isn't here: the rest takes loading it. */
     read: ReadState;
     /** A draft that doesn't check on disk: what is wrong, in a line. */
     problem?: string;

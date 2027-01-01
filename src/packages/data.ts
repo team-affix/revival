@@ -123,6 +123,7 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
             state.pkgSel,
             state.scope.kind === 'browse' ? state.scope.name : null,
             state.modGraphSel?.split('::')[0],
+            ...state.mapPkgs,
         ].filter((n) => !!n) as string[];
 
     /** Whether all of a published package can be read, and if not, why. */

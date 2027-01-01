@@ -40,6 +40,10 @@ it("shows what the node has now, not what it had, but leaves what is looked at u
     expect(listed()).toEqual([A, B, C]); // the one looked at, and what it depends on
     expect([data.keptOf(B), data.keptOf(C)]).toEqual([false, true]);
     state.pkgSel = null;
+    state.mapPkgs = [B]; // open on the map
+    expect(await ask()).toBe(false);
+    expect(listed()).toEqual([A, B, C]);
+    state.mapPkgs = [];
     expect(await ask()).toBe(true);
     expect(listed()).toEqual([C]);
     expect(session.colorOf(C)).toBe(colour);

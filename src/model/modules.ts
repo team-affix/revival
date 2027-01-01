@@ -114,7 +114,7 @@ export function outline(text: string): { imports: string[]; theorems: number } {
         } catch {
             const ds = text.replace(/#.*/g, '').split(';');
             names = ds.flatMap((s) => /^\s*import\s+([\w'.]+)\s*$/.exec(s)?.[1] ?? []);
-            theorems = ds.filter((s) => /^\s*(axiom|infer)\s/.test(s)).length;
+            theorems = ds.filter((s) => /^\s*[\w']+\s*[:=]/.test(s)).length;
         }
         out = { imports: [...new Set(names)], theorems };
         if (parsed.size >= MOST) parsed.clear();
