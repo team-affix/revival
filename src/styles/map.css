@@ -1,12 +1,371 @@
-/* The map: src/map/graph.ts. */
-#map {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-}
+/* The map: boxes inside boxes, and the arrows between them. src/map/graph.ts draws it. */
 #mapcanvas {
     display: flex;
     flex-direction: column;
     min-height: 0;
+    min-width: 0;
     position: relative;
+}
+#map {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+}
+#map[hidden] {
+    display: none;
+}
+#map.panning,
+#map.panning * {
+    cursor: grabbing;
+}
+#map.selecting,
+#map.selecting * {
+    cursor: crosshair;
+}
+.map-world,
+.map-world .map-lines,
+.map-things,
+.map-box,
+.map-inside,
+.map-th {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+.map-world {
+    transform-origin: 0 0;
+}
+.map-world.moving {
+    will-change: transform;
+}
+.map-select {
+    position: absolute;
+    border: 1.5px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    pointer-events: none;
+}
+.map-legend {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    margin: 0;
+    padding: 4px 10px;
+    font-size: 13px;
+    color: var(--soft);
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    border-radius: 99px;
+    pointer-events: none;
+}
+.map-legend[hidden] {
+    display: none;
+}
+
+/* Arrows: under everything, so that a closed box hides those that pass it */
+.map-lines {
+    overflow: visible;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+}
+.map-line {
+    fill: none;
+    stroke: var(--edge);
+    stroke-width: 1.5;
+}
+.map-line.box {
+    stroke-width: 2;
+}
+.map-arrow {
+    fill: var(--edge);
+}
+.map-line.hl {
+    stroke: var(--accent);
+    stroke-width: 2.4;
+}
+.map-arrow.hl {
+    fill: var(--accent);
+}
+.map-line.dim,
+.map-arrow.dim {
+    opacity: 0.2;
+}
+
+/* A box. Its colour is its package's, in --c */
+.map-box {
+    box-sizing: border-box;
+    border: 1.5px solid var(--c);
+    border-radius: 14px;
+    background: var(--bg);
+}
+.map-box.a-module {
+    border-radius: 24px;
+    border-color: color-mix(in srgb, var(--c) 55%, transparent);
+    background: color-mix(in srgb, var(--c) 9%, var(--bg));
+}
+.map-box.draft.a-package {
+    border-style: dashed;
+    border-width: 2px;
+}
+.map-box.current.a-package {
+    border-width: 3px;
+}
+.map-box.unread.a-package {
+    border-style: dotted;
+    border-width: 2px;
+}
+.map-box.broken.a-package {
+    border-color: var(--bad);
+}
+.map-box.open {
+    /* Arrows pass under it */
+    background: color-mix(in srgb, var(--c) 6%, transparent);
+    /* What is in it is drawn without asking what is outside */
+    contain: layout;
+}
+.map-box.open:not(.broken) {
+    border-color: color-mix(in srgb, var(--c) 50%, transparent);
+}
+.growing .map-box.open {
+    overflow: hidden;
+}
+/* The border is outside of what is placed in the box */
+.map-box > .map-inside,
+.map-box > .map-head {
+    margin: -1.5px;
+}
+.map-box.draft.a-package > *,
+.map-box.unread.a-package > * {
+    margin: -2px;
+}
+.map-box.current.a-package > * {
+    margin: -3px;
+}
+.map-box.sel {
+    outline: 2.5px solid var(--ink);
+    outline-offset: 2px;
+}
+.map-box.held {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+}
+.map-box:not(.open) > .map-head {
+    height: calc(100% + 4px);
+}
+.map-head {
+    display: flex;
+    align-items: center;
+    height: 36px;
+}
+.map-toggle,
+.map-face,
+.map-th {
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+.map-toggle {
+    flex: none;
+    width: 32px;
+    height: 100%;
+    padding: 0;
+    font-size: 15px;
+    color: var(--soft);
+    border-radius: 12px;
+}
+.map-toggle:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.map-face {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px 0 0;
+    text-align: left;
+    border-radius: 12px;
+}
+.map-count {
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-width: 30px;
+    height: 30px;
+    box-sizing: border-box;
+    padding: 0 6px;
+    border-radius: 99px;
+    background: var(--c);
+    color: var(--on);
+    font-size: 13px;
+    font-weight: 700;
+}
+.a-module > .map-head .map-count {
+    min-width: 24px;
+    height: 24px;
+    font-size: 12px;
+}
+.broken.a-package > .map-head .map-count {
+    background: var(--bad);
+}
+.map-who {
+    min-width: 0;
+}
+.map-who b,
+.map-who small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.35;
+}
+.map-who b {
+    font-size: 14px;
+}
+.map-who b.cid {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-variant-ligatures: none;
+}
+.map-who small {
+    font-size: 12px;
+    color: var(--soft);
+}
+.map-box.open > .map-head .map-who {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+.map-box.open.a-package > .map-head .map-who b:not(.cid) {
+    font-size: 15px;
+}
+.map-box.open.a-module > .map-head .map-who b {
+    font-size: 13px;
+}
+.map-note {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 12px;
+    z-index: 1;
+    font-size: 13px;
+    line-height: 1.4;
+    max-height: 64px;
+    overflow: auto;
+    color: var(--soft);
+    cursor: auto;
+}
+.map-box.broken > .map-note {
+    color: var(--bad);
+}
+
+/* A theorem: its mark, and its name under it */
+.map-th {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 2px 0;
+    border-radius: 10px;
+}
+.map-th i {
+    flex: none;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font:
+        700 12px/1 Inter,
+        sans-serif;
+    background: var(--c);
+    color: var(--on);
+}
+.map-th.inf i {
+    border: 3px solid var(--c);
+    background: var(--bg);
+    color: var(--c);
+    font-size: 10px;
+}
+.map-th.contra i {
+    background: var(--bad);
+}
+.map-th:hover i {
+    transform: scale(1.18);
+}
+.map-th span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    box-sizing: border-box;
+    padding: 0 3px;
+    border-radius: 4px;
+    font: 500 11.5px/1.25 var(--mono);
+    font-variant-ligatures: none;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+}
+.map-th.sel i {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+}
+.map-th.sel span {
+    font-weight: 700;
+}
+
+/* While something is picked, the rest fades: a closed box whole, an open one without what is in it */
+.map-th.dim,
+.map-box.dim:not(.open),
+.map-box.dim > .map-head,
+.map-box.dim > .map-note {
+    opacity: 0.28;
+}
+.map-box.dim:not(.open) > .map-head {
+    opacity: 1;
+}
+.map-box.dim.open {
+    border-color: color-mix(in srgb, var(--c) 18%, transparent);
+    background: none;
+}
+.map-th.dim:hover,
+.map-th.dim:focus-visible,
+.map-box.dim:hover,
+.map-box.dim:focus-within,
+.map-box.dim:hover > .map-head {
+    opacity: 1;
+}
+.map-world :focus-visible {
+    outline: 2.5px solid var(--accent);
+    outline-offset: 1px;
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+    .map-toggle {
+        width: 44px;
+    }
+    .map-box.open > .map-head {
+        height: 44px;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .map-box,
+    .map-th {
+        animation: map-in 0.25s;
+    }
+    .map-th i {
+        transition: transform 0.15s;
+    }
+    @keyframes map-in {
+        from {
+            opacity: 0;
+        }
+    }
 }
