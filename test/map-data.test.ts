@@ -86,6 +86,30 @@ describe('boxes', () => {
             },
         ]);
     });
+    it('of modules say which they are nested in, what is written in them, and show theorems only in open ones', () => {
+        const files: Files = { 'Ethics.ul': 'top : a;\n', 'Ethics/A/Core.ul': 'x : a;\ny = x;\n', 'Lone/Deep.ul': '' };
+        const core = modKey('mine', 'Ethics.A.Core');
+        const ethics = modKey('mine', 'Ethics');
+        const { data, state } = app({ mine: files }, { open: new Set([pkgKey('mine'), core]) });
+        const modules = () => data.packages()[0]!.modules;
+        expect(modules().map((m) => [m.name, m.parent, m.count])).toEqual([
+            ['Ethics', undefined, 1],
+            ['Ethics.A.Core', ethics, 2],
+            ['Lone.Deep', undefined, 0],
+        ]);
+        expect(modules()[1]!.names).toEqual([
+            { name: 'x', axiom: true },
+            { name: 'y', axiom: false },
+        ]);
+        expect(modules()[1]!.theorems).toEqual([]); // Ethics, which it is in, is closed
+        state.open = new Set([pkgKey('mine'), ethics, core]);
+        data.stale();
+        expect(modules()[1]!.theorems.map((t) => t.name)).toEqual(['x', 'y']);
+        state.picked = one(thmKey('mine', 'Ethics.A.Core.x'));
+        data.stale();
+        expect(data.lit()).toContain(ethics);
+        expect(data.lit()).not.toContain(thmKey('mine', 'Ethics.top'));
+    });
     it('say what a package needs that is not here, and what is wrong with a draft', () => {
         const { data } = app({ mine: { 'Bad.ul': 'x : ;\n' } });
         const at = (pkg: string) => data.packages().find((p) => p.pkg === pkg)!;

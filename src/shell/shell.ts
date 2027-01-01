@@ -16,7 +16,7 @@ import { createOpen } from './open';
 import type { Acts, App, Nav } from './page';
 import { createParts } from './parts';
 import { createPicker } from './picker';
-import { createPopups, phone } from './popups';
+import { createPopups } from './popups';
 import { setLastDraft } from './remembered';
 import { createResults } from './results';
 import { createStart } from './start-view';
@@ -61,9 +61,10 @@ export function startApp(host: Host): void {
         intoProof: theorems.forms.intoProof,
         start: () => start.draw(),
         formDrawn: theorems.forms.drawn,
+        unfinished: theorems.forms.unfinished,
     });
 
-    const opening = createOpen(app, picker, theorems.forms.openNew);
+    const opening = createOpen(app, picker, () => theorems.forms.createModule(session.mine));
     // Until it is known what there is, nothing says that there is nothing.
     let settled = false;
     const nothing = () => map.empty() && settled && opening.ready();
@@ -87,17 +88,7 @@ export function startApp(host: Host): void {
 
     function render(fit = false) {
         document.body.classList.toggle('nothing-open', !session.mine);
-        $('new-btn').title = session.mine ? '' : 'Theorems are written in a draft: this starts one';
         map.render(fit);
-    }
-    /** + New theorem. With nothing open it starts a draft to write in: on the package looked at, if there is one. */
-    function newTheorem() {
-        if (session.mine) return theorems.forms.openNew();
-        if (state.form?.mode === 'package') return field('k-name').focus(); // what was typed stays
-        const btn = $('new-btn');
-        if (state.scope.kind === 'browse') btn.dataset.dep = state.scope.name;
-        else delete btn.dataset.dep;
-        acts['new-pkg']!(btn);
     }
     function redraw(fit = false) {
         // A form stays as it is, in a package's pop-up too (a rebase, a draft from a package): only the map is drawn.
@@ -146,17 +137,19 @@ export function startApp(host: Host): void {
         }
         if (!map.click(t)) theorems.click(t);
     });
-    // What was chosen with the keyboard, on the map, in the cards or the search: the pop-up takes the keyboard, and Escape
-    // gives it back.
+    // What was chosen with the keyboard, on the map or in the search: the pop-up takes the keyboard, and Escape gives it
+    // back, to what was chosen on the map.
     let cameFrom: { el: Element; id?: string } | null = null;
     function enterPop(from: Element) {
-        const id = (from as HTMLElement).dataset.box;
         // The pop-up shows itself once it has something in it, just after this, and takes the keyboard before anything
         // else is pressed: any later, it would take it from what was gone to since.
         queueMicrotask(() => {
             const pop = pops.find(shown);
+            // What a search found is on the map now, and the search is put away.
+            const el = from === $('q') ? map.beside(state.sel ?? undefined) : from;
+            if (from === $('q')) $('q').blur();
             if (!pop || state.form) return;
-            cameFrom = { el: from, id };
+            if (el) cameFrom = { el, id: el.closest<HTMLElement>('[data-box]')?.dataset.box };
             pop.focus();
         });
     }
@@ -171,11 +164,24 @@ export function startApp(host: Host): void {
         if (back instanceof HTMLElement) back.focus();
     }
     for (const pop of pops) pop.tabIndex = -1;
+    /** Whether a key starts a search: a letter or a sign, pressed where nothing else takes it. */
+    function typing(e: KeyboardEvent): boolean {
+        if (e.defaultPrevented || e.isComposing || e.metaKey) return false;
+        // AltGr writes letters too, and counts as Ctrl and Alt on Windows.
+        if ((e.ctrlKey || e.altKey) && !e.getModifierState('AltGraph')) return false;
+        if (e.key === ' ' || ([...e.key].length !== 1 && e.key !== 'Dead')) return false;
+        if (document.getElementById('picker') || document.getElementById('menu')?.checkVisibility()) return false;
+        const at = e.target instanceof HTMLElement ? e.target : null;
+        const field = 'textarea, select, input:not([type="checkbox"], [type="radio"], [type="button"])';
+        return !at?.isContentEditable && !at?.matches(field);
+    }
     document.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
             e.preventDefault();
-            field('q').focus();
+            field('q').select();
         }
+        // The letter goes in the search, as it has the keyboard by then.
+        if (typing(e)) field('q').select();
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && state.form) {
             e.preventDefault();
             theorems.saveNow();
@@ -186,6 +192,11 @@ export function startApp(host: Host): void {
         if (adds && e.target instanceof Element && e.target.matches('.map-th')) enterPop(e.target);
         if (e.key === 'Escape') {
             $('results').hidden = true;
+            if (e.target === $('q')) {
+                field('q').value = '';
+                $('q').blur();
+                return;
+            }
             $('tip').hidden = true;
             // Puts away what a pop-up shows, but never a form in it.
             const pop = pops.find(shown);
@@ -195,7 +206,6 @@ export function startApp(host: Host): void {
         }
     });
 
-    $('new-btn').addEventListener('click', newTheorem);
     field('q').addEventListener('input', (e) => results.search((e.target as HTMLInputElement).value));
     field('q').addEventListener('focus', (e) => results.search((e.target as HTMLInputElement).value));
 
@@ -219,6 +229,4 @@ export function startApp(host: Host): void {
     });
     void footer.watchNode().then(settle);
     setTimeout(settle, 1000);
-    // Ready to search. Not on a phone, where it would bring the keyboard up.
-    if (!phone.matches) field('q').focus();
 }

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus, Package } from '../src/model/packages';
-import { clickTheorem, expect, fresh, inHome, openFolder, sampleInHome, setPanel } from './fixtures';
+import { clickInTree, clickTheorem, expect, fresh, inHome, menu, openFolder, sampleInHome, setPanel } from './fixtures';
 
 // What Revival promises whatever goes wrong: nothing written is lost, one bad file or package spoils nothing else,
 // and what couldn't be read is never passed off as empty.
@@ -28,12 +28,12 @@ const read = (...at: string[]) => fs.readFileSync(path.join(...at), 'utf8');
 const ONE = 'bafybeicrykc6zhov5yohr5hdyvb2jsiip46gk3xeuilluqf6ek3pwbxwiy';
 const TWO = 'bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe';
 
-/** Loads Revival again with a node that keeps just these packages. */
-async function nodeKeeping(page: Page, packages: Package[]) {
+/** Loads Revival again with a node that has just these packages. */
+async function nodeWith(page: Page, packages: Package[]) {
     const node: NodeStatus = {
         api: 'http://127.0.0.1:5001',
         version: '1.2.3',
-        packages: packages.map((p) => ({ ...p, kept: true })),
+        packages: packages.map((p) => ({ ...p, pinned: true })),
     };
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api: node.api, version: node.version } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: node }));
@@ -51,8 +51,7 @@ const OUTSIDE = 'edited_outside : kept everything;';
 
 fresh('adding a theorem keeps what another editor just wrote to the file', async ({ page }) => {
     const dir = await openBeliefs(page);
-    await page.locator('#new-btn').click();
-    await page.locator('#f-module').selectOption('Beliefs');
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'added_here');
     await page.fill('#f-prop', 'kept too');
     await expect(page.locator('#f-status')).toHaveClass(/ok/);
@@ -84,7 +83,7 @@ fresh('saving an edit keeps what another editor wrote above it, and changes the 
 
 fresh('adding a module never writes over a file of that name made meanwhile', async ({ page }) => {
     const dir = await openBeliefs(page);
-    await page.locator('[data-act="new-module"]').click();
+    await menu(page, 'p:my-beliefs', 'create-module');
     await page.fill('#m-name', 'Stances');
     await expect(page.locator('#m-status')).toHaveText('Ready.');
     fs.writeFileSync(path.join(dir, 'Stances.ul'), `${OUTSIDE}\n`);
@@ -96,21 +95,21 @@ fresh('adding a module never writes over a file of that name made meanwhile', as
 
 // ---------- A half-written theorem survives ----------
 
-for (const [what, button] of [
-    ['+ New theorem', '#new-btn'],
-    ['+ New module', '#maplist [data-act="new-module"]'],
-    ['+ Open or create', '#maplist [data-act="open-ws"]'],
-    ['×', '#side .x'],
-] as const)
+const LEAVING: [string, (page: Page) => Promise<void>][] = [
+    ['Create theorem under this, elsewhere', (page) => menu(page, 'm:my-beliefs::Trolley', 'create-theorem')],
+    ['Create module under this', (page) => menu(page, 'p:my-beliefs', 'create-module')],
+    ['New draft', (page) => menu(page, null, 'new-pkg')],
+    ['×', (page) => page.locator('#side .x').click()],
+];
+for (const [what, leave] of LEAVING)
     fresh(`a half-written theorem isn't lost to ${what}`, async ({ page }) => {
         await openBeliefs(page);
-        await page.locator('#new-btn').click();
+        await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
         await page.fill('#f-name', 'half_written');
         await page.fill('#f-prop', 'wrong ');
         await page.fill('#f-desc', 'A thought I had not finished.');
-        await page.locator(button).click();
-        // Still there, or back when + New theorem is next pressed.
-        if (!(await page.locator('#f-name').isVisible())) await page.locator('#new-btn').click();
+        await leave(page);
+        await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
         await expect(page.locator('#f-name')).toHaveValue('half_written');
         await expect(page.locator('#f-prop')).toHaveValue('wrong ');
         await expect(page.locator('#f-desc')).toHaveValue('A thought I had not finished.');
@@ -123,8 +122,7 @@ fresh("a stray file that can't be read is named, and stops no theorem in another
     fs.writeFileSync(path.join(dir, 'Stray.ul'), 'Shopping list: eggs, milk\n');
     await expect(page.locator('#banner')).toBeVisible();
     await expect(page.locator('#banner')).toContainText('Stray.ul');
-    await page.locator('#new-btn').click();
-    await page.locator('#f-module').selectOption('Beliefs');
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'added_anyway');
     await page.fill('#f-prop', 'kept too');
     await expect(page.locator('#f-status')).toHaveClass(/ok/);
@@ -135,13 +133,12 @@ fresh("a stray file that can't be read is named, and stops no theorem in another
 
 fresh('a package with an oversized proposition empties neither the search nor the map', async ({ page }) => {
     const deep = 20_000;
-    await nodeKeeping(page, [
+    await nodeWith(page, [
         { cid: ONE, deps: [], files: { 'Huge.ul': `huge : ${'f ('.repeat(deep)}a${')'.repeat(deep)};\n` } },
         { cid: TWO, deps: [], files: { 'Notes.ul': 'small_one : a;\n' } },
     ]);
-    await page.locator('#maplist .ml-all').click();
-    await expect(page.locator('#maplist section', { has: page.locator('.ml-all') }).locator('.ml-row')).toHaveCount(2);
-    await moduleRow(page, 'Notes').first().click();
+    await expect(page.locator('#maplist .ml-p')).toHaveCount(2);
+    await clickInTree(page, 'Notes');
     await expect(page.locator('#map .map-th')).toHaveText(['small_one']);
     await expect(page.locator('#map .a-package')).toHaveCount(2);
     await page.fill('#q', 'small_one');
@@ -174,7 +171,7 @@ for (const seen of [true, false])
             await expect(page.locator('#pside')).not.toContainText('Packed as');
             expect(await holding(page, broken), 'packages made').toEqual([]);
         } finally {
-            // Were it packed, the node all the tests share would keep it, and other tests count what is there.
+            // Were it packed, the node all the tests share would have it, and other tests count what is there.
             const { api } = await theNode(page);
             for (const cid of await holding(page, broken))
                 // Not page.request: Kubo refuses what says it is a browser.
@@ -182,7 +179,7 @@ for (const seen of [true, false])
             expect(await holding(page, broken), 'broken packages left in the node').toEqual([]);
         }
     });
-/** The packages the node keeps that have this text in them. */
+/** The packages pinned in the node that have this text in them. */
 const holding = async (page: Page, text: string) =>
     (await theNode(page)).packages
         .filter((p) => Object.values(p.files).some((f) => f.includes(text)))
@@ -193,7 +190,7 @@ fresh("doesn't call a draft packed once it has changed since", async ({ page }) 
     const dir = logicInHome();
     await openFolder(page, dir);
     await setPanel(page);
-    // As it is, it packs to the package the node keeps already.
+    // As it is, it packs to the package the node has already.
     await page.locator('#pside [data-act="pack"]').click();
     // Its package is shown, and the draft says which that is.
     await expect(page.locator('#pack-status')).toHaveText('Packed from logic.');
@@ -209,7 +206,7 @@ fresh("doesn't call a draft packed once it has changed since", async ({ page }) 
         })
         .toBe(true);
 });
-/** Shows the panel of the belief set being worked in, if it isn't shown already. */
+/** Shows the panel of the draft being worked in, if it isn't shown already. */
 async function setPanelOpen(page: Page) {
     if (!(await page.locator('#pside [data-act="pack"]').isVisible())) await setPanel(page);
     await expect(page.locator('#pside [data-act="pack"]')).toBeVisible();
@@ -228,12 +225,12 @@ fresh('gets what a module needs when it is looked at, and never counts what it h
         await held;
         await r.fulfill({ json: { packages: [uses, base], missing: [] } });
     });
-    await nodeKeeping(page, [uses]);
+    await nodeWith(page, [uses]);
     const listed = moduleRow(page, 'Uses');
     await expect(listed).toBeVisible();
     await expect(listed).not.toHaveText(noCount);
     const asked = page.waitForRequest('**/@revival/get', { timeout: 5000 });
-    await listed.click();
+    await clickInTree(page, 'Uses');
     await asked;
     const node = moduleNode(page, 'Uses');
     await expect(node).toBeVisible();
@@ -249,8 +246,8 @@ fresh("says what a module needs when that can't be had, and tries again", async 
     await page.route('**/@revival/get', (r) =>
         r.fulfill({ json: there ? { packages: [uses, base], missing: [] } : { packages: [uses], missing: [ONE] } }),
     );
-    await nodeKeeping(page, [uses]);
-    await moduleRow(page, 'Uses').click();
+    await nodeWith(page, [uses]);
+    await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
     await expect(side).toContainText("Can't be read yet");
     await expect(side).toContainText(ONE.slice(-8));
@@ -264,8 +261,8 @@ fresh('shows the theorems of the module asked for, not of its whole package', as
     const files = Object.fromEntries(
         ['Logic/Prelude.ul', 'Logic/Quantifiers.ul'].map((f) => [f, read('samples/sources/logic', f)]),
     );
-    await nodeKeeping(page, [{ cid: TWO, deps: [], files }]);
-    await moduleRow(page, 'Logic.Prelude').click();
+    await nodeWith(page, [{ cid: TWO, deps: [], files }]);
+    await clickInTree(page, 'Logic.Prelude');
     await page.locator('#mside').getByRole('button', { name: 'Open it' }).click();
     // Prelude's 11.
     const shown = page.locator('#map .map-th');

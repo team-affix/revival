@@ -1,10 +1,10 @@
-import { expect, fresh, openSamples, test } from './fixtures';
+import { clickInTree, expect, fresh, menu, openSamples, test } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const api = 'http://127.0.0.1:5001';
 const cid = (c: string) => `bafybei${c.repeat(52)}`;
 const [LOGIC, ETHICS, GONE] = [cid('a'), cid('b'), cid('c')];
-/** A node that keeps two packages, one of which depends on a package nobody has. */
+/** A node that has two packages, one of which depends on a package nobody has. */
 const packages = [
     { cid: LOGIC, deps: [], files: { 'Logic.ul': 'modus : \\X. p X => p X;\n' } },
     { cid: ETHICS, deps: [LOGIC, GONE], files: { 'Ethics/Lies.ul': 'lying : \\X. lies X => wrong X;\n' } },
@@ -15,9 +15,52 @@ async function nodeIs(page: Page, node: object) {
     await page.reload();
 }
 
-fresh('the top is the search alone, ready to type in', async ({ page }) => {
-    await expect(page.locator('#q')).toBeFocused();
-    await expect(page.locator('.top button:visible')).toHaveCount(0);
+const width = async (page: Page) => (await page.locator('.search').boundingBox())!.width;
+
+test('the header has a magnifying glass, and typing anywhere opens the search over all of it', async ({ page }) => {
+    const q = page.locator('#q');
+    await expect(q).not.toBeFocused();
+    expect(await width(page)).toBeLessThan(50);
+    await page.keyboard.press(' ');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Control+b');
+    await expect(q).not.toBeFocused();
+    // The first letter is in it, and nothing was clicked.
+    await page.keyboard.type('lie_is');
+    await expect(q).toHaveValue('lie_is');
+    await expect(page.locator('#results button').first()).toBeVisible();
+    const header = (await page.locator('.top').boundingBox())!.width;
+    expect(header - (await width(page))).toBeLessThan(40);
+    await page.keyboard.press('Escape');
+    await expect(q).not.toBeFocused();
+    await expect(q).toHaveValue('');
+    expect(await width(page)).toBeLessThan(50);
+    // By a click and by Ctrl+K too; left empty, it closes.
+    for (const open of [() => page.locator('.search').click(), () => page.keyboard.press('Control+k')]) {
+        await open();
+        await expect(q).toBeFocused();
+        expect(await width(page)).toBeGreaterThan(500);
+        await page.locator('#map').click({ position: { x: 5, y: 5 } });
+        expect(await width(page)).toBeLessThan(50);
+    }
+});
+
+test('what is typed in a text field, or in the folder picker, is not a search', async ({ page }) => {
+    await page.locator('#maplist input').first().click();
+    await page.keyboard.type('kant');
+    await expect(page.locator('#maplist input').first()).toHaveValue('kant');
+    await expect(page.locator('#q')).toHaveValue('');
+    await page.locator('#maplist input').first().fill('');
+    await menu(page, null, 'pick-open');
+    await expect(page.locator('#picker')).toBeVisible();
+    await page.keyboard.type('a');
+    await expect(page.locator('#q')).toHaveValue('');
+});
+
+test('a search finds a module, and goes to it', async ({ page }) => {
+    await page.locator('#q').fill('ethics.kant');
+    await page.locator('#results [data-act="box-go"]', { hasText: 'Ethics.Kant' }).click();
+    await expect(page.locator('#mside')).toContainText('Ethics.Kant');
 });
 
 fresh("finds theorems in the IPFS node's packages with nothing open, and shows them", async ({ page }) => {
@@ -33,12 +76,9 @@ fresh("finds theorems in the IPFS node's packages with nothing open, and shows t
     await expect(page.locator('#map .map-th span')).toHaveText(['lying']);
     await expect(page.locator('#side .fields .formal code').first()).toHaveText('\\X. lies X => wrong X');
     await expect(page.locator('#map .a-package.open .map-who').first()).toContainText('…bbbbbbbb');
-    // Another, in another package, from any tab; and a package by its CID.
-    await page.locator('#maphead [data-tab="cards"]').click();
+    // Another, in another package; and a package by its CID.
     await page.fill('#q', 'modus');
     await results.locator('button').first().click();
-    await expect(page.locator('#mapcards .card.sel .nm')).toHaveText('modus');
-    await page.locator('#maphead [data-tab="map"]').click();
     await expect(page.locator('#map .map-th.sel span')).toHaveText(['modus']);
     await page.fill('#q', 'bbbbbbbb');
     await results.locator('button').click();
@@ -60,8 +100,7 @@ fresh('gets what a package depends on when it is looked at, and says so if it is
         asked++;
         return r.fulfill({ json: got });
     });
-    await page.locator('#maplist .ml-all').click();
-    await page.locator('#maplist .ml-go', { hasText: '…bbbbbbbb' }).click();
+    await clickInTree(page, '…bbbbbbbb', 'p');
     await expect(page.locator('#pside .note.bad').first()).toContainText("couldn't be found");
     await page.locator('#pside [data-act="show-pkg"]').click();
     await expect(page.locator('#map .a-package .map-note').first()).toContainText(
@@ -100,10 +139,10 @@ fresh("says that a node which won't list its packages isn't searched", async ({ 
         r.fulfill({ json: { api: 'http://127.0.0.1:1', version: '0.1', packages: [], unlisted: '403 Forbidden' } }),
     );
     await page.reload();
-    await expect(page.locator('#start')).toContainText("doesn't let Revival list what it keeps");
+    await expect(page.locator('#start')).toContainText("doesn't let Revival list its pins");
     await page.fill('#q', 'wrong');
     await expect(page.locator('#results')).toContainText("so those packages aren't searched");
-    await expect(page.locator('#results')).not.toContainText('keeps no packages');
+    await expect(page.locator('#results')).not.toContainText('No packages are pinned');
 });
 
 fresh('a pasted CID that Revival does not have can be got, and looked at', async ({ page }) => {

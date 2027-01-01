@@ -8,12 +8,13 @@ import type { Acts, App, Target } from '../shell/page';
 import { pkgOf } from '../session/session';
 import type { TheoremsData } from '../theorems/data';
 import { $ } from '../ui/html';
-import { createMapCards } from './cards';
+import { modulesAbove } from '../model/modules';
 import { createCompare } from './compare';
 import { createMapData } from './data';
 import { createMapGraph } from './graph';
-import { createMapList } from './list';
+import { createMenu } from './menu';
 import { drawTabs } from './tabs';
+import { createMapTree } from './tree';
 import {
     type Key,
     type MapActions,
@@ -41,6 +42,8 @@ interface Popups {
     start(): void;
     /** After anything is drawn: the form that is open says what it must. */
     formDrawn(): void;
+    /** Whether creating a theorem, or a module, under this brings back a form that was put away. */
+    unfinished(what: 'theorem' | 'module', pkg: string, under?: string): boolean;
 }
 
 /** A draft's modules open with it while they hold no more theorems than this, in all. */
@@ -59,12 +62,12 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     };
     const data = createMapData(session, packages, at);
 
-    const act: MapActions = { toggle, closeAll, pick, pickAlso, go, setTab };
+    const act: MapActions = { toggle, closeAll, pick, pickAlso, go, setTab, menu: (...of) => menu(...of) };
     const context = { app, state: at, data, act };
     const graph = createMapGraph(context);
-    const cards = createMapCards(context);
-    const list = createMapList(context);
+    const tree = createMapTree(context);
     const compare = createCompare(context);
+    const menu = createMenu(context, popups.unfinished);
 
     // ---------- What is open ----------
 
@@ -76,20 +79,29 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         else redrawPopup(); // it says whether its box is open
         draw();
     }
-    /** Opens a box, and the package it is in. A package with one module opens that with it. */
+    /** Opens a box, and the modules and the package it is in. A package with one module opens that with it. */
     function openBox(key: Key) {
         const { k, pkg } = parseKey(key);
         if (k === 't') return;
         open.add(key).add(pkgKey(pkg));
+        if (k === 'm') for (const m of above(key)) open.add(m);
         if (!session.isLocal(pkg)) void packages.getMissing(pkg); // once: and it is drawn again when it has come
         const only = k === 'p' ? session.modulesOf(pkg) : [];
         if (only.length === 1) open.add(modKey(pkg, only[0]!));
+    }
+    /** The modules a module is nested in. */
+    function above(module: Key): Key[] {
+        const { pkg, ...m } = parseKey(module);
+        const names = new Set(session.known(pkg) ? session.modulesOf(pkg) : []);
+        return 'name' in m ? modulesAbove(m.name, names).map((n) => modKey(pkg, n)) : [];
     }
     const moduleOf = (theorem: string) => theorem.slice(0, theorem.lastIndexOf('.'));
     function within(key: Key, box: Key): boolean {
         const [a, b] = [parseKey(key), parseKey(box)];
         if (a.pkg !== b.pkg || a.k === 'p') return false;
-        return b.k === 'p' || (a.k === 't' && b.k === 'm' && moduleOf(a.name) === b.name);
+        if (b.k !== 'm') return b.k === 'p';
+        const module = modKey(a.pkg, a.k === 't' ? moduleOf(a.name) : a.name);
+        return (a.k === 't' && module === box) || above(module).includes(box);
     }
     function closeAll() {
         open.clear();
@@ -100,7 +112,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function setTab(tab: Tab) {
         at.tab = tab;
         draw();
-        if (at.picked && tab !== 'list') reveal(at.picked); // the same thing, in the other place
+        if (at.picked && tab === 'map') reveal(at.picked);
     }
 
     // ---------- What is picked ----------
@@ -115,7 +127,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         else {
             $('f-status').className = 'status bad';
             $('f-status').textContent =
-                `${to.name} isn't in ${session.titleOf(session.mine)}'s belief set, so a proof there can't use it. Open it and use "Edit a copy" to write your own version.`;
+                `${to.name} isn't in ${session.titleOf(session.mine)} or what it depends on, so a proof there can't use it. Open it and use "Edit a copy" to write your own version.`;
         }
         return true;
     }
@@ -167,7 +179,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function pickAlso(keys: Key[], on?: boolean) {
         if (state.form) return;
         const was = at.picked?.k === 'one' && at.picked.key.startsWith('t:') ? [...at.also, at.picked.key] : [];
-        /** Whether it is in the belief set looked at: only its theorems are picked together. */
+        /** Whether it is in the draft looked at: only its theorems are picked together. */
         const joins = (k: Key) => {
             const to = parseKey(k);
             const d = to.k === 't' && currentLoad().byKey.get(to.name);
@@ -211,10 +223,10 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         if (what.k === 'one') {
             const to = parseKey(what.key);
             if (to.k === 't') openBox(modKey(to.pkg, moduleOf(to.name)));
-            else if (to.k === 'm') openBox(pkgKey(to.pkg));
+            else if (to.k === 'm') openBox(above(what.key)[0] ?? pkgKey(to.pkg));
         }
         choose(what);
-        if (at.tab === 'list') at.tab = 'map';
+        at.tab = 'map';
         draw();
         reveal(what);
     }
@@ -226,7 +238,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
                       .modules()
                       .find((m) => m.name === what.module)
                       ?.holders.map((h) => h.key) ?? []);
-        (at.tab === 'cards' ? cards : graph).reveal(keys);
+        graph.reveal(keys);
     }
     /** Where nav.go goes, from a button on a pop-up, a search result or a list. */
     function goTarget(to: Target) {
@@ -276,7 +288,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
             if (to.k === 't') openBox(modKey(to.pkg, moduleOf(to.name)));
             const what: Picked = { k: 'one', key: now };
             choose(what);
-            if (at.tab === 'list') at.tab = 'map'; // its pop-up is not there on the list
+            at.tab = 'map'; // on a phone, its pop-up is only there
             return what;
         }
         if (was && was !== theorem && was !== pkg && was !== module) choose(null);
@@ -287,32 +299,17 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function draw() {
         data.stale();
         state.mapPkgs = data.looked();
-        const { tab } = at;
         drawHead();
-        $('map').hidden = tab === 'cards';
-        $('mapcards').hidden = tab !== 'cards';
-        document.body.dataset.tab = tab; // on a phone, one of the three is there at a time
-        drawTabs(tab);
-        list.draw();
+        document.body.dataset.tab = at.tab; // on a phone, one of the two is there at a time
+        drawTabs(at.tab);
+        tree.draw();
         popups.start(); // first: what is hidden has no size to be drawn to
-        (tab === 'cards' ? cards : graph).draw();
+        graph.draw();
     }
     let head = '';
     function drawHead() {
-        const tab = (to: Tab, says: string) =>
-            `<button type="button" data-act="map-tab" data-tab="${to}"${(at.tab === 'list' ? 'map' : at.tab) === to ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}>${says}</button>`;
-        const html =
-            `<button type="button" class="ghost small" data-act="close-all"${open.size ? '' : ' disabled'}>Close all</button><span class="grow"></span>` +
-            `<div class="filters">${tab('map', 'Map')}${tab('cards', 'Cards')}</div>`;
-        if (html === head) return;
-        // The keyboard stays on the button that was pressed.
-        const on = document.activeElement;
-        const back = on instanceof HTMLElement && $('maphead').contains(on) ? { ...on.dataset } : null;
-        $('maphead').innerHTML = head = html;
-        if (back)
-            Array.from($('maphead').querySelectorAll('button'))
-                .find((b) => b.dataset.act === back.act && b.dataset.tab === back.tab)
-                ?.focus();
+        const html = `<button type="button" class="ghost small" data-act="close-all"${open.size ? '' : ' disabled'}>Close all</button>`;
+        if (html !== head) $('maphead').innerHTML = head = html;
     }
 
     // ---------- What buttons do ----------
@@ -371,9 +368,8 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         /** What a theorem's pop-up stands beside, or that of whatever else is picked. */
         beside(theorem?: string): Element | null {
             const d = theorem === undefined ? undefined : currentLoad().byKey.get(theorem);
-            const where = at.tab === 'cards' ? cards : graph;
-            if (d) return where.elementOf(thmKey(pkgOf(d), d.key));
-            if (at.picked?.k === 'one') return where.elementOf(at.picked.key);
+            if (d) return graph.elementOf(thmKey(pkgOf(d), d.key));
+            if (at.picked?.k === 'one') return graph.elementOf(at.picked.key);
             return document.querySelector(`#maplist [data-module="${CSS.escape(at.picked?.module ?? '')}"]`);
         },
     };

@@ -118,7 +118,7 @@ export function createCompare({ app, state, data }: MapContext): Pop {
         // Fewer than are written in it: some can't be read, and it isn't for a comparison to guess what they say.
         const files = session.filesOf(pkg);
         const file = Object.keys(files).find((f) => moduleOfPath(f) === name);
-        if (file && theorems.length < outline(files[file]!).theorems) return { id: pkg, from };
+        if (file && theorems.length < outline(files[file]!).theorems.length) return { id: pkg, from };
         return { id: pkg, from, theorems: theorems.map((d) => ({ name: d.name, prop: d.view || d.prop })) };
     }
 
@@ -140,7 +140,7 @@ export function createCompare({ app, state, data }: MapContext): Pop {
                     key: modKey(id, name),
                     short: nickname && short,
                     draft,
-                    badges: draft ? [] : badgesOf(packages.keptOf(id), users),
+                    badges: draft ? [] : badgesOf(packages.pinnedOf(id), users),
                     theorems: theorems?.map((t) => t.name),
                     unread: draft ? "Doesn't check." : readLine(packages.readState(id), id),
                     differs: differs && { ...differs, uses: titles(differs.uses), spares: titles(differs.spares) },

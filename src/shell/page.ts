@@ -19,11 +19,11 @@ export interface Nav {
     render(fit?: boolean): void;
     /** Draws Revival again after something arrived. A form stays as it is. */
     redraw(fit?: boolean): void;
-    /** Works in another belief set, opening it if need be, with nothing in it selected. */
+    /** Works in another draft, opening it if need be, with nothing in it selected. */
     activate(r: string): void;
-    /** Opens belief sets beside the others, and works in the first. */
+    /** Opens drafts beside the others, and works in the first. */
     show(names: string[]): void;
-    /** Asks the IPFS node what it keeps, and draws Revival again if that changed anything (unless `draw` is false). */
+    /** Asks the IPFS node for its packages, and draws Revival again if that changed anything (unless `draw` is false). */
     askNode(draw?: boolean): Promise<void>;
     /** Puts away the form that is open, before something else is shown in its place. What was typed in it is kept. */
     putFormAway(): void;

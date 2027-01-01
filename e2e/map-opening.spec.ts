@@ -2,20 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import {
-    HOME,
     chooseArea,
     current,
     drafts,
     expect,
+    fresh as test,
     goTo,
+    HOME,
     inHome,
+    menu,
     openFolder,
+    rightClick,
     sampleInHome,
     setPanel,
-    fresh as test,
 } from './fixtures';
 
-/** Starts Revival again, with an IPFS node that keeps nothing: with no drafts, there is nothing for the map. */
+/** Starts Revival again, with an IPFS node that has nothing: with no drafts, there is nothing for the map. */
 async function nothing(page: Page) {
     await page.route('**/@revival/node', (r) =>
         r.fulfill({ json: { api: 'http://127.0.0.1:5001', version: '1.2.3', packages: [] } }),
@@ -32,11 +34,9 @@ test('starts with nothing there, saying what Revival is for and what there is to
     await expect(page.locator('#start .start-what')).toBeVisible();
     await expect(page.locator('#start [data-act="new-pkg"]')).toBeVisible();
     await expect(page.locator('#maphead')).toBeHidden();
-    await expect(page.locator('[data-act="pick-open"]')).toHaveCount(0);
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await expect(page.locator('#side [data-act="pick-open"]')).toBeVisible();
-    // Nowhere to type a path.
-    await expect(page.locator('#side input')).toHaveCount(0);
+    await expect(page.locator('#start [data-act="pick-open"]')).toBeVisible();
+    await rightClick(page, null);
+    await expect(page.locator('#menu button')).toHaveText(['New draft', 'Open a draft folder…', 'Open the samples']);
 });
 
 test('the first screen opens the samples', async ({ page }) => {
@@ -52,7 +52,7 @@ test('the drafts in the drafts folder are on the map, and one that is broken say
     fs.mkdirSync(path.join(area, 'broken'));
     fs.writeFileSync(path.join(area, 'broken', 'dpm.json'), '{');
     // The drafts folder is chosen in New draft's form.
-    await page.locator('#new-btn').click();
+    await menu(page, null, 'new-pkg');
     await chooseArea(page, area);
     await page.locator('#form [data-act="cancel"]').first().click();
     await expect(drafts(page)).toHaveText([/broken/, /my-beliefs\s*6/]);
@@ -60,34 +60,27 @@ test('the drafts in the drafts folder are on the map, and one that is broken say
     await page.reload();
     await expect(drafts(page)).toHaveText([/broken/, /my-beliefs\s*6/]);
     await expect(page.locator('#start')).toBeHidden();
-    await drafts(page).first().locator('.ml-go').click();
+    await drafts(page).first().locator('> .ml-go').click();
     await expect(page.locator('#pside')).toContainText('dpm.json');
     await page.locator('#pside [data-act="open-draft"]').click();
     await expect(page.locator('#o-status.bad')).toContainText('dpm.json');
 });
 
-test('+ New theorem with nothing open starts a draft, keeps what was typed, and goes on to writing', async ({
-    page,
-}) => {
+test('a new draft goes on to its first module, and what was typed is kept', async ({ page }) => {
     const area = inHome('drafts');
-    await page.locator('#new-btn').click();
-    await expect(page.locator('#form h2')).toHaveText('New draft');
+    await menu(page, null, 'new-pkg');
     await page.fill('#k-name', 'first-thoughts');
-    await page.locator('#new-btn').click();
-    await expect(page.locator('#k-name')).toHaveValue('first-thoughts');
     await chooseArea(page, area);
     await page.locator('#k-add').click();
-    // It has no modules yet: the first theorem makes one, named after the draft unless it is changed.
-    await expect(page.locator('#form h2')).toHaveText('New theorem in first-thoughts');
-    await expect(page.locator('#f-module')).toHaveValue('FirstThoughts');
+    await expect(page.locator('#form h2')).toHaveText('Create module under first-thoughts');
     // The draft's name shows the draft. What was typed is kept, and is there again.
-    await page.fill('#f-name', 'notes');
+    await page.fill('#m-name', 'Notes');
     await setPanel(page);
     await expect(page.locator('#pside [data-act="pack"]')).toBeVisible();
-    await page.locator('#new-btn').click();
-    await expect(page.locator('#f-name')).toHaveValue('notes');
+    await menu(page, 'p:first-thoughts', 'create-module');
+    await expect(page.locator('#m-name')).toHaveValue('Notes');
     // And so does it with nothing typed.
-    await page.fill('#f-name', '');
+    await page.fill('#m-name', '');
     await setPanel(page);
     await expect(page.locator('#pside [data-act="pack"]')).toBeVisible();
 });
@@ -98,8 +91,7 @@ test('opens a package folder, chosen with the folder picker, with what it depend
     await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);
     await expect(page.locator('#map .a-package.draft')).toHaveCount(1);
     // Another, beside it. The picker starts where it was last.
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await expect(page.locator('#picker')).toHaveAttribute('data-path', mine);
     await page.locator('#picker .actions [data-pick="cancel"]').click();
     await openFolder(page, sampleInHome('kant-vs-mill'));
@@ -120,8 +112,7 @@ test('the folder picker opens only draft folders, and says why one will not open
         path.join(dir, 'broken', 'dpm.json'),
         '{"deps":["bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe"]}',
     );
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     const picker = page.locator('#picker');
     await expect(picker).toHaveAttribute('data-path', HOME);
     await goTo(page, dir);
@@ -134,10 +125,10 @@ test('the folder picker opens only draft folders, and says why one will not open
     await picker.locator(`.crumbs [data-go="${dir}"]`).click();
     await picker.locator('[data-name="broken"]').click();
     await picker.locator('[data-pick="choose"]').click();
-    await expect(page.locator('#o-status.bad')).toContainText("run 'dpm install'");
+    await expect(page.locator(':is(#start-status, #results)')).toContainText("run 'dpm install'");
     await expect(drafts(page)).toHaveCount(0);
     // Escape closes the picker, choosing nothing.
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await expect(picker).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(picker).toHaveCount(0);
@@ -145,8 +136,7 @@ test('the folder picker opens only draft folders, and says why one will not open
 
 test('the drafts folder is chosen with the folder picker, which can make a new folder', async ({ page }) => {
     const dir = inHome('area');
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="new-pkg"]').click();
+    await menu(page, null, 'new-pkg');
     await expect(page.locator('#x-area')).toHaveText('Not chosen yet');
     await page.fill('#k-name', 'notes');
     await expect(page.locator('#k-status')).toContainText('Choose a drafts folder');
@@ -163,8 +153,7 @@ test('the drafts folder is chosen with the folder picker, which can make a new f
     await expect(page.locator('#k-status')).toContainText(`Ready: ${made}/notes`);
     // The browser remembers it.
     await page.reload();
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="new-pkg"]').click();
+    await menu(page, null, 'new-pkg');
     await expect(page.locator('#x-area')).toHaveText(made);
     // A package folder can't be the drafts folder.
     await chooseArea(page, dir);
@@ -175,12 +164,12 @@ test('the drafts folder is chosen with the folder picker, which can make a new f
 });
 
 test('closing the last draft takes it off the map, and it can be opened again', async ({ page }) => {
-    await openFolder(page, sampleInHome('my-beliefs'));
+    const dir = sampleInHome('my-beliefs');
+    await openFolder(page, dir);
     await setPanel(page);
     await page.locator('#pside [data-act="close-ws"]').click();
     await expect(page.locator('#map .a-package.draft')).toHaveCount(0);
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-draft"]', { hasText: 'my-beliefs' }).click();
+    await openFolder(page, dir);
     await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);
 });
 
@@ -216,8 +205,7 @@ test('search finds a draft that is not on the map by its name, and opens it', as
 test('the folder picker is in the window however many folders there are', async ({ page }) => {
     const dir = inHome('many');
     for (let i = 0; i < 70; i++) fs.mkdirSync(path.join(dir, `folder-${i}`));
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await goTo(page, dir);
     await expect(page.locator('#picker .picker-list button')).toHaveCount(70);
     for (const size of [

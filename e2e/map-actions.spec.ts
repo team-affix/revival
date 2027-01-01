@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus } from '../src/model/packages';
-import { chooseArea, expect, fresh, inHome, pick, sampleInHome, setPanel } from './fixtures';
+import { chooseArea, clickInTree, expect, fresh, inHome, menu, pick, sampleInHome, setPanel } from './fixtures';
 
 const ETHICS_CORE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
 const ETHICS_CASES = 'bafybeidmeilt7ubb2u24rrm4zfqsq6uxc4vx43y7rjwnyadiexkeg7v3mu';
@@ -17,7 +17,7 @@ const short = (cid: string) => `…${cid.slice(-8)}`;
 const test = fresh.extend({
     page: async ({ page }, use) => {
         await page.goto('/');
-        await expect(page.locator('#maplist [data-act="open-ws"]')).toBeVisible();
+        await expect(page.locator('#maplist')).toBeVisible();
         await use(page);
     },
 });
@@ -25,9 +25,9 @@ const test = fresh.extend({
 /** What the node says it has. */
 const askNode = async (page: Page) =>
     (await (await page.request.post('/@revival/node', { data: {} })).json()) as NodeStatus;
-/** Whether the node keeps a package, as it says itself. */
-const kept = async (page: Page, cid: string) =>
-    (await askNode(page)).packages.find((p) => p.cid === cid)?.kept ?? false;
+/** Whether a package is pinned in the node, as it says itself. */
+const pinned = async (page: Page, cid: string) =>
+    (await askNode(page)).packages.find((p) => p.cid === cid)?.pinned ?? false;
 async function needsNode(page: Page) {
     test.skip(!!(await askNode(page)).error, 'needs an IPFS node: install Kubo, or set IPFS_BIN');
 }
@@ -53,8 +53,7 @@ async function pack(page: Page): Promise<string> {
     return (await pop(page).locator('[data-copy]').first().getAttribute('data-copy'))!;
 }
 async function newDraft(page: Page, name: string): Promise<string> {
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="new-pkg"]').click();
+    await menu(page, null, 'new-pkg');
     await page.fill('#k-name', name);
     const area = inHome('drafts');
     await chooseArea(page, area);
@@ -64,8 +63,7 @@ async function newDraft(page: Page, name: string): Promise<string> {
 /** Opens a copy of the sample draft my-beliefs: its folder. */
 async function openSample(page: Page): Promise<string> {
     const dir = sampleInHome('my-beliefs');
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await pick(page, dir);
     await expect(current(page)).toContainText('my-beliefs');
     return dir;
@@ -76,21 +74,22 @@ const checkOf = (dir: string) => (JSON.parse(read(dir, 'unilog.json')) as { chec
 
 // ---------- Files ----------
 
-test('a new draft has no modules: its first theorem makes one, which unilog.json then lists', async ({ page }) => {
+test('a new draft has no modules: its first is asked for, and unilog.json then lists it', async ({ page }) => {
     const dir = await newDraft(page, 'notes');
     await page.locator('#k-add').click();
     await expect(current(page)).toContainText('notes');
     expect(fs.readdirSync(dir).filter((f) => f.endsWith('.ul'))).toEqual([]);
     expect(checkOf(dir)).toEqual([]);
-    await expect(page.locator('#form h2')).toHaveText('New theorem in notes');
-    await expect(page.locator('#f-module')).toHaveValue('Notes');
+    await expect(page.locator('#form h2')).toHaveText('Create module under notes');
+    await page.fill('#m-name', 'Ethics..Stances');
+    await expect(page.locator('#m-add')).toBeDisabled();
+    await page.fill('#m-name', 'Ethics.Stances');
+    await page.locator('#m-add').click();
+    await menu(page, 'm:notes::Ethics.Stances', 'create-theorem');
+    await expect(page.locator('#form h2')).toHaveText('Create theorem under Ethics.Stances');
     await page.fill('#f-name', 'harm_is_wrong');
     await page.fill('#f-prop', '\\X. harms X => wrong X');
-    await page.fill('#f-module', 'Ethics..Stances');
-    await expect(page.locator('#f-add')).toBeDisabled();
-    await page.fill('#f-module', 'Ethics.Stances');
     await page.locator('#f-add').click();
-    await expect(page.locator('#maplist')).toContainText('Ethics.Stances');
     await expect(box(page, 't:notes::Ethics.Stances.harm_is_wrong')).toBeVisible();
     expect(read(dir, 'Ethics', 'Stances.ul')).toContain('harm_is_wrong');
     expect(checkOf(dir)).toEqual(['Ethics/Stances.ul']);
@@ -99,7 +98,7 @@ test('a new draft has no modules: its first theorem makes one, which unilog.json
 test("adds a module from the draft's pop-up, as a file with its description", async ({ page }) => {
     const dir = await openSample(page);
     await current(page).click();
-    await pop(page).locator('[data-act="new-module"]').click();
+    await pop(page).locator('[data-act="create-module"]').click();
     await page.fill('#m-name', 'Beliefs');
     await expect(page.locator('#m-add')).toBeDisabled(); // there is one
     await page.fill('#m-name', 'Ethics.Stances');
@@ -114,7 +113,7 @@ test("adds a module from the draft's pop-up, as a file with its description", as
 test('deletes a theorem, from the map and from its file, and nothing else', async ({ page }) => {
     const dir = await openSample(page);
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'first : a;\nsecond : b;\n');
-    await page.locator('#maplist .ml-go', { hasText: 'Spare' }).click();
+    await clickInTree(page, 'Spare');
     await page.locator('#mside [data-act="box-toggle"]').first().click();
     const second = box(page, 't:my-beliefs::Spare.second');
     await second.click();
@@ -133,12 +132,12 @@ test('the left column goes where it says while a theorem is being written, and w
     page,
 }) => {
     await openSample(page);
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'half_written');
-    await page.locator('#maplist .ml-go', { hasText: 'Trolley' }).first().click();
+    await clickInTree(page, 'Trolley');
     await expect(page.locator('#mside h2')).toContainText('Trolley');
     await expect(page.locator('#form')).toBeHidden();
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await expect(page.locator('#f-name')).toHaveValue('half_written');
 });
 
@@ -155,7 +154,7 @@ test('makes a new draft in the drafts folder, with what it depends on installed,
     // The form for its first theorem is open: going to the draft puts it away.
     const cid = await pack(page);
     const made = (await askNode(page)).packages.find((p) => p.cid === cid);
-    expect([made?.kept, made?.deps]).toEqual([true, [ETHICS_CASES]]);
+    expect([made?.pinned, made?.deps]).toEqual([true, [ETHICS_CASES]]);
 });
 
 test('a packed draft is listed, and its theorems are found, with nothing open', async ({ page }) => {
@@ -167,7 +166,7 @@ test('a packed draft is listed, and its theorems are found, with nothing open', 
     fs.writeFileSync(path.join(dir, 'Mine.ul'), `${theorem} : \\X. a X => b X;\n`);
     await expect(current(page)).toHaveText(/mine\s*1/);
     const cid = await pack(page);
-    expect(await kept(page, cid)).toBe(true);
+    expect(await pinned(page, cid)).toBe(true);
     await expect(pop(page).locator('h2')).toHaveText(short(cid));
     await expect(box(page, `p:${cid}`)).toBeVisible();
     // Off the map, the draft stays off it when Revival starts again: only the package is there.
@@ -216,24 +215,24 @@ test('sets what a draft depends on: checked first, then written and installed', 
     expect(fs.existsSync(path.join(dir, 'deps', added))).toBe(true);
 });
 
-test('stops keeping a package on the second click, and keeps it again: the node says so too', async ({ page }) => {
+test('unpins a package on the second click, and pins it again: the node says so too', async ({ page }) => {
     await needsNode(page);
     await pickPackage(page, LOGIC);
     const badge = pop(page).locator('.badge').first();
-    const stop = pop(page).locator('[data-act="stop-keeping"]');
-    await expect(badge).toHaveText('Kept');
-    await stop.click();
-    await expect(stop).toHaveText('Click again to stop keeping it');
+    const unpin = pop(page).locator('[data-act="unpin"]');
+    await expect(badge).toHaveText('Pinned');
+    await unpin.click();
+    await expect(unpin).toHaveText('Click again to unpin it');
     await expect(pop(page)).toContainText('Your node may delete its copy.');
-    await expect(badge).toHaveText('Kept'); // one click does nothing yet
-    expect(await kept(page, LOGIC)).toBe(true);
-    await stop.click();
-    await expect(badge).toHaveText('Not kept');
-    expect(await kept(page, LOGIC)).toBe(false);
-    await pop(page).locator('[data-act="keep"]').click();
-    await expect(badge).toHaveText('Kept');
-    await expect(stop).toHaveText('Stop keeping');
-    expect(await kept(page, LOGIC)).toBe(true);
+    await expect(badge).toHaveText('Pinned'); // one click does nothing yet
+    expect(await pinned(page, LOGIC)).toBe(true);
+    await unpin.click();
+    await expect(badge).toHaveText('Not pinned');
+    expect(await pinned(page, LOGIC)).toBe(false);
+    await pop(page).locator('[data-act="pin"]').click();
+    await expect(badge).toHaveText('Pinned');
+    await expect(unpin).toHaveText('Unpin');
+    expect(await pinned(page, LOGIC)).toBe(true);
 });
 
 // ---------- Rebasing ----------
@@ -244,9 +243,8 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
     test.setTimeout(90_000);
     await needsNode(page);
     // The root: the kant-vs-mill draft, packed. Its Debate.Clash uses wrong_excludes_permitted, from Ethics.Core.
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-samples"]').click();
-    await page.locator('#maplist .ml-go', { hasText: 'kant-vs-mill' }).click();
+    await menu(page, null, 'open-samples');
+    await clickInTree(page, 'kant-vs-mill', 'p');
     await expect(current(page)).toContainText('kant-vs-mill');
     const root = await pack(page);
 
@@ -281,7 +279,7 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
     await expect(pop(page).locator('.cid')).not.toHaveText(root);
     const made = (await pop(page).locator('[data-copy]').first().getAttribute('data-copy'))!;
     await expect(box(page, `p:${made}`)).toBeVisible();
-    expect(await kept(page, made)).toBe(true);
+    expect(await pinned(page, made)).toBe(true);
 
     await rebase(withLess);
     await expect(page.locator('#r-status')).toContainText('The rebase stopped at', { timeout: 60_000 });
@@ -323,7 +321,7 @@ test('a rebase goes on while something else is looked at, and its result waits',
     await expect(line).toBeHidden();
     const made = (await pop(page).locator('[data-copy]').first().getAttribute('data-copy'))!;
     const rebuilt = (await askNode(page)).packages.find((p) => p.cid === made);
-    expect([rebuilt?.kept, rebuilt?.deps]).toEqual([true, [LOGIC]]);
+    expect([rebuilt?.pinned, rebuilt?.deps]).toEqual([true, [LOGIC]]);
 
     // Nothing to swap in a package that depends on nothing: it says so.
     await pickPackage(page, LOGIC);

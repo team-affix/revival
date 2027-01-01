@@ -20,7 +20,7 @@ export const CID_END = 8;
  */
 export const shortCid = (cid: string): string => `…${cid.slice(-CID_END)}`;
 
-/** A package folder on this computer, opened as a belief set. It isn't published, so its folder name stands for it. */
+/** A package folder on this computer, opened as a draft. It isn't published, so its folder name stands for it. */
 export interface Folder {
     name: string;
     /** Where it is on disk. */
@@ -66,20 +66,20 @@ export interface Got {
 /** A package the IPFS node has. */
 export interface NodePackage extends Package {
     /**
-     * Whether the node keeps it (pins it). One it doesn't keep is there because a kept one depends on it: the node may
-     * throw it away when it makes room (its garbage collection).
+     * Whether it is pinned in the node. One that isn't is there because a pinned one depends on it: the node may
+     * delete it in its garbage collection.
      */
-    kept: boolean;
+    pinned: boolean;
 }
 
 /** The IPFS node, and what it holds. */
 export interface NodeStatus extends NodeLink {
-    /** Every DPM package it keeps, and what they depend on, as far as the node has it. */
+    /** Every DPM package pinned in it, and what they depend on, as far as the node has it. */
     packages: NodePackage[];
-    /** Those it has that couldn't be read this time, and why. What is kept but isn't a DPM package isn't listed. */
+    /** Those it has that couldn't be read this time, and why. What is pinned but isn't a DPM package isn't listed. */
     unread?: { cid: string; error: string }[];
     /**
-     * Why the node, which answers, wouldn't list what it keeps: `packages` is empty then, whatever it keeps. Usually
+     * Why the node, which answers, wouldn't list its pins: `packages` is empty then, whatever is pinned. Usually
      * dpm's secret for it doesn't allow pin/ls. Everything else may still work.
      */
     unlisted?: string;
@@ -148,7 +148,7 @@ export interface FolderList {
 export interface Host {
     /** Reads a package folder, by its path on this computer. */
     open(path: string): Promise<Opened>;
-    /** A fresh copy of the sample folders, and the packages that stand in for those an IPFS node holds. */
+    /** A fresh copy of the sample folders, and the packages that stand in for those pinned in an IPFS node. */
     samples(): Promise<{ folders: Opened[]; pinned: Package[] }>;
     /** Calls `changed` with a folder's path whenever a file in it changes on disk. */
     watch(changed: (path: string) => void): void;
@@ -160,14 +160,14 @@ export interface Host {
     write(folder: string, file: string, text: string | null, was?: string | null): Promise<void>;
     /** Whether the IPFS node answers, and nothing more: quick, so it can be asked again and again. */
     ping(): Promise<NodeLink>;
-    /** Whether the IPFS node answers, and the DPM packages it keeps. */
+    /** Whether the IPFS node answers, and the DPM packages in it. */
     node(signal?: AbortSignal): Promise<NodeStatus>;
     /** Gets a package and everything it depends on, over the network if need be, to look at: nothing is pinned. */
     get(cid: string, signal?: AbortSignal): Promise<Got>;
-    /** Has the node keep a package and everything it depends on, fetched if need be: all their CIDs. All or none. */
-    keep(cid: string, signal?: AbortSignal): Promise<string[]>;
-    /** Has the node stop keeping a package. What it depends on is still kept. */
-    stopKeeping(cid: string, signal?: AbortSignal): Promise<void>;
+    /** Pins a package and everything it depends on in the node, fetched if need be: all their CIDs. All or none. */
+    pin(cid: string, signal?: AbortSignal): Promise<string[]>;
+    /** Unpins a package. What it depends on stays pinned. */
+    unpin(cid: string, signal?: AbortSignal): Promise<void>;
     /** A new draft in the drafts folder `area`: a package folder depending on `deps`, with no modules yet. */
     create(area: string, name: string, deps: string[], signal?: AbortSignal): Promise<Opened>;
     /** Sets what an open folder depends on, and installs it. */

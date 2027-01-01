@@ -2,7 +2,7 @@
 import type { FolderList, Host } from '../model/packages';
 import { esc } from '../ui/html';
 
-// The drafts folder: where Revival makes new drafts. The browser remembers it; Revival keeps no file of its own.
+// The drafts folder: where Revival makes new drafts. The browser remembers it; Revival has no file of its own.
 const AREA = 'revival.drafts';
 export const draftsArea = () => {
     try {
@@ -11,7 +11,7 @@ export const draftsArea = () => {
         return '';
     }
 };
-const keepArea = (area: string) => {
+const saveArea = (area: string) => {
     try {
         localStorage.setItem(AREA, area);
     } catch {
@@ -150,7 +150,7 @@ export function createPicker(host: Host) {
             },
             pickerAt ?? (draftsArea() || undefined),
         );
-    /** Asks for the drafts folder, keeps it, and shows it in the form that asked. Whether one was chosen. */
+    /** Asks for the drafts folder, saves it, and shows it in the form that asked. Whether one was chosen. */
     async function pickArea(): Promise<boolean> {
         const dir = await pickFolder(
             {
@@ -162,7 +162,7 @@ export function createPicker(host: Host) {
             draftsArea() || pickerAt,
         );
         if (!dir) return false;
-        keepArea(dir);
+        saveArea(dir);
         const el = document.getElementById('x-area');
         if (el) el.outerHTML = areaNow();
         return true;

@@ -21,7 +21,7 @@ export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>,
         (e) => {
             const t = e.target instanceof Element ? e.target.closest('button') : null;
             if (!t || t.closest('#side, .also-pop, #pside, #mside, #mapside, svg, #results, #picker')) return;
-            opener = t;
+            opener = t.closest('#menu') ? $('menu-at') : t;
             freshOpener = true;
         },
         true,
@@ -270,6 +270,9 @@ export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>,
             if (!pop.hidden) $('tip').hidden = true;
             if (!pop.hidden && pop.id === 'side' && state.form && (was || freshOpener) && opener) place(pop, opener);
             freshOpener = false;
+            // A form takes the keyboard as it is drawn, but can't while its pop-up is hidden.
+            if (was && !pop.hidden && state.form && !pop.contains(document.activeElement))
+                pop.querySelector<HTMLElement>('#form input')?.focus();
             follow();
         }).observe(pop, { childList: true });
     }

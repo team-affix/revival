@@ -1,30 +1,29 @@
 // Where things go on the map: the panel about a module in every package stays clear of its boxes, a draft opened beside
 // others is gone to, and the search goes by nicknames too.
 import type { Page } from '@playwright/test';
-import { expect, fresh, pick, sampleInHome } from './fixtures';
+import { clickInTree, expect, fresh, menu, pick, sampleInHome } from './fixtures';
 
 // Of no real package: the samples need the real ones.
 const ONE = `bafybei${'a'.repeat(44)}sharedb1`;
 const TWO = `bafybei${'a'.repeat(44)}sharedb2`;
 
-/** The map, with a node that keeps two packages with a Topic.Shared each. */
+/** The map, with a node that has two packages with a Topic.Shared each. */
 const test = fresh.extend({
     page: async ({ page }, use) => {
         const node = { api: 'http://127.0.0.1:5001', version: '1.2.3' };
         const packages = [
-            { cid: ONE, deps: [], kept: true, files: { 'Topic/Shared.ul': 'first : a;\n' } },
-            { cid: TWO, deps: [], kept: true, files: { 'Topic/Shared.ul': 'second : b;\n' } },
+            { cid: ONE, deps: [], pinned: true, files: { 'Topic/Shared.ul': 'first : a;\n' } },
+            { cid: TWO, deps: [], pinned: true, files: { 'Topic/Shared.ul': 'second : b;\n' } },
         ];
         await page.route('**/@revival/ping', (r) => r.fulfill({ json: node }));
         await page.route('**/@revival/node', (r) => r.fulfill({ json: { ...node, packages } }));
         await page.goto('/');
-        await expect(page.locator('#maplist [data-act="open-ws"]')).toBeVisible();
+        await expect(page.locator('#maplist')).toBeVisible();
         await use(page);
     },
 });
 async function openFolder(page: Page, dir: string) {
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await pick(page, dir);
 }
 const face = (page: Page, key: string) => page.locator(`#map [data-act="box-pick"][data-box="${key}"]`);
@@ -38,7 +37,8 @@ for (const [width, height, where] of [
     }) => {
         await page.setViewportSize({ width, height });
         await openFolder(page, sampleInHome('my-beliefs'));
-        await page.locator('#maplist [data-act="everywhere"][data-module="Topic.Shared"]').click();
+        await clickInTree(page, 'Topic.Shared');
+        await page.locator('#mside [data-act="everywhere"]').click();
         const panel = page.locator('#mapside');
         await expect(panel).toBeVisible();
         await expect

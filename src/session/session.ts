@@ -7,7 +7,7 @@ import { moduleOfPath, theoremOf, type Theorem } from '../model/source';
 import { causedBy, problemText } from '../model/problems';
 import * as Unilog from '../unilog';
 
-/** A belief set as Unilog loaded it: every module of every package in its tree. */
+/** A draft as Unilog loaded it: every module of every package in its tree. */
 export interface Load extends Omit<Unilog.Loaded, 'decls'> {
     decls: Theorem[];
     files: Files;
@@ -36,20 +36,20 @@ export class NotSaved extends Error {}
 
 /** `banner` is told when the set being worked in stops checking (its first problem), and when it checks again. */
 export function createSession(host: Host, banner: (p: Unilog.Problem | undefined) => void) {
-    // What is open lives here, in memory. A belief set is loaded when something first asks for its theorems: opening
+    // What is open lives here, in memory. A draft is loaded when something first asks for its theorems: opening
     // one only reads its files.
     const none = nothing();
     const session = {
         packages: [] as Package[], // every published package there is: in the node, in an opened folder, or looked at
         // Package folders on this computer, each as it was last read from disk: the drafts Revival opens, each as a
-        // belief set, and writes to. Every one is opened the same way: Revival doesn't know whose is whose. What they
+        // draft, and writes to. Every one is opened the same way: Revival doesn't know whose is whose. What they
         // depend on is fixed by its CID. Nothing here is ever changed in place: a change is written to disk, and the
         // folder is read again.
         locals: new Map<string, Folder>(),
         first: '', // the first folder opened, which gets the accent colour
-        mine: '', // the root of the belief set being worked in: one of the open ones, or none while none is open
+        mine: '', // the draft being worked in: one of the open ones, or none while none is open
         files: {} as Files, // the files of the package being worked in
-        open: [] as string[], // the belief sets open side by side: each a root package
+        open: [] as string[], // the drafts open side by side: each a root package
         loads: new Map<string, Load>(), // root -> its load as Revival shows it: each module as it last checked
         /** That of the set being worked in, or nothing's while nothing is open. */
         get loaded(): Load {
@@ -99,7 +99,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
 
     /** What a package's dpm.json says it depends on, whether or not Revival has it. */
     const wants = (n: string) => (isLocal(n) ? local(n).deps : published(n).deps);
-    /** What it depends on, of the packages Revival has: a node can keep a package without what it depends on. */
+    /** What it depends on, of the packages Revival has: a node can have a package without what it depends on. */
     const depsOf = (n: string) => wants(n).filter(known);
     /** The packages in a tree: the package and everything it depends on, transitively. */
     function treeOf(root: string): string[] {
@@ -165,14 +165,14 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
 
     const asRead = new Map<string, Load>(); // root -> its load as it was last read from disk, whether it checks or not
     const lastShown = new Map<string, Load>(); // root -> its last load as Revival showed it
-    /** A belief set as it was last read from disk, whatever doesn't check in it. */
+    /** A draft as it was last read from disk, whatever doesn't check in it. */
     function onDisk(r: string): Load {
         let L = asRead.get(r);
         if (!L) asRead.set(r, (L = loadTree(r)));
         return L;
     }
     /**
-     * A belief set as Revival shows it: as it is on disk, but with each module that stopped checking as it was when it
+     * A draft as Revival shows it: as it is on disk, but with each module that stopped checking as it was when it
      * last did, so that a file half-written in another editor doesn't take its theorems away. `files` says what text
      * each theorem shown is from.
      */
@@ -201,7 +201,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         if (!L) session.browse.set(name, (L = loadTree(name)));
         return L;
     }
-    /** An open belief set's load, as Revival shows it. */
+    /** An open draft's load, as Revival shows it. */
     function loadOf(r: string): Load {
         let L = session.loads.get(r);
         if (!L) {
@@ -224,7 +224,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     const writable = () => session.open.filter((r) => isLocal(r) && !local(r).lost);
 
     /**
-     * Works in another belief set: opens it beside the others if it isn't open yet. False if it already was. It is
+     * Works in another draft: opens it beside the others if it isn't open yet. False if it already was. It is
      * loaded, unless only its files are wanted `yet`.
      */
     function work(r: string, yet = false): boolean {
@@ -324,7 +324,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         }
         await reread(at);
     }
-    /** After a folder changed: every belief set is loaded again, as it is needed. */
+    /** After a folder changed: every draft is loaded again, as it is needed. */
     function refresh() {
         const had = session.loads.has(session.mine);
         session.loads.clear();
@@ -340,7 +340,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     let asks = 0;
     let heard = 0;
     /**
-     * Asks the node what it keeps. Its packages take the place of those it had before: one it no longer has goes, unless
+     * Asks the node for its packages. Its packages take the place of those it had before: one it no longer has goes, unless
      * it is in an opened folder, came with the samples, or is being looked at (`looking`), with what they depend on.
      * When the node can't say, nothing goes. Whether anything changed.
      */
@@ -374,7 +374,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     }
     /** What a node said, to tell whether it says something else. */
     const said = (n: NodeStatus) =>
-        JSON.stringify([n.api, !n.error, n.unlisted, n.unread, n.packages.map((p) => [p.cid, p.kept])]);
+        JSON.stringify([n.api, !n.error, n.unlisted, n.unread, n.packages.map((p) => [p.cid, p.pinned])]);
     /** Whether the node answers now. Whether that changed since it was last asked. */
     async function ping(): Promise<boolean> {
         const was = session.link;

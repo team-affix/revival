@@ -14,7 +14,7 @@ const other = pkg(C, { 'Other.ul': 'o : good zed;\n' });
 const node = (packages: Package[], more: Partial<NodeStatus> = {}): NodeStatus => ({
     api: 'http://x',
     version: '1',
-    packages: packages.map((p) => ({ ...p, kept: true })),
+    packages: packages.map((p) => ({ ...p, pinned: true })),
     ...more,
 });
 
@@ -38,7 +38,7 @@ it("shows what the node has now, not what it had, but leaves what is looked at u
     now = node([other]);
     expect(await ask()).toBe(true);
     expect(listed()).toEqual([A, B, C]); // the one looked at, and what it depends on
-    expect([data.keptOf(B), data.keptOf(C)]).toEqual([false, true]);
+    expect([data.pinnedOf(B), data.pinnedOf(C)]).toEqual([false, true]);
     state.pkgSel = null;
     state.mapPkgs = [B]; // open on the map
     expect(await ask()).toBe(false);
@@ -56,7 +56,7 @@ it("drops nothing when the node can't say, and says why", async () => {
     now = node([], { unlisted: 'It refused pin/ls.' });
     expect(await ask()).toBe(true);
     expect(data.unlisted).toBe('It refused pin/ls.');
-    expect(data.keptOf(A)).toBeUndefined();
+    expect(data.pinnedOf(A)).toBeUndefined();
     now = { api: 'http://x', error: 'gone', packages: [] };
     expect(await ask()).toBe(true);
     expect(listed()).toEqual([A]);
@@ -114,21 +114,21 @@ it("opens a package by its CID, and says when it can't be had", async () => {
     expect(listed()).toEqual([C]);
 });
 
-it('has the node keep a package or stop, and then knows what it keeps', async () => {
+it('pins and unpins a package, and then knows what is pinned', async () => {
     let now = node([]);
     const { data, state, ask } = start({
         node: () => Promise.resolve(now),
         get: () => Promise.resolve({ packages: [other], missing: [] }),
-        keep: () => Promise.resolve(((now = node([other])), [C])),
-        stopKeeping: () => Promise.resolve(void (now = node([]))),
+        pin: () => Promise.resolve(((now = node([other])), [C])),
+        unpin: () => Promise.resolve(void (now = node([]))),
     });
     await ask();
     await data.openCid(C);
     state.pkgSel = C;
-    const kept = data.keep(C);
-    expect(data.keeping.has(C)).toBe(true);
-    await kept;
-    expect([data.keptOf(C), data.keeping.size]).toEqual([true, 0]);
-    await data.stopKeeping(C);
-    expect(data.keptOf(C)).toBe(false);
+    const done = data.pin(C);
+    expect(data.pinning.has(C)).toBe(true);
+    await done;
+    expect([data.pinnedOf(C), data.pinning.size]).toEqual([true, 0]);
+    await data.unpin(C);
+    expect(data.pinnedOf(C)).toBe(false);
 });

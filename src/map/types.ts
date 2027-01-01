@@ -4,17 +4,18 @@
 // action, and page.ts then draws every part again. Each part is made once, by its own file:
 //
 //   graph.ts    createMapGraph    the map, in #map                                Graph
-//   cards.ts    createMapCards    the same boxes, as cards, in #mapcards          Drawn
-//   list.ts     createMapList     the left column, in #maplist                    Part
+//   tree.ts     createMapTree     the left column, in #maplist                    Part
+//   menu.ts     createMenu        what a right-click shows, in #menu
 //   compare.ts  createCompare     what a pick of one module everywhere says,      Pop
 //                                 in #mapside
 //
-// page.ts draws the map's head (#maphead: show every package, close all, map or cards) and a phone's tabs (#tabs), and
+// page.ts draws the map's head (#maphead: close all) and a phone's tabs (#tabs), and
 // shows a pop-up by asking the part that has it: a theorem's in #side, a module's in #mside, a package's or an open
 // draft's in #pside. Forms are where they always were: in #side and #pside.
 //
 // A button can call for an action by itself, wherever it is, with data-act and data-box or data-module: see acts in
 // page.ts. Others go to something with nav.go (src/shell/page.ts), which goes there on the map.
+import type { TheoremName } from '../model/modules';
 import type { ReadState } from '../packages/data';
 import type { App } from '../shell/page';
 
@@ -40,8 +41,8 @@ export function parseKey(key: Key): { k: 'p'; pkg: string } | { k: 'm' | 't'; pk
 
 /** What is picked: one thing on the map, or one module wherever it is, by its name ("Ethics.Core, in 3 packages"). */
 export type Picked = { k: 'one'; key: Key } | { k: 'everywhere'; module: string };
-/** `list` is a phone's: elsewhere the left column is always there. */
-export type Tab = 'list' | 'map' | 'cards';
+/** What a phone shows, one at a time: elsewhere both are there. */
+export type Tab = 'tree' | 'map';
 
 /** What page.ts holds. Every part reads it; only the actions change it. */
 export interface MapState {
@@ -71,13 +72,18 @@ export interface TheoremBox {
 }
 export interface ModuleBox {
     key: Key;
+    /** Whole, dots and all. */
     name: string;
-    /** How many theorems are written in it, whether or not they can be read. */
+    /** The module it is nested in: Ethics.Core is in Ethics, when its package has that. Else it is in its package. */
+    parent?: Key;
+    /** How many theorems are written in it, whether or not they can be read: not those of the modules nested in it. */
     count: number;
+    /** Those theorems, in the order they are written, open or not. Nothing is loaded for them. */
+    names: readonly TheoremName[];
     /** The modules it imports, as far as they are found, in any package: drawn or not. */
     imports: Key[];
     open: boolean;
-    /** Only while it is open: none when they can't be read, and then the package's `read` says why. */
+    /** Only while it and all it is in are open: none when they can't be read, and then the package's `read` says why. */
     theorems: TheoremBox[];
 }
 export interface PackageBox {
@@ -98,7 +104,7 @@ export interface PackageBox {
     deps: Key[];
     count: number;
     open: boolean;
-    /** All of them, by name, open or not. */
+    /** All of them, by name, open or not, those nested in another too. */
     modules: ModuleBox[];
     /** Whether all of it can be read. Closed, it says only what it needs that isn't here: the rest takes loading it. */
     read: ReadState;
@@ -141,6 +147,11 @@ export interface MapActions {
     /** Goes to it from anywhere: opens the boxes it is in, picks it, and brings it into view. */
     go(what: Picked): void;
     setTab(tab: Tab): void;
+    /**
+     * Shows what can be done with this, at a point in the window: it was right-clicked, or pressed long, or the Menu key
+     * or Shift+F10 was pressed on it. Null is empty space. `from` is its element, which the keyboard goes back to.
+     */
+    menu(key: Key | null, at: { x: number; y: number }, from: HTMLElement): void;
 }
 
 // ---------- The parts ----------
@@ -156,14 +167,11 @@ export interface MapContext {
 export interface Part {
     draw(): void;
 }
-/** Where things are to be seen: the map, and the cards. */
-export interface Drawn extends Part {
+export interface Graph extends Part {
     /** What the pop-up stands beside: the element of this, if it is drawn. */
     elementOf(key: Key): Element | null;
     /** Brings these into view, after draw(). */
     reveal(keys: Key[]): void;
-}
-export interface Graph extends Drawn {
     /** The wheel, turned over a pop-up on top of the map: the map zooms. */
     wheel(e: WheelEvent): void;
     /** When the wheel last zoomed it: a zoom that is under way goes on zooming, whatever it passes over. */

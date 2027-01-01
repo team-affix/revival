@@ -1,0 +1,185 @@
+/* The left column: a filter, and the tree of packages, their modules and their theorems. */
+#maplist {
+    flex: 1;
+    min-height: 0;
+    padding: 0 10px 14px;
+    overflow: auto;
+    /* A finger that stays on a row opens its menu, and marks no text. */
+    -webkit-touch-callout: none;
+}
+#maplist ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+#maplist .ml-filter {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    width: 100%;
+    min-height: 36px;
+    margin: 8px 0 6px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    font:
+        14px Inter,
+        system-ui,
+        sans-serif;
+}
+#maplist .ml-row {
+    position: relative;
+}
+/* Packages far from what is in view are neither laid out nor drawn. */
+#maplist .ml-p {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 30px;
+}
+#maplist .ml-go {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 30px;
+    padding: 3px 8px 3px calc(26px + var(--level) * 16px);
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    text-align: left;
+    scroll-margin: 52px 0 12px;
+    user-select: none;
+}
+#maplist .ml-go:focus-visible {
+    outline-offset: -2px;
+}
+#maplist .ml-go:hover {
+    background: var(--panel);
+}
+#maplist .ml-row.on > .ml-go {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+#maplist .ml-row.cur > .ml-go .ml-name {
+    font-weight: 600;
+}
+/* The chevron, over the start of its row */
+#maplist .ml-fold {
+    position: absolute;
+    top: 0;
+    left: calc(var(--level) * 16px);
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 30px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--soft);
+}
+#maplist button.ml-fold::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.6px 1.6px 0;
+    rotate: -45deg;
+}
+#maplist .open > button.ml-fold::before {
+    rotate: 45deg;
+}
+#maplist button.ml-fold:hover {
+    color: var(--ink);
+}
+#maplist .ml-mark {
+    flex: none;
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--c, var(--ax));
+    border-radius: 50%;
+}
+#maplist .ml-mark:is(.is-pkg, .is-ax) {
+    background: var(--c, var(--ax));
+}
+#maplist .ml-mark.is-draft {
+    border-style: dashed;
+}
+#maplist .ml-mark.is-mod {
+    width: 9px;
+    height: 9px;
+    border-width: 1.5px;
+}
+#maplist .ml-mark:is(.is-ax, .is-inf) {
+    width: 8px;
+    height: 8px;
+    border-width: 1.5px;
+}
+#maplist .ml-name {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#maplist .ml-name small {
+    color: var(--soft);
+    font-size: 12px;
+    font-weight: 400;
+}
+/* Which modules a package holds shows under it instead. */
+#maplist .ml-p.open > .ml-go .ml-name small:not(:has(code)) {
+    display: none;
+}
+#maplist .ml-name .pkg-cid {
+    font-size: 13px;
+}
+#maplist .ml-name small .pkg-cid {
+    font-size: 12px;
+}
+#maplist .ml-count {
+    flex: none;
+    color: var(--soft);
+    font-size: 12px;
+}
+#maplist .ml-bad {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    color: var(--bad);
+    font-weight: 700;
+}
+#maplist .ml-unread {
+    margin: 12px 8px 0;
+}
+#maplist .ml-unread button {
+    display: inline;
+    min-height: 0;
+    padding: 0;
+}
+@media (max-width: 720px) {
+    #maplist .ml-go,
+    #maplist .ml-fold {
+        min-height: 44px;
+    }
+    #maplist .ml-go {
+        padding-left: calc(40px + var(--level) * 16px);
+    }
+    #maplist .ml-fold {
+        width: 40px;
+    }
+    /* Text any smaller makes a phone zoom in when it is typed. */
+    #maplist .ml-filter {
+        min-height: 44px;
+        font-size: 16px;
+    }
+}
+/* A form that a pop-up's button opened is there instead of the pop-up, which comes back when it is put away. */
+#mapview:has(> #side #form) > :is(#pside, #mside, #mapside) {
+    display: none;
+}

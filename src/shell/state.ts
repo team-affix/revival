@@ -1,7 +1,7 @@
 // What the window shows of the theorem, module or package picked, and the form that is open. What else the map shows is
 // in src/map/page.ts; what is open, and what is in it, is the session's (src/session/session.ts).
 
-/** Where the theorem picked is read: in the belief set being worked in, or in a package outside every open one. */
+/** Where the theorem picked is read: in the draft being worked in, or in a package outside every open one. */
 export type Scope = { kind: 'all' } | { kind: 'browse'; name: string };
 export type FormMode = 'new' | 'edit' | 'module' | 'open' | 'package' | 'deps';
 

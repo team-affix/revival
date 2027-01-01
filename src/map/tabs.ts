@@ -1,12 +1,10 @@
-// A phone's three tabs, in #tabs: the list, the map and the cards, one at a time. Elsewhere they are out of sight, as
-// the list is always there, and the map's head has the other two.
+// A phone's two tabs, in #tabs: the tree and the map, one at a time. Elsewhere they are out of sight, as both are there.
 import { $ } from '../ui/html';
 import type { Tab } from './types';
 
 const TABS: [Tab, string][] = [
-    ['list', 'List'],
+    ['tree', 'Tree'],
     ['map', 'Map'],
-    ['cards', 'Cards'],
 ];
 
 export function drawTabs(at: Tab): void {

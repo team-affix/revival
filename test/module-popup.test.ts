@@ -33,8 +33,8 @@ describe('the module pop-up', () => {
 
     it('offers a first theorem before anything else in an empty module', () => {
         const none = { k: 'read', axioms: 0, inferences: 0 } as const;
-        expect(modulePopup(view({ draft: {}, reading: none }))).toContain('class="primary" data-act="new-in"');
-        expect(modulePopup(view({ draft: {} }))).toContain('class="ghost" data-act="new-in"');
+        expect(modulePopup(view({ draft: {}, reading: none }))).toContain('class="primary" data-act="create-theorem"');
+        expect(modulePopup(view({ draft: {} }))).toContain('class="ghost" data-act="create-theorem"');
     });
 
     it('says where a file is in its package, not in a deps folder it may not be in', () => {

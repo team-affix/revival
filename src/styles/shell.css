@@ -4,7 +4,7 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-columns: clamp(240px, 21vw, 300px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
 }
 #rail,
@@ -26,13 +26,17 @@
 .rail-head .brand {
     padding-left: 6px;
 }
-/* The top is the search's alone. */
+/* The header: a magnifying glass at its right, which opens to the search over all of it. */
 .top {
     display: flex;
-    justify-content: center;
-    padding: 12px max(16px, 2vw);
+    justify-content: flex-end;
+    padding: 10px 16px;
     border-bottom: 1px solid var(--line);
     background: var(--bg);
+}
+/* Revival's name is over the left column; a phone has it here. */
+.top .brand {
+    display: none;
 }
 .brand {
     display: flex;
@@ -46,22 +50,37 @@
     width: 26px;
     height: 26px;
 }
+/* Closed, the box you type in is as small as the glass drawn on it, so that a click or the keyboard opens it. */
 .search {
     position: relative;
-    flex: 0 1 820px;
+    width: 44px;
+    transition: width 0.15s;
+}
+.search:is(:focus-within, :has(input:not(:placeholder-shown)), :has(#results:not([hidden]))) {
+    width: 100%;
 }
 .search input {
     width: 100%;
-    min-height: 48px;
-    padding: 10px 76px 10px 46px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--panel);
+    height: 44px;
+    padding: 0 0 0 44px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: none;
     text-overflow: ellipsis;
+    cursor: pointer;
     font:
         17px Inter,
         system-ui,
         sans-serif;
+}
+.search input:hover {
+    background: var(--panel);
+}
+.search:is(:focus-within, :has(input:not(:placeholder-shown)), :has(#results:not([hidden]))) input {
+    padding-right: 14px;
+    border-color: var(--line);
+    background: var(--panel);
+    cursor: text;
 }
 .search input:focus {
     outline: none;
@@ -70,32 +89,20 @@
 }
 .search .glass {
     position: absolute;
-    top: 14px;
-    left: 15px;
+    top: 12px;
+    left: 12px;
     width: 20px;
     height: 20px;
     fill: none;
-    stroke: var(--soft);
+    stroke: var(--ink);
     stroke-width: 2;
     stroke-linecap: round;
     pointer-events: none;
 }
-.search kbd {
-    position: absolute;
-    top: 12px;
-    right: 14px;
-    padding: 1px 7px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    color: var(--soft);
-    font: 12px/20px var(--mono);
-    pointer-events: none;
-}
-.search input:not(:placeholder-shown) {
-    padding-right: 14px;
-}
-.search input:not(:placeholder-shown) + kbd {
-    display: none;
+@media (prefers-reduced-motion: reduce) {
+    .search {
+        transition: none;
+    }
 }
 #results {
     position: absolute;
@@ -201,11 +208,6 @@
     color: var(--soft);
     padding: 30px 0;
 }
-/* Nothing open: the window is the same, with nothing in it, and nothing to write in */
-#new-btn:disabled {
-    opacity: 0.45;
-    cursor: default;
-}
 /* The footer: whether the IPFS node answers. */
 #foot {
     flex: none;
@@ -236,42 +238,14 @@
 #link[data-state='bad']::before {
     background: var(--bad);
 }
-@media (max-width: 860px) {
-    /* No room for a column: it is two rows, under the search. */
+@media (max-width: 720px) {
+    /* No room for a column: a phone shows it, or the map, under the header (map-phone.css). */
     #app {
         display: flex;
         flex-direction: column;
     }
-    #rail,
     #main {
         display: contents;
-    }
-    .top {
-        order: -2;
-    }
-    .rail-head {
-        order: -1;
-    }
-    .rail-head {
-        flex-direction: row;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px 12px;
-        padding: 8px;
-    }
-    .search kbd {
-        display: none;
-    }
-    .search input {
-        padding-right: 14px;
-    }
-    #new-btn {
-        margin-left: auto;
-    }
-}
-@media (max-width: 720px) {
-    .view {
-        display: block;
     }
     /* The page scrolls here: the footer stays in sight. */
     #foot {

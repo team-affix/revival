@@ -22,16 +22,15 @@ const many = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
         cid: `bafybei${'a'.repeat(44)}${String(i).padStart(8, 'z')}`,
         deps: [],
-        kept: i !== 1,
+        pinned: i !== 1,
         files: { [`Topic/T${i > 1 ? i : 0}.ul`]: `about_${i} : \\X. p${i} X;\nshared : a;\n` },
     }));
-/** The map with nothing open, these packages in the node, and all of them in the left column. */
+/** The map with nothing open, these packages in the node, and so in the tree. */
 async function nodeHas(page: Page, packages: object[], unread: object[] = []) {
     const api = 'http://127.0.0.1:5001';
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages, unread } }));
     await page.reload();
-    await page.locator('#maplist .ml-all').click();
 }
 const row = (page: Page, cid: string) => page.locator(`#maplist .ml-go[data-box="p:${cid}"]`);
 
@@ -45,7 +44,6 @@ fresh('a nickname is there after a reload, in the list and on the map, as it was
     await page.keyboard.press('Enter');
     await expect(page.locator('#pside .pkg-nick')).toHaveText('my <core>');
     await page.reload();
-    await page.locator('#maplist .ml-all').click();
     await expect(row(page, cid)).toContainText('my <core>');
     await expect(row(page, cid)).toContainText(short(cid));
     await row(page, cid).click();
@@ -68,7 +66,7 @@ fresh('while it gets what a package needs, it says so, and can be stopped', asyn
         // The first is never answered.
         if (asked++) await r.fulfill({ json: { packages: [], missing: [gone] } });
     });
-    await nodeHas(page, [{ cid, deps: [gone], kept: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
+    await nodeHas(page, [{ cid, deps: [gone], pinned: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
     await row(page, cid).click();
     const why = page.locator('#pside .note.bad').first();
     await expect(why).toContainText('Getting what it needs: …cccccccc');

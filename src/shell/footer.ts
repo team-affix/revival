@@ -1,10 +1,10 @@
-// The footer: whether the IPFS node answers, checked every few seconds, and asking it what it keeps.
+// The footer: whether the IPFS node answers, checked every few seconds, and asking it for its packages.
 import type { Search } from './results';
 import { $, field } from '../ui/html';
 import type { App } from './page';
 
 export function createFooter({ session, nav, parts, packages }: App, results: Search) {
-    /** Asks the node what it keeps. Then draws Revival again if that changed anything, unless `draw` is false. */
+    /** Asks the node for its packages. Then draws Revival again if that changed anything, unless `draw` is false. */
     async function askNode(draw = true) {
         const changed = await session.askNode(packages.onScreen);
         if (changed) results.warm(() => nav.redraw()); // what doesn't check is said once it is known
@@ -30,7 +30,7 @@ export function createFooter({ session, nav, parts, packages }: App, results: Se
 
     /**
      * Checks that the node answers, now and every few seconds. When that changes (it was started or stopped, or dpm
-     * was pointed at another), asks it again what it keeps.
+     * was pointed at another), asks it for its packages again.
      */
     async function watchNode() {
         const changed = await session.ping();

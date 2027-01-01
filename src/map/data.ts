@@ -1,7 +1,7 @@
 // What the map shows, worked out from the packages: no drawing. What a package holds, how much and what it imports
 // are read from its files alone; only the modules whose boxes are open have their theorems loaded.
 import { nicknames } from '../model/nicknames';
-import { outline, resolveImport } from '../model/modules';
+import { modulesAbove, outline, resolveImport } from '../model/modules';
 import { moduleOfPath, type Theorem } from '../model/source';
 import type { PackagesData } from '../packages/data';
 import { pkgOf, type Load, type Session } from '../session/session';
@@ -70,21 +70,26 @@ export function createMapData(
         pkg: string,
         file: string,
         tree: { id: string; deps: string[]; files: Record<string, string> }[],
+        names: ReadonlySet<string>,
     ) {
         const name = moduleOfPath(file);
         const key = modKey(pkg, name);
         const open = state.open.has(key);
+        const above = modulesAbove(name, names);
+        const shows = open && [pkgKey(pkg), ...above.map((m) => modKey(pkg, m))].every((k) => state.open.has(k));
         const { imports, theorems } = outline(filesOf(pkg)[file]!);
         const box: ModuleBox = {
             key,
             name,
-            count: theorems,
+            ...(above[0] ? { parent: modKey(pkg, above[0]) } : {}),
+            count: theorems.length,
+            names: theorems,
             imports: imports.flatMap((i) => {
                 const found = resolveImport(i, tree);
                 return found.k === 'found' ? [modKey(found.pkg, found.name)] : [];
             }),
             open,
-            theorems: open && state.open.has(pkgKey(pkg)) ? theoremsOf(pkg, name) : [],
+            theorems: shows ? theoremsOf(pkg, name) : [],
         };
         return box;
     }
@@ -123,9 +128,10 @@ export function createMapData(
         const draft = isLocal(pkg);
         const open = state.open.has(pkgKey(pkg));
         const tree = treeOf(rootWith(pkg)).map((id) => ({ id, deps: session.wants(id), files: filesOf(id) }));
+        const names = new Set(modulesOf(pkg));
         const modules = Object.keys(filesOf(pkg))
             .sort()
-            .map((f) => moduleBox(pkg, f, tree));
+            .map((f) => moduleBox(pkg, f, tree, names));
         const problem = draft && session.problemsOf(pkg)[0];
         const lost = draft ? session.local(pkg).lost : undefined;
         return {
@@ -199,9 +205,15 @@ export function createMapData(
         const light = (key: Key) => {
             const at = parseKey(key);
             out.add(key).add(pkgKey(at.pkg));
-            if (at.k === 't') return void out.add(modKey(at.pkg, at.name.slice(0, at.name.lastIndexOf('.'))));
-            for (const m of packages().find((p) => p.pkg === at.pkg)?.modules ?? [])
-                if (at.k === 'p' || m.name === at.name)
+            const modules = packages().find((p) => p.pkg === at.pkg)?.modules ?? [];
+            const names = new Set(modules.map((m) => m.name));
+            const above = (m: string) => [m, ...modulesAbove(m, names)];
+            if (at.k !== 'p')
+                for (const m of above(at.k === 'm' ? at.name : at.name.slice(0, at.name.lastIndexOf('.'))))
+                    out.add(modKey(at.pkg, m));
+            if (at.k === 't') return;
+            for (const m of modules)
+                if (at.k === 'p' || above(m.name).includes(at.name))
                     for (const k of [m.key, ...m.theorems.map((t) => t.key)]) out.add(k);
         };
         if (picked.k === 'everywhere') {
@@ -237,7 +249,10 @@ export function createMapData(
         looked,
         /** A package's modules, and how many theorems are written in each. */
         sizes: (pkg: string): [Key, number][] =>
-            Object.entries(filesOf(pkg)).map(([f, text]) => [modKey(pkg, moduleOfPath(f)), outline(text).theorems]),
+            Object.entries(filesOf(pkg)).map(([f, text]) => [
+                modKey(pkg, moduleOfPath(f)),
+                outline(text).theorems.length,
+            ]),
         /** Something changed: what is asked next is worked out afresh. */
         stale() {
             boxes = null;

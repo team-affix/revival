@@ -7,8 +7,11 @@ import {
     type Arrow,
     arrowsOf,
     bendClear,
+    countOf,
     hasNote,
     MapLayout,
+    moduleHasNote,
+    nameIn,
     onCurve,
     sizeOf,
     sizeOfModule,
@@ -37,6 +40,8 @@ const plural = (n: number) => `${n} theorem${n === 1 ? '' : 's'}`;
 
 /** A box, or a theorem, as it is drawn. */
 interface Drawing {
+    /** What it is in. */
+    up?: Key;
     el: HTMLElement;
     /** What its title was drawn from: drawn again only when that changes. */
     said: string;
@@ -102,7 +107,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     let back: { open: string; cam: typeof cam; framed: boolean }[] = [];
     /** Nobody moved the view since it was framed: then it is framed again when the window changes. */
     let framed = true;
-    /** The size it was framed for: the window can change while the cards are shown. */
+    /** The size it was framed for: the window can change while a phone shows the tree. */
     let fitted = { w: 0, h: 0 };
     /** There was no room to draw in: a hidden map is drawn once it shows. */
     let stale = true;
@@ -280,7 +285,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     }
     function moduleHead(p: Place) {
         const m = p.module!;
-        return faceHtml(p, m.name, p.open ? '' : String(m.count), `<b>${esc(m.name)}</b>`);
+        return faceHtml(p, m.name, p.open ? '' : String(countOf(m, p.pkg)), `<b>${esc(nameIn(m))}</b>`);
     }
     function faceHtml(p: Place, name: string, count: string, who: string) {
         return (
@@ -292,7 +297,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     function noteOf({ pkg, module, open }: Place): string {
         if (!open) return '';
         if (module) {
-            if (module.theorems.length) return '';
+            if (!moduleHasNote(module, pkg)) return '';
             return module.count || pkg.read.k !== 'ok' ? "Its theorems can't be read yet." : 'No theorems yet.';
         }
         if (pkg.lost) return `Its folder can't be read. ${esc(pkg.lost)}`;
@@ -318,7 +323,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             const [head, , inside] = [...el.children] as HTMLElement[];
             const blob = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
             blobs.append(blob);
-            d = { el, said: '', face: el, head: head!, inside: inside!, blob };
+            d = { up: p.up, el, said: '', face: el, head: head!, inside: inside!, blob };
             enlarge(head!);
             drawn.set(p.key, d);
             (p.up ? drawn.get(p.up)!.inside! : things).append(el);
@@ -342,7 +347,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.classList.toggle('draft', p.pkg.draft);
         el.classList.toggle('current', p.pkg.current);
         el.classList.toggle('unread', p.pkg.read.k !== 'ok');
-        el.classList.toggle('hollow', !(p.module ?? p.pkg).count);
+        el.classList.toggle('hollow', !(p.module ? countOf(p.module, p.pkg) : p.pkg.count));
         el.classList.toggle('broken', !!(p.pkg.lost || p.pkg.problem));
         const html = p.module ? moduleHead(p) : packageHead(p);
         if (html !== d.said) {
@@ -369,7 +374,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             el.type = 'button';
             el.dataset.act = 'box-pick';
             el.dataset.box = p.key;
-            d = { el, said: '', face: el };
+            d = { up: p.up, el, said: '', face: el };
             drawn.set(p.key, d);
             drawn.get(p.up!)!.inside!.append(el);
         }
@@ -403,12 +408,17 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         if (stale) return;
         const first = !places.size;
         place();
-        for (const [key, d] of drawn)
-            if (!places.has(key)) {
-                d.el.remove();
-                d.blob?.remove();
-                drawn.delete(key);
-            }
+        // What is in something else now is drawn afresh there, with all that is in it.
+        const gone = new Set<Key>();
+        for (const key of drawn.keys()) if (!places.has(key)) gone.add(key);
+        for (const { key, up } of places.values())
+            if (drawn.has(key) && (drawn.get(key)!.up !== up || (up && gone.has(up)))) gone.add(key);
+        for (const key of gone) {
+            const d = drawn.get(key)!;
+            d.el.remove();
+            d.blob?.remove();
+            drawn.delete(key);
+        }
         light();
         waiting = [];
         for (const p of places.values()) {
@@ -477,7 +487,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             remember();
         }
     }
-    let kept = '';
+    let stored = '';
     function remember() {
         const at = JSON.stringify(
             Object.fromEntries(
@@ -487,8 +497,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
                 ]),
             ),
         );
-        if (at === kept) return;
-        kept = at;
+        if (at === stored) return;
+        stored = at;
         try {
             localStorage.setItem(PLACES, at);
         } catch {
@@ -540,7 +550,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             const f =
                 !p.open || (a && openNow.has(p.key)) || first
                     ? 1
-                    : (p.module ? sizeOfModule(p.module) : sizeOf(p.pkg)) / p.r;
+                    : (p.module ? sizeOfModule(p.module, p.pkg) : sizeOf(p.pkg)) / p.r;
             const spread = first ? 0.55 : 1;
             const start =
                 a ??
@@ -707,6 +717,31 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         const r = map.getBoundingClientRect();
         return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
+    /** The open circle the pointer is in, where nothing else is: of one in another, the inner. */
+    const around = (at: Spot): Key | null =>
+        [...places.values()].filter((p) => p.open && Math.hypot(at.x - p.x, at.y - p.y) < p.r).at(-1)?.key ?? null;
+    /** Asks for the menu of what is there, or of nothing. */
+    function menu(key: Key | null, x: number, y: number) {
+        hideTip();
+        act.menu(key, { x, y }, elementOf(key ?? undefined) ?? map);
+    }
+    /** How long a finger stays where it went down to ask for the menu, in milliseconds. */
+    const LONG = 500;
+    let pressing = 0;
+    let pressed = false;
+    function longPress(key: Key | null, x: number, y: number) {
+        clearTimeout(pressing);
+        // That finger picks and drags nothing any more.
+        pressed = dragged = true;
+        down = null;
+        menu(key, x, y);
+    }
+    map.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        const key = keyAt(e) ?? around(inWorld(spot(e)));
+        if (!fingers.size) menu(key, e.clientX, e.clientY);
+        else if (!dragged) longPress(key, e.clientX, e.clientY);
+    });
     const fingers = new Map<number, { x: number; y: number }>();
     /** Where the pointer went down, until it has gone far enough to be a drag. */
     let down: { x: number; y: number; select: boolean; key: Key | null } | null = null;
@@ -729,6 +764,11 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             down = { ...spot(e), select: e.shiftKey, key: keyAt(e) };
         }
         fingers.set(e.pointerId, spot(e));
+        clearTimeout(pressing);
+        if (e.pointerType !== 'touch' || fingers.size > 1) return;
+        const { clientX: x, clientY: y } = e;
+        const key = keyAt(e) ?? around(inWorld(spot(e)));
+        pressing = window.setTimeout(() => longPress(key, x, y), LONG);
     });
     map.addEventListener('pointermove', (e) => {
         const was = fingers.get(e.pointerId);
@@ -737,6 +777,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         if (!dragged) {
             if (Math.hypot(at.x - down.x, at.y - down.y) < 5) return;
             dragged = true;
+            clearTimeout(pressing);
             map.setPointerCapture(e.pointerId);
             map.classList.add(down.select ? 'selecting' : 'panning');
             hideTip();
@@ -790,7 +831,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         place(pulled!.at ?? was);
         for (const q of places.values()) {
             if (q.theorem) {
-                if (q.up === p.up && drawn.has(q.key)) drawTheorem(q);
+                if (under(key, q.up!) && drawn.has(q.key)) drawTheorem(q);
             } else {
                 now.set(q.key, { x: q.x, y: q.y, f: 1 });
                 if (q.open) drawBox(q);
@@ -803,7 +844,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     }
     function letGo() {
         if (!pulled) return;
-        if (pulled.at) layout.keep(pulled.key, pulled.was, pulled.at);
+        if (pulled.at) layout.drop(pulled.key, pulled.was, pulled.at);
         pulled = null;
         place();
         for (const q of places.values()) if (!q.theorem) drawBox(q);
@@ -812,6 +853,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     }
     const up = (e: PointerEvent) => {
         if (!fingers.delete(e.pointerId) || fingers.size) return;
+        clearTimeout(pressing);
         map.classList.remove('panning', 'selecting');
         letGo();
         if (!band.hidden && down && e.type === 'pointerup') {
@@ -831,7 +873,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         band.hidden = true;
         down = null;
         // The click that ends a drag comes right after it, if at all.
-        setTimeout(() => (dragged = false));
+        setTimeout(() => (dragged = false), pressed ? 300 : 0);
+        pressed = false;
     };
     map.addEventListener('pointerup', up);
     map.addEventListener('pointercancel', up);
@@ -871,6 +914,20 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     const focus = (key: Key | undefined) => elementOf(key)?.focus({ preventScroll: true });
     map.addEventListener('keydown', (e) => {
         const key = keyAt(e);
+        if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+            e.preventDefault();
+            if (e.repeat) return;
+            // Some systems ask for it themselves too, as the key goes down or up.
+            const again = new AbortController();
+            const stop = (e: Event) => {
+                e.preventDefault();
+                e.stopPropagation();
+            };
+            window.addEventListener('contextmenu', stop, { capture: true, signal: again.signal });
+            window.addEventListener('keyup', () => setTimeout(() => again.abort(), 50), { once: true });
+            const { left, top, width, height } = (elementOf(key ?? undefined) ?? map).getBoundingClientRect();
+            return key ? menu(key, left, top + height) : menu(null, left + width / 2, top + height / 2);
+        }
         const p = key && places.get(key);
         if (!p) return;
         // Not every browser makes a click of Enter with a key held.
@@ -929,7 +986,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             const writing = form?.mode === 'new' || form?.mode === 'edit';
             return `<b>${reading(theorem.prop)}</b>${theorem.desc ? `<p>${esc(theorem.desc)}</p>` : ''}<small>${kind} · ${esc(module!.name)}.${esc(theorem.name)} · in ${where(pkg)}</small>${writing ? '<em>Click to use it in the proof</em>' : ''}`;
         }
-        if (module) return `<b>${esc(module.name)}</b><small>${plural(module.count)} · in ${where(pkg)}</small>`;
+        if (module)
+            return `<b>${esc(module.name)}</b><small>${plural(countOf(module, pkg))} · in ${where(pkg)}</small>`;
         const holds = pkg.modules.map((m) => m.name);
         const more = holds.length > 12 ? ` and ${holds.length - 12} more` : '';
         return `<b>${esc(pkg.nickname ?? (pkg.draft ? pkg.pkg : app.session.cidOf(pkg.pkg)))}</b><small>Holds ${esc(holds.slice(0, 12).join(', ') || 'no modules')}${more} · ${plural(pkg.count)}${pkg.draft ? ' · not published' : ''}</small>`;

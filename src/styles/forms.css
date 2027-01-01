@@ -49,6 +49,19 @@ pre.src {
 #f-desc {
     font-family: Inter, system-ui, sans-serif;
 }
+/* A module's name under another's: that is written before it. */
+.under {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.under code {
+    overflow-wrap: anywhere;
+}
+.under input {
+    flex: 1;
+    min-width: 9em;
+}
 p.fixed {
     margin: 0;
     font-weight: 600;

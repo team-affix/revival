@@ -3,7 +3,7 @@ import type { TheoremsData } from './data';
 import { createTheoremsForms } from './forms';
 import { createTheoremsPopup } from './popup';
 import type { Acts, App } from '../shell/page';
-import { $, field } from '../ui/html';
+import { field } from '../ui/html';
 
 export function createTheoremsPage(app: App, data: TheoremsData) {
     const { session, state, nav } = app;
@@ -12,7 +12,6 @@ export function createTheoremsPage(app: App, data: TheoremsData) {
     const forms = createTheoremsForms(app, data, popup);
 
     const acts: Acts = {
-        new: forms.openNew,
         edit: () => forms.openForm('edit'),
         'copy-in': (el) => {
             const ws = el.dataset.ws ?? '';
@@ -23,23 +22,14 @@ export function createTheoremsPage(app: App, data: TheoremsData) {
             }
             forms.openForm('new', from);
         },
-        refute: (el) => forms.keepRefutation(el.dataset.ws ?? ''),
+        refute: (el) => forms.addRefutation(el.dataset.ws ?? ''),
         cancel: forms.closeForm,
         'hide-form': forms.hideForm,
         mine: forms.useMine,
         delete: (el) => void forms.deleteTheorem(el),
-        'new-module': () => forms.openModuleForm(),
+        'create-module': ({ dataset }) => forms.createModule(dataset.pkg ?? session.mine, dataset.module),
+        'create-theorem': ({ dataset }) => forms.createTheorem(dataset.pkg ?? session.mine, dataset.module ?? ''),
         'add-module': () => void forms.addModule(),
-        'new-in': (el) => {
-            const pkg = el.dataset.pkg;
-            if (pkg && pkg !== session.mine) {
-                nav.activate(pkg);
-                nav.render();
-            }
-            forms.openForm('new');
-            ($('f-module') as HTMLSelectElement).value = el.dataset.name ?? '';
-            forms.checkForm();
-        },
     };
 
     /** A click on a button in a form that says what it puts there. */

@@ -3,24 +3,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodePackage, NodeStatus } from '../src/model/packages';
-import { expect, fresh, pick, sampleInHome } from './fixtures';
+import { clickInTree, expect, fresh, menu, pick, sampleInHome } from './fixtures';
 
 /** The map, with nothing open. */
 const test = fresh.extend({
     page: async ({ page }, use) => {
         await page.goto('/');
-        await expect(page.locator('#maplist [data-act="open-ws"]')).toBeVisible();
+        await expect(page.locator('#maplist')).toBeVisible();
         await use(page);
     },
 });
 async function openSamples(page: Page) {
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-samples"]').click();
+    await menu(page, null, 'open-samples');
     await expect(box(page, 'p:my-beliefs')).toBeVisible();
 }
 async function openFolder(page: Page, dir: string) {
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await pick(page, dir);
     await expect(box(page, `p:${path.basename(dir)}`)).toBeVisible();
 }
@@ -37,27 +35,29 @@ const row = (page: Page, text: string) => page.locator('#mapside .vs > li', { ha
 const ONE = 'bafybeicrykc6zhov5yohr5hdyvb2jsiip46gk3xeuilluqf6ek3pwbxwiy';
 const TWO = 'bafybeife2zbnfe6u7wwbobedcg7xzrhbtov7fjxmgkvqpkxjwiipzrtxga';
 const GONE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
-/** Loads the map with a node that keeps just these packages. */
-async function nodeKeeping(page: Page, packages: Omit<NodePackage, 'kept'>[]) {
-    const kept = packages.map((p) => ({ ...p, kept: true }));
-    const node: NodeStatus = { api: 'http://127.0.0.1:5001', version: '1.2.3', packages: kept };
+/** Loads the map with a node that has just these packages. */
+async function nodeWith(page: Page, packages: Omit<NodePackage, 'pinned'>[]) {
+    const pinned = packages.map((p) => ({ ...p, pinned: true }));
+    const node: NodeStatus = { api: 'http://127.0.0.1:5001', version: '1.2.3', packages: pinned };
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api: node.api, version: node.version } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: node }));
     await page.route('**/@revival/get', (r) => r.fulfill({ json: { packages: [], missing: [GONE] } }));
     await page.reload();
 }
-const everywhere = (page: Page, name: string) =>
-    page.locator(`#maplist [data-act="everywhere"][data-module="${name}"]`);
+async function everywhere(page: Page, name: string) {
+    await clickInTree(page, name);
+    await page.locator('#mside [data-act="everywhere"]').click();
+}
 
 test('compares one module in every package that holds it, and opens them all', async ({ page }) => {
-    await nodeKeeping(page, [
+    await nodeWith(page, [
         { cid: ONE, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : a;\nkilling_is_wrong : b;\n' } },
         { cid: TWO, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : false => a;\nkindness : c;\n' } },
     ]);
     const dir = sampleInHome('my-beliefs');
     fs.mkdirSync(path.join(dir, 'Ethics'));
     await openFolder(page, dir);
-    await everywhere(page, 'Ethics.Core').click();
+    await everywhere(page, 'Ethics.Core');
     const side = page.locator('#mapside');
     await expect(side).toContainText('Module, in 3 packages');
     // What the draft uses is what the others are compared with.
@@ -134,8 +134,8 @@ test('edits a theorem, and a copy of one in another package, in the draft asked 
 
 test('writes a new theorem, taking names for its proof from the map', async ({ page }) => {
     await openSamples(page);
-    await page.locator('#maplist .ml-go', { hasText: 'Ethics.Kant' }).click();
-    await page.locator('#new-btn').click();
+    await clickInTree(page, 'Ethics.Kant');
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'kant_says_lie_is_wrong');
     await page.locator('#f-proof').focus();
     await page.locator('#map [data-box$="::Ethics.Kant.lying_is_wrong"]').first().dispatchEvent('click');
@@ -195,13 +195,13 @@ test('opens and closes a module from its pop-up, and adds a theorem to it in its
     await expect(alone).toHaveCount(0);
     await side.getByRole('button', { name: 'Open it' }).click();
     await expect(alone).toBeVisible();
-    await side.getByRole('button', { name: '+ New theorem here' }).click();
-    await expect(page.locator('#side h2')).toHaveText('New theorem in kant-vs-mill');
-    await expect(page.locator('#f-module')).toHaveValue('Alone');
+    await side.getByRole('button', { name: 'Create theorem under this' }).click();
+    await expect(page.locator('#side h2')).toHaveText('Create theorem under Alone');
+    await expect(page.locator('#f-module')).toContainText('Alone.ul');
 });
 
 test('what a module lacks leads to choosing what its draft depends on', async ({ page }) => {
-    await nodeKeeping(page, [{ cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } }]);
+    await nodeWith(page, [{ cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } }]);
     const dir = sampleInHome('my-beliefs');
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'import Base;\nspare : a;\n');
     await openFolder(page, dir);
@@ -231,12 +231,12 @@ const uses = { cid: TWO, deps: [ONE], files: { 'Uses.ul': 'import Base;\nuses = 
 test("says what a module needs when that can't be had, never as if it were empty, and tries again", async ({
     page,
 }) => {
-    await nodeKeeping(page, [uses]);
+    await nodeWith(page, [uses]);
     let there = false;
     await page.route('**/@revival/get', (r) =>
         r.fulfill({ json: there ? { packages: [uses, base], missing: [] } : { packages: [uses], missing: [ONE] } }),
     );
-    await page.locator('#maplist .ml-go', { hasText: 'Uses' }).click();
+    await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
     await expect(side).toContainText("Can't be read yet");
     await expect(side).toContainText(ONE.slice(-8));
@@ -248,11 +248,11 @@ test("says what a module needs when that can't be had, never as if it were empty
 });
 
 test("compares what can be read, and says which package can't be", async ({ page }) => {
-    await nodeKeeping(page, [
+    await nodeWith(page, [
         { cid: ONE, deps: [], files: { 'Shared.ul': 'one : a;\n' } },
         { cid: TWO, deps: [GONE], files: { 'Shared.ul': 'import Gone;\none : a;\n' } },
     ]);
-    await everywhere(page, 'Shared').click();
+    await everywhere(page, 'Shared');
     await expect(row(page, '…3pwbxwiy')).toContainText('1 theorem: one');
     await expect(row(page, '…ipzrtxga')).toContainText("Can't be read yet: it needs …nf6hlzq4");
     await expect(row(page, '…ipzrtxga')).not.toContainText('The same theorems');
