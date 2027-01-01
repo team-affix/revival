@@ -186,11 +186,15 @@ test('opens and closes a module from its pop-up, and adds a theorem to it in its
 });
 
 alone('what a module lacks leads to choosing what its draft depends on', async ({ page, own }) => {
+    await own.putDependencies();
     await own.pack({ 'Base.ul': 'base : a;\n' });
     await page.reload();
     const dir = draftInHome('my-beliefs');
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'import Base;\nspare : a;\n');
     await openFolder(page, dir);
+    // What it depends on is fetched: before that, the map moves under the pointer.
+    await expect(page.locator('#map .a-package:not(.draft):not(.away)')).toHaveCount(5);
+    await expect(page.locator('#map .a-package.away')).toHaveCount(0);
     await click(page, 'm:my-beliefs::Spare');
     await page.locator('#mside').getByRole('button', { name: 'Change what it depends on' }).click();
     await expect(page.locator('#side')).toContainText('What my-beliefs depends on');

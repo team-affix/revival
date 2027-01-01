@@ -1,4 +1,4 @@
-import { alone, expect, fresh as test } from './fixtures';
+import { alone, expect, fresh as test, showList } from './fixtures';
 
 test('the footer says whether the IPFS node dpm talks to answers', async ({ page }) => {
     const node = (await (await page.request.post('/@revival/ping', { data: {} })).json()) as {
@@ -23,6 +23,7 @@ alone(
         const link = page.locator('#link');
         await expect(link).toHaveText(`Not connected to Kubo at ${own.api}`);
         await expect(link).toHaveAttribute('title', /Cannot reach the IPFS node/);
+        await showList(page);
         const row = page.locator(`#maplist [data-box="p:${cid}"]`).first();
         await expect(row).toHaveCount(0);
         await own.startNode();
