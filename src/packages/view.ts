@@ -385,5 +385,15 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         acts,
     };
     phone.addEventListener('change', () => state.view === 'packages' && nav.redraw());
-    return { ...page, pgraph, choose, renderPkgGraph: renderPkgs, groups, nameOf, setRun, run: () => run };
+    return {
+        ...page,
+        pgraph,
+        choose,
+        renderSide: renderPkgSide,
+        renderPkgGraph: renderPkgs,
+        groups,
+        nameOf,
+        setRun,
+        run: () => run,
+    };
 }

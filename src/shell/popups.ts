@@ -4,6 +4,7 @@
 // what it is about, and follows it as the graph moves; a form stays where it opened, beside the button that
 // opened it, or where the pop-up was when it turned into the form.
 import type { TheoremsData } from '../theorems/data';
+import type { MapPage } from '../map/page';
 import type { ForceGraph } from '../ui/graph';
 import { $ } from '../ui/html';
 import type { ModNode, PkgNode, TNode } from './nodes';
@@ -26,15 +27,19 @@ export function createPopups(
     { gid, regionOf }: TheoremsData,
     alsoPops: Map<string, HTMLElement>,
     { tgraph, pgraph, mgraph }: Graphs,
+    map?: MapPage,
 ) {
     /** Where a theorem is drawn: its node in the graph (without its name, which can be far wider), or its card. */
     const drawnAt = (key: string): Element | null =>
-        state.mode === 'graph'
-            ? document.querySelector(`#stage .node[data-id="${CSS.escape(gid(key))}"] .body`)
-            : document.querySelector(`#cards .card[data-key="${CSS.escape(key)}"]`);
+        map
+            ? map.beside(key)
+            : state.mode === 'graph'
+              ? document.querySelector(`#stage .node[data-id="${CSS.escape(gid(key))}"] .body`)
+              : document.querySelector(`#cards .card[data-key="${CSS.escape(key)}"]`);
     /** What a pop-up stands beside while it shows what was clicked: the thing itself, wherever it is now. */
     function followed(id: string): Element | null {
         const q = (sel: string) => document.querySelector(sel);
+        if (map) return map.beside();
         if (id === 'side') {
             if (state.sel) return drawnAt(state.sel);
             if (state.modSel) return q(`#stage .hull-label[data-group="${CSS.escape(regionOf(state.modSel))}"]`);
@@ -52,7 +57,7 @@ export function createPopups(
         'click',
         (e) => {
             const t = e.target instanceof Element ? e.target.closest('button') : null;
-            if (!t || t.closest('#side, .also-pop, #pside, #mside, svg, #results, #picker')) return;
+            if (!t || t.closest('#side, .also-pop, #pside, #mside, #mapside, svg, #results, #picker')) return;
             opener = t;
             freshOpener = true;
         },
@@ -90,7 +95,7 @@ export function createPopups(
         pop.style.left = `${Math.round(x)}px`;
         pop.style.top = `${Math.round(y)}px`;
     }
-    const pops = ['side', 'pside', 'mside'].map((id) => $(id));
+    const pops = ['side', 'pside', 'mside', 'mapside'].map((id) => $(id));
     const shown = (pop: HTMLElement) => !pop.hidden && !pop.parentElement!.hidden;
     function follow() {
         for (const pop of pops) {
@@ -218,10 +223,19 @@ export function createPopups(
         'wheel',
         (e) => {
             const pop =
-                e.target instanceof Element ? e.target.closest<HTMLElement>('#side, .also-pop, #pside, #mside') : null;
+                e.target instanceof Element
+                    ? e.target.closest<HTMLElement>('#side, .also-pop, #pside, #mside, #mapside')
+                    : null;
             if (!pop || phone.matches) return;
-            const graph =
-                pop.id === 'pside' ? pgraph : pop.id === 'mside' ? mgraph : state.mode === 'graph' ? tgraph : null;
+            const graph = map
+                ? map.graph
+                : pop.id === 'pside'
+                  ? pgraph
+                  : pop.id === 'mside'
+                    ? mgraph
+                    : state.mode === 'graph'
+                      ? tgraph
+                      : null;
             if (!graph) return;
             const zooming = e.timeStamp - graph.lastWheel < 400;
             if (!zooming && !e.ctrlKey && scrolls(e.target as Element, pop, e.deltaY)) return;

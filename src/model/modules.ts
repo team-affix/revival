@@ -96,27 +96,34 @@ export function rootsWarning(files: Files, roots: readonly string[] | undefined)
 }
 
 // Reading a module's imports means parsing it, and the same texts are asked about again and again as things are drawn.
-const parsed = new Map<string, string[]>();
+const parsed = new Map<string, { imports: string[]; theorems: number }>();
 const MOST = 2000;
 
-/** The modules a module imports, each once, as Unilog reads them. Of a text that doesn't parse, as near as can be. */
-export function importsOf(text: string): string[] {
-    let names = parsed.get(text);
-    if (!names) {
+/**
+ * The modules a module imports, each once, and how many theorems are written in it, without checking any of it. Of a
+ * text that doesn't parse, as near as can be.
+ */
+export function outline(text: string): { imports: string[]; theorems: number } {
+    let out = parsed.get(text);
+    if (!out) {
+        let names: string[], theorems: number;
         try {
-            names = parse(text, '').flatMap((d) => (d.k === 'import' ? [d.path.join('.')] : []));
+            const ds = parse(text, '');
+            names = ds.flatMap((d) => (d.k === 'import' ? [d.path.join('.')] : []));
+            theorems = ds.length - ds.filter((d) => d.k === 'import').length;
         } catch {
-            names = text
-                .replace(/#.*/g, '')
-                .split(';')
-                .flatMap((s) => /^\s*import\s+([\w'.]+)\s*$/.exec(s)?.[1] ?? []);
+            const ds = text.replace(/#.*/g, '').split(';');
+            names = ds.flatMap((s) => /^\s*import\s+([\w'.]+)\s*$/.exec(s)?.[1] ?? []);
+            theorems = ds.filter((s) => /^\s*(axiom|infer)\s/.test(s)).length;
         }
-        names = [...new Set(names)];
+        out = { imports: [...new Set(names)], theorems };
         if (parsed.size >= MOST) parsed.clear();
-        parsed.set(text, names);
+        parsed.set(text, out);
     }
-    return names;
+    return out;
 }
+/** The modules a module imports, each once, as Unilog reads them. */
+export const importsOf = (text: string): string[] => outline(text).imports;
 
 /** The packages that hold a module of this name, where Unilog looks for it. */
 const holding = (name: string, packages: readonly Held[]): string[] => {

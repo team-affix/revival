@@ -164,5 +164,5 @@ export function createModulesView({ host, session, state, nav, packages }: App, 
         close: () => choose(null),
         acts,
     };
-    return { ...page, mgraph, reveal };
+    return { ...page, mgraph, choose, reveal, renderSide: renderModSide };
 }
