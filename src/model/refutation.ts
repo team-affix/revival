@@ -1,4 +1,4 @@
-// Keeping a contradiction elsewhere: as one theorem, true by logic alone, that its axioms can't all be true.
+// Adding a contradiction's refutation to a draft: one theorem, true by logic alone, that its axioms can't all be true.
 import type { Decl, ProofTree } from '../unilog';
 
 export interface Refutation {
@@ -20,7 +20,7 @@ type Node =
  * A contradiction as one theorem that rests on nothing: every axiom the contradiction rests on becomes a premise
  * (an assumption), and every inference it goes through is written out in full, down to those axioms. It proves
  * "(A1) => ... => (An) => false": constructively, that A1..An can't all be true. It is true by logic alone, so
- * keeping it adopts none of the Ai, and it needs no import. With one premise, it is "not A1".
+ * adding it adopts none of the Ai, and it needs no import. With one premise, it is "not A1".
  */
 export function refutation(d: Decl, byKey: ReadonlyMap<string, Decl>): Refutation {
     const hyps = new Map<string, string | null>(); // key -> the assumption's name

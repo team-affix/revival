@@ -23,7 +23,7 @@ export function createTheoremsPage(app: App, data: TheoremsData) {
             }
             forms.openForm('new', from);
         },
-        refute: (el) => forms.keepRefutation(el.dataset.ws ?? ''),
+        refute: (el) => forms.addRefutation(el.dataset.ws ?? ''),
         cancel: forms.closeForm,
         'hide-form': forms.hideForm,
         mine: forms.useMine,

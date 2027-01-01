@@ -22,7 +22,7 @@ const many = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
         cid: `bafybei${'a'.repeat(44)}${String(i).padStart(8, 'z')}`,
         deps: [],
-        kept: i !== 1,
+        pinned: i !== 1,
         files: { [`Topic/T${i > 1 ? i : 0}.ul`]: `about_${i} : \\X. p${i} X;\nshared : a;\n` },
     }));
 /** The map with nothing open, these packages in the node, and all of them in the left column. */
@@ -68,7 +68,7 @@ fresh('while it gets what a package needs, it says so, and can be stopped', asyn
         // The first is never answered.
         if (asked++) await r.fulfill({ json: { packages: [], missing: [gone] } });
     });
-    await nodeHas(page, [{ cid, deps: [gone], kept: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
+    await nodeHas(page, [{ cid, deps: [gone], pinned: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
     await row(page, cid).click();
     const why = page.locator('#pside .note.bad').first();
     await expect(why).toContainText('Getting what it needs: …cccccccc');

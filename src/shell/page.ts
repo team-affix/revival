@@ -23,7 +23,7 @@ export interface Nav {
     activate(r: string): void;
     /** Opens belief sets beside the others, and works in the first. */
     show(names: string[]): void;
-    /** Asks the IPFS node what it keeps, and draws Revival again if that changed anything (unless `draw` is false). */
+    /** Asks the IPFS node for its packages, and draws Revival again if that changed anything (unless `draw` is false). */
     askNode(draw?: boolean): Promise<void>;
     /** Puts away the form that is open, before something else is shown in its place. What was typed in it is kept. */
     putFormAway(): void;

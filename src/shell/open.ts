@@ -3,7 +3,7 @@
 import { $, esc } from '../ui/html';
 import type { Acts, App } from './page';
 import { draftsArea, type Picker } from './picker';
-import { forgetDraft, keepDraft, keptDrafts, lastDraft } from './remembered';
+import { forgetDraft, rememberDraft, rememberedDrafts, lastDraft } from './remembered';
 import type { StartDraft } from './start';
 
 /** `write`: starts a theorem in the set being worked in. */
@@ -47,9 +47,9 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
         } catch (e) {
             noDrafts = (e as Error).message;
         }
-        const kept = keptDrafts();
-        const off = new Set([...kept.filter((k) => k.off).map((k) => k.path), ...paths()]);
-        const all = [...new Set([...inArea, ...kept].map((d) => d.path))].filter((p) => !off.has(p));
+        const remembered = rememberedDrafts();
+        const off = new Set([...remembered.filter((k) => k.off).map((k) => k.path), ...paths()]);
+        const all = [...new Set([...inArea, ...remembered].map((d) => d.path))].filter((p) => !off.has(p));
         const read = await Promise.allSettled(all.map((path) => host.open(path)));
         if (ask !== asked) return; // another drafts folder was chosen meanwhile
         listed = inArea;
@@ -59,7 +59,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
             const path = all[i]!;
             if (here.has(path)) return [];
             if (r.status === 'fulfilled') return [takeIn(r.value)];
-            if (kept.some((k) => k.path === path && k.sample)) {
+            if (remembered.some((k) => k.path === path && k.sample)) {
                 forgetDraft(path); // a copy of a sample, cleared away with the other temporary files
                 return [];
             }
@@ -84,7 +84,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
         for (const f of session.locals.values())
             add({ name: f.name, path: f.path, modules: session.modulesOf(f.name), error: f.lost });
         listed.forEach(add);
-        for (const { path, off } of keptDrafts())
+        for (const { path, off } of rememberedDrafts())
             if (off) add({ name: path.split(/[\\/]/).pop() || path, path, modules: [] });
         return [...out.values()];
     }
@@ -95,7 +95,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
     function show(names: string[], sample = false) {
         for (const n of names) {
             state.opened.add(n);
-            keepDraft(local(n).path, { off: false, ...(sample ? { sample } : {}) });
+            rememberDraft(local(n).path, { off: false, ...(sample ? { sample } : {}) });
         }
         for (const n of names) if (!session.open.includes(n)) session.open.push(n);
         refresh();
@@ -120,7 +120,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
         openStatus('Opening the samples…');
         try {
             // The copies made before, while they are there: what was written in them is in them.
-            const had = keptDrafts().filter((k) => k.sample);
+            const had = rememberedDrafts().filter((k) => k.sample);
             const again = await Promise.allSettled(had.map((k) => host.open(k.path)));
             const there = again.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
             if (there.length && there.length === had.length) return show(there.map(takeIn), true);
@@ -155,7 +155,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
     /** Takes a draft off the map, until it is opened again. Nothing on disk changes. */
     function closeSet(r: string) {
         nav.putFormAway();
-        keepDraft(local(r).path, { off: true });
+        rememberDraft(local(r).path, { off: true });
         state.opened.delete(r);
         session.open = session.open.filter((x) => x !== r);
         const [next] = writable();

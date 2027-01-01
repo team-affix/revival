@@ -15,7 +15,7 @@ import {
     fresh as test,
 } from './fixtures';
 
-/** Starts Revival again, with an IPFS node that keeps nothing: with no drafts, there is nothing for the map. */
+/** Starts Revival again, with an IPFS node that has nothing: with no drafts, there is nothing for the map. */
 async function nothing(page: Page) {
     await page.route('**/@revival/node', (r) =>
         r.fulfill({ json: { api: 'http://127.0.0.1:5001', version: '1.2.3', packages: [] } }),

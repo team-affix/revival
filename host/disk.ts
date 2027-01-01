@@ -106,11 +106,11 @@ function replaceFile(at: string, text: string): void {
 }
 
 /**
- * Keeps the "check" list of a package's unilog.json (what the unilog command checks) in step with its modules: a new
+ * Updates the "check" list of a package's unilog.json (what the unilog command checks) to go with its modules: a new
  * module file is added to it, unless a folder on the list holds it already, and a deleted one is taken off. A
  * package without a unilog.json, or with one Revival can't read, is left as it is.
  */
-function keepChecked(dir: string, file: string, added: boolean): void {
+function updateChecked(dir: string, file: string, added: boolean): void {
     const at = path.join(dir, 'unilog.json');
     let config: { check?: unknown };
     try {
@@ -154,12 +154,12 @@ export function writeModule(dir: string, file: string, text: string | null, was?
     if (was !== undefined && was !== now) throw new WriteConflict(file, now);
     if (text === null) {
         if (now !== null) fs.rmSync(at);
-        keepChecked(dir, file, false);
+        updateChecked(dir, file, false);
         return;
     }
     fs.mkdirSync(path.dirname(at), { recursive: true });
     replaceFile(at, text);
-    if (now === null) keepChecked(dir, file, true);
+    if (now === null) updateChecked(dir, file, true);
 }
 
 /**

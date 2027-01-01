@@ -39,7 +39,7 @@ export const LIMITS: Record<string, number> = { version: 5, 'pin/ls': 30, 'pin/a
 /** How long it may search the network for a package, in seconds, as for the dpm command. */
 const SEARCH = 120;
 
-/** DPM's Kubo client, with time limits, a way to stop it, and more to ask: what the node keeps (its pins). */
+/** DPM's Kubo client, with time limits, a way to stop it, and more to ask: what is pinned in the node. */
 class Node extends Kubo {
     /** Stops whatever is being asked, when whoever asked gives up. */
     signal?: AbortSignal;
@@ -226,7 +226,7 @@ let asking: { key: string; answer: Promise<NodeStatus>; waiting: number; stop: A
 const nodeChanged = () => (asking = undefined);
 
 /**
- * Whether the node answers, and the DPM packages it keeps: its pins, and what they depend on where the node has that
+ * Whether the node answers, and the DPM packages in it: those pinned, and what they depend on where the node has that
  * too (`dpm pack` pins a package, not its dependencies). Nothing is fetched from the network. When everyone who asked
  * has given up (`signal`), the node is asked no more.
  */
@@ -269,13 +269,13 @@ async function holds(kubo: Node): Promise<NodeStatus> {
     const found = new Map<string, NodePackage>();
     const unread: { cid: string; error: string }[] = [];
     await forEach(list, async (cid) => {
-        const kept = pins.has(cid);
+        const pinned = pins.has(cid);
         try {
             // Revival may have read a dependency from somewhere else: that the node has it, only the node can say.
             // If it can't be found there, the page shows it as missing.
-            if (!kept && !(await kubo.has(cid))) return;
+            if (!pinned && !(await kubo.has(cid))) return;
             const p = await packageOf(kubo, cid);
-            found.set(cid, { ...p, kept });
+            found.set(cid, { ...p, pinned });
             for (const dep of p.deps) {
                 if (listed.has(dep)) continue;
                 listed.add(dep);
@@ -283,7 +283,7 @@ async function holds(kubo: Node): Promise<NodeStatus> {
             }
         } catch (e) {
             const error = (e as Error).message;
-            // Kept, but not a DPM package: not Revival's business. Any other failure is said, and tried again next time.
+            // Pinned, but not a DPM package: not Revival's business. Any other failure is said, and tried again next time.
             if (e instanceof ManifestError || NOT_A_FOLDER.test(error)) notPackages.add(cid);
             else unread.push({ cid, error });
         }
@@ -346,11 +346,11 @@ const fromCopies = (kubo: Node, copies: Copies): FetchOptions => ({
 });
 
 /**
- * Keeps a package, with everything it depends on: the node pins them, so its garbage collection leaves them. Gives
+ * Pins a package in the node, with everything it depends on, so that its garbage collection leaves them. Gives
  * their CIDs. What the node lacks is fetched first, or taken from `copies`. If any of them can't be had, nothing is
  * pinned.
  */
-export async function keep(cid: string, copies: Copies = new Map(), signal?: AbortSignal): Promise<string[]> {
+export async function pin(cid: string, copies: Copies = new Map(), signal?: AbortSignal): Promise<string[]> {
     const kubo = node(signal);
     const tree = Object.keys((await fetchTree(kubo, [cid], fromCopies(kubo, copies))).packages);
     await kubo.pin(tree);
@@ -359,10 +359,10 @@ export async function keep(cid: string, copies: Copies = new Map(), signal?: Abo
 }
 
 /**
- * Stops keeping a package: only this one, not what it depends on, which others may need. The node still has it until
- * its garbage collection. One that isn't kept is left as it is.
+ * Unpins a package: only this one, not what it depends on, which others may need. The node still has it until
+ * its garbage collection. One that isn't pinned is left as it is.
  */
-export async function stopKeeping(cid: string, signal?: AbortSignal): Promise<void> {
+export async function unpin(cid: string, signal?: AbortSignal): Promise<void> {
     if (!isCid(cid)) throw new Error(`Not a CID: '${cid}'`);
     try {
         await node(signal).unpin(cid);

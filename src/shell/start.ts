@@ -16,7 +16,7 @@ export interface Start {
     drafts: StartDraft[];
     /** Why the drafts folder couldn't be read: it was moved, say. */
     draftsError?: string;
-    /** How the IPFS node is: not asked yet, answering, answering without listing what it keeps, or not answering. */
+    /** How the IPFS node is: not asked yet, answering, answering without listing its pins, or not answering. */
     node: 'asking' | 'ok' | 'unlisted' | 'silent';
     /** Where the node is, when that is known. */
     api?: string;
@@ -57,12 +57,12 @@ function draftsPart(s: Start): string {
 
 function nodePart(s: Start): string {
     if (s.node === 'asking') return note('Looking in your IPFS node…');
-    if (s.node === 'unlisted') return note("Your IPFS node answers, but doesn't let Revival list what it keeps.");
+    if (s.node === 'unlisted') return note("Your IPFS node answers, but doesn't let Revival list its pins.");
     if (s.node === 'silent')
         return note(
-            `No IPFS node answers${s.api ? ` at <code>${esc(s.api)}</code>` : ''}. Start it, and the packages it keeps show here.`,
+            `No IPFS node answers${s.api ? ` at <code>${esc(s.api)}</code>` : ''}. Start it, and the packages pinned in it show here.`,
         );
-    return note('Your IPFS node keeps no packages yet.');
+    return note('No packages are pinned in your IPFS node yet.');
 }
 
 export function startScreen(s: Start): string {

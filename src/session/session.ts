@@ -99,7 +99,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
 
     /** What a package's dpm.json says it depends on, whether or not Revival has it. */
     const wants = (n: string) => (isLocal(n) ? local(n).deps : published(n).deps);
-    /** What it depends on, of the packages Revival has: a node can keep a package without what it depends on. */
+    /** What it depends on, of the packages Revival has: a node can have a package without what it depends on. */
     const depsOf = (n: string) => wants(n).filter(known);
     /** The packages in a tree: the package and everything it depends on, transitively. */
     function treeOf(root: string): string[] {
@@ -340,7 +340,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     let asks = 0;
     let heard = 0;
     /**
-     * Asks the node what it keeps. Its packages take the place of those it had before: one it no longer has goes, unless
+     * Asks the node for its packages. Its packages take the place of those it had before: one it no longer has goes, unless
      * it is in an opened folder, came with the samples, or is being looked at (`looking`), with what they depend on.
      * When the node can't say, nothing goes. Whether anything changed.
      */
@@ -374,7 +374,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     }
     /** What a node said, to tell whether it says something else. */
     const said = (n: NodeStatus) =>
-        JSON.stringify([n.api, !n.error, n.unlisted, n.unread, n.packages.map((p) => [p.cid, p.kept])]);
+        JSON.stringify([n.api, !n.error, n.unlisted, n.unread, n.packages.map((p) => [p.cid, p.pinned])]);
     /** Whether the node answers now. Whether that changed since it was last asked. */
     async function ping(): Promise<boolean> {
         const was = session.link;

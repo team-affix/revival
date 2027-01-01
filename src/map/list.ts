@@ -20,8 +20,8 @@ export interface ListBox {
     draft?: boolean;
     /** How many theorems it holds, once they are counted. */
     count?: number;
-    /** Whether the node keeps it, and the open drafts that use it: a package's only. */
-    kept?: boolean;
+    /** Whether it is pinned in the node, and the open drafts that use it: a package's only. */
+    pinned?: boolean;
     usedBy?: string[];
     /** It doesn't check, or can't be read: why, in a few words. */
     trouble?: string;
@@ -47,7 +47,7 @@ export interface MapList {
     allOpen: boolean;
     /** Whether a module can be added to the current draft. */
     canAdd: boolean;
-    /** The packages the node keeps that couldn't be read, and why. */
+    /** The packages in the node that couldn't be read, and why. */
     unread?: { cid: string; error: string }[];
     /** Why the drafts folder couldn't be read, so that the drafts in it aren't here. */
     noDrafts?: string;
@@ -111,13 +111,13 @@ export function rowsHtml(v: MapList, typed = ''): string {
             const more = [
                 b.nickname ? cidHtml(b) : '',
                 esc(b.modules.join(', ') || 'no modules'),
-                b.kept === false ? 'not kept' : '',
+                b.pinned === false ? 'not pinned' : '',
             ];
             return rowHtml({
                 act: 'box-go',
                 data: { box: pkgKey(b.id) },
                 on: isBox(b.id),
-                tip: badgesOf(b.kept, b.usedBy ?? [])
+                tip: badgesOf(b.pinned, b.usedBy ?? [])
                     .map((x) => x.text)
                     .join(', '),
                 html: `${dot(b.color)}<span class="ml-name">${nameHtml(b)}<small>${more.filter(Boolean).join(' · ')}</small></span>${troubleHtml(b)}`,
@@ -306,7 +306,7 @@ export function createMapList({ app, state, data }: MapContext): Part {
                 const needs = packages.lacking(cid);
                 return {
                     ...box(cid),
-                    kept: packages.keptOf(cid),
+                    pinned: packages.pinnedOf(cid),
                     usedBy: trees.flatMap(([id, tree]) => (tree.has(cid) ? [id] : [])),
                     trouble: needs.length ? `It needs ${needs.map(shortCid).join(', ')}, which isn't here` : undefined,
                 };
