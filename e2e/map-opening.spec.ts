@@ -64,6 +64,32 @@ test('the first screen lists the drafts in the drafts folder, and opens one', as
     await expect(page.locator('#start')).toBeHidden();
 });
 
+test('+ New theorem with nothing open starts a draft, keeps what was typed, and goes on to writing', async ({
+    page,
+}) => {
+    const area = inHome('drafts');
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#form h2')).toHaveText('New draft');
+    await page.fill('#k-name', 'first-thoughts');
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#k-name')).toHaveValue('first-thoughts');
+    await chooseArea(page, area);
+    await page.locator('#k-add').click();
+    // It has no modules yet: the first theorem makes one, named after the draft unless it is changed.
+    await expect(page.locator('#form h2')).toHaveText('New theorem in first-thoughts');
+    await expect(page.locator('#f-module')).toHaveValue('FirstThoughts');
+    // The draft's name shows the draft. What was typed is kept, and is there again.
+    await page.fill('#f-name', 'notes');
+    await setPanel(page);
+    await expect(page.locator('#pside [data-act="pack"]')).toBeVisible();
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#f-name')).toHaveValue('notes');
+    // And so does it with nothing typed.
+    await page.fill('#f-name', '');
+    await setPanel(page);
+    await expect(page.locator('#pside [data-act="pack"]')).toBeVisible();
+});
+
 test('opens a package folder, chosen with the folder picker, with what it depends on', async ({ page }) => {
     const mine = sampleInHome('my-beliefs');
     await openFolder(page, mine);
