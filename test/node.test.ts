@@ -481,6 +481,14 @@ describe.runIf(hasKubo())('with a real node', () => {
             expect(got.packages.map((p) => p.cid).sort()).toEqual([base, high].sort());
         });
 
+        it('says the same of a package the node has only part of', async () => {
+            const part = await make({ 'Part.ul': 'p : good ex;\n' });
+            real.ipfs('pin', 'rm', part);
+            real.ipfs('block', 'rm', real.ipfs('resolve', '-r', `/ipfs/${part}/Part.ul`).replace('/ipfs/', ''));
+            expect(await getTree(part)).toEqual({ packages: [], missing: [part], why: {} });
+            expect((await status([part])).packages.map((p) => p.cid)).not.toContain(part);
+        });
+
         it('says each as it comes, whatever takes long, and looks once for what two ask for', async () => {
             let release: () => void = () => undefined;
             const held = new Promise<void>((resolve) => (release = resolve));
