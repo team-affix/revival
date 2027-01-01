@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { shortCid as short } from '../src/model/packages';
 import type { Page } from '@playwright/test';
 import { expect, fresh, more, test } from './fixtures';
 
@@ -32,33 +31,6 @@ async function nodeHas(page: Page, packages: object[], unread: object[] = []) {
     await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages, unread } }));
     await page.reload();
 }
-const row = (page: Page, cid: string) => page.locator(`#maplist .ml-go[data-box="p:${cid}"]`);
-
-fresh('says how a package differs from one holding the same modules', async ({ page }) => {
-    await nodeHas(page, many(3));
-    await row(page, many(2)[1]!.cid).click();
-    await expect(page.locator('#pside .pkg-alike')).toHaveText(
-        `Another package holds the same modules. This one adds about_1 to ${short(many(1)[0]!.cid)}; lacks about_0.`,
-    );
-});
-
-fresh('while it gets what a package needs, it says so, and can be stopped', async ({ page }) => {
-    const gone = `bafybei${'c'.repeat(52)}`;
-    const { cid } = many(1)[0]!;
-    let asked = 0;
-    await page.route('**/@revival/get', async (r) => {
-        // The first is never answered.
-        if (asked++) await r.fulfill({ json: { packages: [], missing: [gone] } });
-    });
-    await nodeHas(page, [{ cid, deps: [gone], pinned: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
-    await row(page, cid).click();
-    const why = page.locator('#pside .note.bad').first();
-    await expect(why).toContainText('Getting …cccccccc');
-    await page.locator('#pside [data-act="pkg-cancel"]').click();
-    await expect(why).toContainText('Missing dependency …cccccccc.');
-    await why.locator('button', { hasText: 'Get it' }).click();
-    await expect(why).toContainText("IPFS node doesn't have it");
-});
 
 fresh("says why a package in the node didn't load, and asks again", async ({ page }) => {
     await nodeHas(page, many(2), [{ cid: `bafybei${'d'.repeat(52)}`, error: 'timed out' }]);

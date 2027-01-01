@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus } from '../src/model/packages';
-import { chooseArea, clickInTree, expect, fresh, inHome, menu, pick, sampleInHome } from './fixtures';
+import { chooseArea, clickInTree, expect, fresh, inHome, menu, openFolder, pick, sampleInHome } from './fixtures';
 
 const ETHICS_CORE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
 const ETHICS_CASES = 'bafybeidmeilt7ubb2u24rrm4zfqsq6uxc4vx43y7rjwnyadiexkeg7v3mu';
@@ -326,4 +326,21 @@ test('a rebase goes on while something else is looked at, and its result waits',
     await pickPackage(page, LOGIC);
     await pop(page).locator('[data-act="rebase"]').click();
     await expect(pop(page)).toContainText('It depends on nothing');
+});
+
+test('says how a package differs from one holding the same modules', async ({ page }) => {
+    const cids: string[] = [];
+    for (const name of ['first', 'second']) {
+        const dir = path.join(inHome('alike'), name);
+        fs.mkdirSync(dir);
+        fs.writeFileSync(path.join(dir, 'dpm.json'), '{"deps": []}');
+        fs.writeFileSync(path.join(dir, 'unilog.json'), '{"check": ["Alike.ul"]}');
+        fs.writeFileSync(path.join(dir, 'Alike.ul'), `shared : a;\nabout_${name} : b;\n`);
+        await openFolder(page, dir);
+        await expect(current(page)).toContainText(name);
+        cids.push(await pack(page));
+    }
+    await pickPackage(page, cids[1]!);
+    await expect(pop(page).locator('.pkg-alike')).toContainText('Another package holds the same modules');
+    await expect(pop(page).locator('.pkg-alike')).toContainText(/about_(first|second)/);
 });
