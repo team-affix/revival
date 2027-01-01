@@ -59,7 +59,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         node: null as NodeStatus | null, // the IPFS node, once asked
         link: null as NodeLink | null, // whether it answered when last checked: the footer
         /** Told when what is needed may have changed. `again`: what couldn't be had before may be there now. */
-        needs: (_again: boolean): void => undefined,
+        needs: (() => undefined) as (again: boolean) => void,
         packed: new Map<string, string>(), // folder -> the CID it was packed as, until it changes
     };
     const byName = new Map<string, Package>();
@@ -120,7 +120,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
             ? localPath(file)
             : isLocal(name)
               ? `${name}/${localPath(file)}`
-              : `deps/${cidOf(name)}/${localPath(file)}`;
+              : `${shortCid(name)}/${localPath(file)}`;
     };
     // A package has no name of its own, only its CID, so Revival shows it by its CID, with the modules it holds
     // beside it. An open folder isn't published, so it has no CID yet: its folder name stands for it.
@@ -246,6 +246,15 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         const load = loadTree(r, { [at]: text });
         const caused = causedBy(onDisk(r), load, at);
         if (!caused) return { load };
+        // While a package it depends on isn't here, what imports that can't be checked: this is no reason to refuse a
+        // change to a module that imported it already.
+        const gone = notFound(caused);
+        const lacks = gone ? [...new Set(treeOf(r).flatMap(wants))].filter((c) => !known(c)) : [];
+        if (gone && lacks.length) {
+            if (notFound(onDisk(r).failed.get(at)) === gone) return { load };
+            const which = `${lacks.map(shortCid).join(', ')} ${lacks.length === 1 ? 'is' : 'are'} unavailable`;
+            return { load, problem: `Module ${gone} not found: ${which}.` };
+        }
         return { load, problem: caused.file === at ? clean(caused.message) : problemText(caused, relFile) };
     }
     /**
@@ -429,6 +438,9 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     });
 }
 export type Session = ReturnType<typeof createSession>;
+
+/** The module Unilog looked for in vain, if that is the problem. */
+const notFound = (p?: Unilog.Problem) => /^Module (\S+) not found/.exec(clean(p?.message ?? ''))?.[1];
 
 /** What is shown while nothing is open: no packages, no theorems. */
 const nothing = (): Load => ({
