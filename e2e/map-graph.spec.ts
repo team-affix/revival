@@ -134,6 +134,88 @@ test('moving and zooming the map picks and opens nothing; two clicks on a box op
     await expect(box(page, 'p:kant-vs-mill')).toHaveClass(/\bopen\b/);
 });
 
+test('a circle goes where it is dragged, what is linked to it comes along, and it stays there', async ({ page }) => {
+    await closeAll(page);
+    const spotOf = async (key: string) => {
+        const [x, y] = (await box(page, key).evaluate((e: HTMLElement) => e.style.transform))
+            .match(/-?[\d.]+(?=px)/g)!
+            .map(Number);
+        return { x: x!, y: y! };
+    };
+    const drag = async (key: string, x: number, y: number) => {
+        const r = (await face(page, key).boundingBox())!;
+        const from = { x: r.x + r.width / 2, y: r.y + 12 };
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(from.x + x, from.y + y, { steps: 6 });
+        await page.mouse.up();
+    };
+    const linked = (
+        await page.locator('#map .a-package').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key!))
+    ).filter((k) => k !== 'p:my-beliefs');
+    const was = await spotOf('p:my-beliefs');
+    const before = await Promise.all(linked.map(spotOf));
+    await drag('p:my-beliefs', -90, 60);
+    const now = await spotOf('p:my-beliefs');
+    expect(now.x).toBeLessThan(was.x - 60);
+    expect(now.y).toBeGreaterThan(was.y + 40);
+    const after = await Promise.all(linked.map(spotOf));
+    expect(after.some((p, i) => p.x < before[i]!.x - 15 && p.y > before[i]!.y + 10)).toBe(true);
+    await expect(page.locator('#map .sel, #map .map-box.open')).toHaveCount(0);
+
+    await toggle(page, 'p:my-beliefs').click();
+    await expect(face(page, 'm:my-beliefs::Trolley')).toBeInViewport();
+    const module = await spotOf('m:my-beliefs::Trolley');
+    await drag('m:my-beliefs::Trolley', 50, 40);
+    await expect
+        .poll(async () => JSON.stringify(await spotOf('m:my-beliefs::Trolley')))
+        .not.toBe(JSON.stringify(module));
+    await expect(page.locator('#map .sel')).toHaveCount(0);
+
+    await page.reload();
+    await act(page, { act: 'open-samples' });
+    await expect(box(page, 'p:my-beliefs')).toBeVisible();
+    await closeAll(page);
+    await expect.poll(() => spotOf('p:my-beliefs')).toEqual({ x: Math.round(now.x), y: Math.round(now.y) });
+});
+
+test('a right-click, a long press and the Menu key say what they are on', async ({ page }) => {
+    const menu = page.locator('#menu');
+    const shut = async () => {
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+    };
+    await theorem(page, 'Beliefs.lie_harms').click({ button: 'right' });
+    await expect(menu).toBeVisible();
+    await expect(page.locator('#map .sel')).toHaveCount(0);
+    await shut();
+    // Inside a module, where there is nothing: both can be created there.
+    const blob = (await box(page, 'm:my-beliefs::Beliefs').boundingBox())!;
+    await page.mouse.click(blob.x + blob.width / 2, blob.y + blob.height - 4, { button: 'right' });
+    await expect(menu).toContainText('Create theorem under this');
+    await expect(menu).toContainText('Create module under this');
+    await shut();
+    await face(page, 'p:my-beliefs').focus();
+    await page.keyboard.press('Shift+F10');
+    await expect(menu).toContainText('Create module under this');
+    await expect(menu).not.toContainText('Create theorem under this');
+    await shut();
+    await expect(face(page, 'p:my-beliefs')).toBeFocused();
+    // A finger that stays, on nothing.
+    const r = (await page.locator('#map').boundingBox())!;
+    const finger = {
+        pointerId: 7,
+        pointerType: 'touch',
+        bubbles: true,
+        clientX: r.x + r.width - 12,
+        clientY: r.y + 12,
+    };
+    await page.locator('#map').dispatchEvent('pointerdown', finger);
+    await expect(menu).toContainText('New draft');
+    await page.locator('#map').dispatchEvent('pointerup', finger);
+    await expect(menu).toBeVisible();
+});
+
 test('a box drawn with Shift picks the theorems in it, and Shift and a click adds one', async ({ page }) => {
     const [a, b] = await Promise.all(
         ['Beliefs.lie_harms', 'Beliefs.honesty_matters'].map((n) => theorem(page, n).boundingBox()),

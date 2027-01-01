@@ -40,10 +40,37 @@ export interface Arrow {
 export const DOT = 10;
 /** Circles grow with what is in them: by area, or a large one would hide the rest. */
 export const sizeOf = (p: PackageBox) => 22 + Math.min(30, Math.sqrt(p.count) * 3.4);
-export const sizeOfModule = (m: ModuleBox) => 14 + Math.min(20, Math.sqrt(m.count) * 2.4);
+export const sizeOfModule = (m: ModuleBox, p: PackageBox) => 14 + Math.min(20, Math.sqrt(countOf(m, p)) * 2.4);
 /** The widest a name is drawn, and the line under it. A longer one is cut short. */
 export const WIDEST = { package: 190, module: 180, theorem: 220 };
 const nameOf = (p: PackageBox) => p.nickname ?? p.title;
+
+/** Which modules are in a package and in each of its modules, and how many theorems are in each, with those. */
+const nests = new WeakMap<PackageBox, { in: Map<Key, ModuleBox[]>; up: Map<Key, Key>; count: Map<Key, number> }>();
+function nestOf(p: PackageBox) {
+    let nest = nests.get(p);
+    if (nest) return nest;
+    nests.set(p, (nest = { in: new Map(), up: new Map(), count: new Map() }));
+    for (const m of p.modules) {
+        const up = m.parent ?? p.key;
+        nest.up.set(m.key, up);
+        (nest.in.get(up) ?? nest.in.set(up, []).get(up)!).push(m);
+    }
+    for (const m of p.modules)
+        for (let k: Key | undefined = m.key; k; k = nest.up.get(k))
+            nest.count.set(k, (nest.count.get(k) ?? 0) + m.count);
+    return nest;
+}
+/** The modules right in a package, or in a module. */
+export const modulesIn = (key: Key, p: PackageBox) => nestOf(p).in.get(key) ?? [];
+/** How many theorems are in a module, with those of the modules in it. */
+export const countOf = (m: ModuleBox, p: PackageBox) => nestOf(p).count.get(m.key)!;
+/** A module's name as it is written in what it is in: Ethics.Core is Core in Ethics. */
+export const nameIn = (m: ModuleBox) =>
+    m.parent ? m.name.slice((parseKey(m.parent) as { name: string }).name.length + 1) : m.name;
+/** Whether an open module says something: that it has no theorems, or that they can't be read. */
+export const moduleHasNote = (m: ModuleBox, p: PackageBox) =>
+    !m.theorems.length && (m.count > 0 || !modulesIn(m.key, p).length);
 /** What an open one says, besides what is in it: why a package can't be read, or what is wrong with a draft. */
 export const hasNote = (p: PackageBox) => p.read.k !== 'ok' || !!p.problem || !!p.lost;
 
@@ -405,6 +432,8 @@ interface Inside {
     r: number;
     room: Room;
     note?: number;
+    /** Of the modules in it, the open ones. */
+    open?: Map<Key, Inside>;
 }
 
 export class MapLayout {
@@ -414,6 +443,8 @@ export class MapLayout {
     readonly put = new Set<Key>();
     /** Where a module or a theorem was last, from the middle of what it is in. */
     private readonly inner = new Map<Key, Spot>();
+    /** Where everything was the last time. */
+    private places: ReadonlyMap<Key, Place> = new Map();
     /** Worked out already: what is in something, while nothing in it changes. */
     private readonly known = new Map<Key, { what: string; inside: Inside }>();
 
@@ -432,7 +463,7 @@ export class MapLayout {
         this.findBase(packages);
         const order = [...open];
         const first = (p: PackageBox) => order.indexOf(p.key);
-        const insides = new Map<Key, { inside: Inside; modules: Map<Key, Inside> }>();
+        const insides = new Map<Key, Inside>();
         const bodies = new Map<Key, Body>();
         for (const p of packages)
             bodies.set(p.key, {
@@ -444,58 +475,46 @@ export class MapLayout {
         for (const p of packages.filter((p) => p.open).sort((a, b) => first(a) - first(b))) {
             const got = this.packageInside(p);
             insides.set(p.key, got);
-            Object.assign(bodies.get(p.key)!, { room: got.inside.room, r: got.inside.r });
+            Object.assign(bodies.get(p.key)!, { room: got.room, r: got.r });
             if (!at) makeRoom([...bodies.values()], bodies.get(p.key)!);
         }
         if (!at) untangle(packages, bodies, this.put);
         const out = new Map<Key, Place>();
         const put = (place: Place) => out.set(place.key, place);
+        /** What is in something open, whose middle is `at`. */
+        const fill = (up: Key, pkg: PackageBox, inside: Inside, at: Spot, module?: ModuleBox) => {
+            const mid = (key: Key) => {
+                const s = inside.spots.get(key)!;
+                return { x: at.x + s.x, y: at.y + s.y };
+            };
+            for (const theorem of module?.theorems ?? []) {
+                const { key } = theorem;
+                put({ ...mid(key), room: theoremRoom(theorem), key, up, open: false, pkg, module, theorem, r: DOT });
+            }
+            for (const m of modulesIn(up, pkg)) {
+                const own = inside.open?.get(m.key);
+                const spot = mid(m.key);
+                put({
+                    ...spot,
+                    room: own?.room ?? moduleRoom(m, pkg),
+                    key: m.key,
+                    up,
+                    open: m.open,
+                    pkg,
+                    module: m,
+                    r: own?.r ?? sizeOfModule(m, pkg),
+                    note: own?.note,
+                });
+                if (own) fill(m.key, pkg, own, spot, m);
+            }
+        };
         for (const pkg of packages) {
             const { x, y, room } = bodies.get(pkg.key)!;
             const got = insides.get(pkg.key);
-            put({
-                x,
-                y,
-                room,
-                key: pkg.key,
-                open: pkg.open,
-                pkg,
-                r: got?.inside.r ?? sizeOf(pkg),
-                note: got?.inside.note,
-            });
-            if (!got) continue;
-            for (const module of pkg.modules) {
-                const s = got.inside.spots.get(module.key)!;
-                const own = got.modules.get(module.key);
-                const mid = { x: x + s.x, y: y + s.y };
-                put({
-                    ...mid,
-                    room: own?.room ?? moduleRoom(module),
-                    key: module.key,
-                    up: pkg.key,
-                    open: module.open,
-                    pkg,
-                    module,
-                    r: own?.r ?? sizeOfModule(module),
-                    note: own?.note,
-                });
-                for (const theorem of own ? module.theorems : []) {
-                    const t = own!.spots.get(theorem.key)!;
-                    put({
-                        x: mid.x + t.x,
-                        y: mid.y + t.y,
-                        room: theoremRoom(theorem),
-                        key: theorem.key,
-                        up: module.key,
-                        open: false,
-                        pkg,
-                        module,
-                        theorem,
-                        r: DOT,
-                    });
-                }
-            }
+            put({ x, y, room, key: pkg.key, open: pkg.open, pkg, r: got?.r ?? sizeOf(pkg), note: got?.note });
+            if (got) fill(pkg.key, pkg, got, { x, y });
         }
+        this.places = out;
         this.turnInside(out);
         return out;
     }
@@ -513,13 +532,11 @@ export class MapLayout {
             const modules = all.filter((p) => p.up === box.key);
             const round = modules.filter((p) => p.open);
             if (modules.length < 2 || !round.length) continue;
+            /** Which of the modules this is in, if any. */
             const holder = (k: Key) => {
-                const p = places.get(k)!;
-                return p.up === box.key
-                    ? p
-                    : p.theorem && places.get(p.up!)!.up === box.key
-                      ? places.get(p.up!)!
-                      : null;
+                let p = places.get(k);
+                while (p && p.up !== box.key) p = p.up && places.get(p.up);
+                return p ?? null;
             };
             const ends = arrows.flatMap(({ from, to }) => {
                 const [a, b] = [holder(from), holder(to)];
@@ -583,7 +600,7 @@ export class MapLayout {
             for (const m of modules) {
                 const by = { x: spots.get(m)!.x - m.x, y: spots.get(m)!.y - m.y };
                 for (const p of m.open ? all : [m])
-                    if (p === m || p.up === m.key) {
+                    if (holder(p.key) === m) {
                         p.x += by.x;
                         p.y += by.y;
                     }
@@ -624,28 +641,60 @@ export class MapLayout {
         for (const b of bodies) this.base.set(b.key, whole(b));
     }
 
-    private packageInside(p: PackageBox): { inside: Inside; modules: Map<Key, Inside> } {
-        const modules = new Map<Key, Inside>();
-        for (const m of p.modules) if (m.open) modules.set(m.key, this.moduleInside(m, p));
+    private packageInside(p: PackageBox): Inside {
+        const note = hasNote(p) ? { w: 220, h: 54 } : p.modules.length ? null : { w: 160, h: 20 };
+        return this.inside(p.key, p, [], 8, note, nameOf(p).length * 8.6);
+    }
+    private moduleInside(m: ModuleBox, p: PackageBox): Inside {
+        const note = moduleHasNote(m, p) ? { w: 190, h: 20 } : null;
+        return this.inside(m.key, p, m.theorems, 9, note, nameIn(m).length * 7.6);
+    }
+    /** What is in something open: theorems, and modules. */
+    private inside(
+        key: Key,
+        p: PackageBox,
+        theorems: TheoremBox[],
+        pad: number,
+        note: { w: number; h: number } | null,
+        title: number,
+    ): Inside {
+        const modules = modulesIn(key, p);
+        const open = new Map<Key, Inside>();
+        for (const m of modules) if (m.open) open.set(m.key, this.moduleInside(m, p));
         const what = JSON.stringify([
-            hasNote(p),
-            p.modules.map((m) => [m.key, m.count, m.open, m.imports, m.open && this.known.get(m.key)?.what]),
+            note,
+            theorems.map((t) => [t.key, t.uses]),
+            modules.map((m) => [m.key, countOf(m, p), m.imports, m.open && this.known.get(m.key)?.what]),
         ]);
-        const inside = this.remember(p.key, what, () => {
+        return this.remember(key, what, () => {
+            /** What is linked to something in one of the modules is linked to that one here. */
+            const here = (k: Key): Key => {
+                if (!modules.length || parseKey(k).pkg !== p.pkg) return k;
+                let at: Key | undefined = k.startsWith('t:') ? moduleOf(k) : k;
+                while (at && at !== key && nestOf(p).up.get(at) !== key) at = nestOf(p).up.get(at);
+                return at && at !== key ? at : k;
+            };
+            const links = [
+                ...theorems.map((t): [Key, Key[]] => [t.key, t.uses.map(here)]),
+                ...modules.map((m): [Key, Key[]] => [m.key, m.imports.map(here)]),
+            ];
             // As with packages: places for all of them closed, and then room made for what is open.
             const spots = this.find(
-                p.modules.map((m) => ({ key: m.key, x: 0, y: 0, room: moduleRoom(m), r: sizeOfModule(m) })),
-                p.modules.map((m) => [m.key, m.imports]),
-                82,
-                10,
+                [
+                    ...theorems.map((t) => ({ key: t.key, x: 0, y: 0, room: theoremRoom(t), r: DOT })),
+                    ...modules.map((m) => ({ key: m.key, x: 0, y: 0, room: moduleRoom(m, p), r: sizeOfModule(m, p) })),
+                ],
+                links,
+                theorems.length ? 50 : 82,
+                theorems.length ? 5 : 10,
             );
-            const grown = spots.filter((b) => modules.has(b.key));
+            const grown = spots.filter((b) => open.has(b.key));
             for (const g of grown) {
-                const own = modules.get(g.key)!;
+                const own = open.get(g.key)!;
                 const more = own.r - g.r;
                 Object.assign(g, { r: own.r, room: own.room, round: true });
                 // Where somebody put it, it stays.
-                if (this.moved.has(p.key)) continue;
+                if (this.moved.has(key)) continue;
                 for (const b of spots) {
                     const d = Math.hypot(b.x - g.x, b.y - g.y);
                     if (b === g || !d) continue;
@@ -653,23 +702,12 @@ export class MapLayout {
                     b.y += ((b.y - g.y) / d) * more;
                 }
             }
-            if (this.moved.has(p.key)) clear(spots, 10);
-            else if (grown.length) gather(spots, 7);
-            const note = hasNote(p) ? { w: 220, h: 54 } : spots.length ? null : { w: 160, h: 20 };
-            return smallestTurn(spots, (at) => around(at, 8, note, nameOf(p).length * 8.6), !this.moved.has(p.key));
-        });
-        return { inside, modules };
-    }
-    private moduleInside(m: ModuleBox, p: PackageBox): Inside {
-        const what = JSON.stringify([m.theorems.map((t) => [t.key, t.uses]), p.read.k]);
-        return this.remember(m.key, what, () => {
-            const spots = this.find(
-                m.theorems.map((t) => ({ key: t.key, x: 0, y: 0, room: theoremRoom(t), r: DOT })),
-                m.theorems.map((t) => [t.key, t.uses]),
-                50,
-                5,
-            );
-            return around(spots, 9, spots.length ? null : { w: 190, h: 20 }, m.name.length * 7.6);
+            if (modules.length && this.moved.has(key)) clear(spots, 10);
+            // Theorems stay by what they are linked to, or their arrows would go round what is open.
+            else if (grown.length)
+                gather(spots, 7, theorems.length ? pullsOf(links, new Map(spots.map((b) => [b.key, b]))) : []);
+            const turned = smallestTurn(spots, (at) => around(at, pad, note, title), !this.moved.has(key));
+            return { ...turned, open };
         });
     }
     private remember(key: Key, what: string, make: () => Inside): Inside {
@@ -684,9 +722,9 @@ export class MapLayout {
     /** Places inside something, each thing where it was before if it was there. */
     private find(bodies: Body[], links: [Key, Key[]][], apart: number, gap: number): Body[] {
         const fresh = bodies.filter((b) => !this.inner.has(b.key)).length;
-        const keep = fresh <= bodies.length / 2;
+        const mostly = fresh <= bodies.length / 2;
         for (const [i, b] of bodies.entries()) {
-            const was = keep ? this.inner.get(b.key) : undefined;
+            const was = mostly ? this.inner.get(b.key) : undefined;
             const [dx, dy] = scatter(b.key);
             const far = apart * 0.5 * Math.sqrt(i);
             Object.assign(
@@ -698,8 +736,8 @@ export class MapLayout {
         }
         const by = new Map(bodies.map((b) => [b.key, b]));
         const pulls = pullsOf(links, by);
-        if (fresh) settle(bodies, pulls, apart, 1, !keep);
-        if (fresh && !keep) gather(bodies, gap, pulls);
+        if (fresh) settle(bodies, pulls, apart, 1, !mostly);
+        if (fresh && !mostly) gather(bodies, gap, pulls);
         for (const b of bodies) {
             this.inner.set(b.key, { x: b.x, y: b.y });
             b.fixed = false;
@@ -719,11 +757,11 @@ export class MapLayout {
             round: p.open && !!p.up,
             fixed: p.key === key,
         }));
-        this.moved.add(boxOf(key)!);
         const at = siblings.find((p) => p.key === key)!;
+        this.moved.add(at.up!);
         follow(bodies, arrows, key, { x: at.x + by.x, y: at.y + by.y }, key.startsWith('t:') ? 3 : 8);
         for (const b of bodies) this.inner.set(b.key, { x: b.x, y: b.y });
-        for (let k = boxOf(key); k; k = boxOf(k)) this.known.delete(k);
+        for (let k = at.up; k; k = this.places.get(k)?.up) this.known.delete(k);
     }
     /** Where packages go while one of them is dragged to `to`. */
     drag(key: Key, to: Spot, shown: Place[], arrows: Arrow[]): Map<Key, Spot> {
@@ -740,7 +778,7 @@ export class MapLayout {
         return new Map(bodies.map((b) => [b.key, { x: b.x, y: b.y }]));
     }
     /** What was dragged, `key`, stays: each package by as much as it moved on the map, and clear of each other. */
-    keep(key: Key, was: ReadonlyMap<Key, Spot>, now: ReadonlyMap<Key, Spot>): void {
+    drop(key: Key, was: ReadonlyMap<Key, Spot>, now: ReadonlyMap<Key, Spot>): void {
         this.put.add(key);
         const bodies = this.shown.map((p): Body => {
             const [b, from, to] = [this.base.get(p.key)!, was.get(p.key), now.get(p.key)];
@@ -927,9 +965,9 @@ function closedRoom(p: PackageBox): Room {
         2;
     return { x0: -Math.max(w, r + 9), x1: Math.max(w, r + 9), y0: -r - 9, y1: r + 50 };
 }
-function moduleRoom(m: ModuleBox): Room {
-    const r = sizeOfModule(m);
-    const w = Math.min(WIDEST.module, m.name.length * 7) / 2 + 6;
+function moduleRoom(m: ModuleBox, p: PackageBox): Room {
+    const r = sizeOfModule(m, p);
+    const w = Math.min(WIDEST.module, nameIn(m).length * 7) / 2 + 6;
     return { x0: -Math.max(w, r + 4), x1: Math.max(w, r + 4), y0: -r - 4, y1: r + 29 };
 }
 function theoremRoom(t: TheoremBox): Room {
@@ -969,6 +1007,8 @@ export function bendClear(arrows: Arrow[], places: ReadonlyMap<Key, Place>): voi
         const [a, b] = [places.get(arrow.from)!, places.get(arrow.to)!];
         const long = Math.hypot(a.x - b.x, a.y - b.y);
         const steps = Math.min(60, Math.ceil(long / 14));
+        // What both ends are in: the arrow stays in it, if it can.
+        const both = opened.filter((p) => isIn(a.key, p.key) && isIn(b.key, p.key)).at(-1);
         const others = opened.filter((p) => ![a.key, b.key].some((k) => p.up === k || isIn(k, p.key)));
         let least = Infinity;
         for (const bend of BENDS) {
@@ -976,6 +1016,7 @@ export function bendClear(arrows: Arrow[], places: ReadonlyMap<Key, Place>): voi
             let cost = bend * bend * 3 * Math.min(2, Math.max(0.5, long / 300)) + (bend < 0 ? 0.005 : 0);
             for (let s = 1; s < steps && cost < least; s++) {
                 const { x, y } = onCurve(a, b, bend, s / steps);
+                if (both && Math.hypot(x - both.x, y - both.y) > both.r) cost += 0.5;
                 for (const p of others) {
                     const d = Math.hypot(x - p.x, y - p.y);
                     if (d < p.r + 5) cost += 20 + (p.r - d) / 20;
@@ -1012,7 +1053,7 @@ export function arrowsOf(places: ReadonlyMap<Key, Place>): Arrow[] {
     for (const { key, theorem, module, pkg } of places.values()) {
         for (const u of theorem?.uses ?? []) {
             tie(key, u);
-            join(module!.key, boxOf(u)!);
+            join(module!.key, moduleOf(u));
             join(pkg.key, pkgKey(parseKey(u).pkg));
         }
     }
@@ -1021,7 +1062,7 @@ export function arrowsOf(places: ReadonlyMap<Key, Place>): Arrow[] {
         if (p.module) continue;
         for (const m of p.pkg.modules)
             for (const i of m.imports) {
-                if (!joined.has(`${m.key}>${i}`)) tie(p.open ? m.key : p.key, i);
+                if (!joined.has(`${m.key}>${i}`)) tie(standsFor(places, m.key)!, i);
                 join(p.key, pkgKey(parseKey(i).pkg));
             }
     }
@@ -1030,15 +1071,17 @@ export function arrowsOf(places: ReadonlyMap<Key, Place>): Arrow[] {
     return [...out.values()];
 }
 
-/** The box a theorem's or a module's is in. */
-function boxOf(key: Key): Key | undefined {
-    const at = parseKey(key);
-    if (at.k === 'p') return undefined;
-    return at.k === 'm' ? pkgKey(at.pkg) : modKey(at.pkg, at.name.slice(0, at.name.lastIndexOf('.')));
+/** The module a theorem is in. */
+function moduleOf(theorem: Key): Key {
+    const at = parseKey(theorem) as { pkg: string; name: string };
+    return modKey(at.pkg, at.name.slice(0, at.name.lastIndexOf('.')));
 }
-/** What is drawn for this: itself, or the closed box it is in. Undefined when its package isn't on the map. */
-export function standsFor(places: ReadonlyMap<Key, unknown>, key: Key): Key | undefined {
-    let k: Key | undefined = key;
-    while (k && !places.has(k)) k = boxOf(k);
+/** What is drawn for this: itself, or the closed circle it is in. Undefined when its package isn't on the map. */
+export function standsFor(places: ReadonlyMap<Key, Place>, key: Key): Key | undefined {
+    const top = pkgKey(parseKey(key).pkg);
+    const pkg = places.get(top)?.pkg;
+    if (!pkg) return undefined;
+    let k = key;
+    while (!places.has(k)) k = k.startsWith('t:') ? moduleOf(k) : (nestOf(pkg).up.get(k) ?? top);
     return k;
 }

@@ -73,6 +73,48 @@ describe('the map', () => {
         }
     });
 
+    it('has a module in the module it is under, and closes back to how it was', () => {
+        const nested = () => {
+            const p = box('e', 0, [6, 4, 3, 2]);
+            // M0 holds M0.Core, which holds M0.Core.Deep. M3 is beside them.
+            for (const [i, name] of [
+                [1, 'M0.Core'],
+                [2, 'M0.Core.Deep'],
+            ] as const) {
+                const m = p.modules[i]!;
+                m.key = modKey('e', name);
+                m.name = name;
+                m.parent = p.modules[i - 1]!.key;
+                for (const t of m.theorems) {
+                    t.key = thmKey('e', `${name}.${t.name}`);
+                    t.uses = [];
+                }
+                m.imports = [p.modules[3]!.key];
+            }
+            return p;
+        };
+        const [top, core, deep, beside] = nested().modules.map((m) => m.key) as [Key, Key, Key, Key];
+        const layout = new MapLayout();
+        const e = pkgKey('e');
+        const shut = place(layout, [nested()], new Set([e, top]));
+        expect(shut.get(core)).toMatchObject({ up: top, open: false });
+        expect(shut.has(deep)).toBe(false);
+        // What is in a closed module has its arrows from that.
+        expect(arrowsOf(shut).map((l) => [l.from, l.to])).toContainEqual([core, beside]);
+        const open = place(layout, [nested()], new Set([e, top, core, deep, beside]));
+        for (const p of open.values()) {
+            if (!p.up) continue;
+            const up = open.get(p.up)!;
+            expect(Math.hypot(p.x - up.x, p.y - up.y) + p.r, `${p.key} in ${p.up}`).toBeLessThanOrEqual(up.r);
+            for (const q of open.values())
+                if (q.up === p.up && q !== p)
+                    expect(Math.hypot(p.x - q.x, p.y - q.y), `${p.key}, ${q.key}`).toBeGreaterThan(p.r + q.r);
+        }
+        expect(open.get(deep)).toMatchObject({ up: core, open: true });
+        expect([...open.values()].filter((p) => p.up === deep)).toHaveLength(3);
+        expect(spots(place(layout, [nested()], new Set([e, top])))).toEqual(spots(shut));
+    });
+
     it('takes no arrow through something open that it has nothing to do with', () => {
         const all = [box('a', 0, [3]), box('o', 0, [12, 4]), box('b', null, [2])];
         all[0]!.deps = [all[2]!.key];
@@ -130,7 +172,7 @@ describe('the map', () => {
         const before = place(layout, all);
         const [a, b] = [before.get(all[0]!.key)!, before.get(all[9]!.key)!];
         const now = layout.drag(a.key, { x: a.x - 900, y: a.y }, boxes(before), arrowsOf(before));
-        layout.keep(a.key, before, now);
+        layout.drop(a.key, before, now);
         const after = place(new MapLayout(layout.base), all);
         expect(after.get(a.key)!.x).toBe(a.x - 900);
         expect(spots(after)).toEqual(spots(place(layout, all)));
