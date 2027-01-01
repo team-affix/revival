@@ -82,9 +82,14 @@
         display: grid;
         min-height: 0;
     }
-    body[data-tab='list'] #mapview,
+    body[data-tab='list'] #mapcanvas,
     body[data-tab]:not([data-tab='list']) #rail {
         display: none;
+    }
+    /* A form opened from the list comes up over it. */
+    body[data-tab='list'] #mapview {
+        flex: none;
+        height: 0;
     }
     /* The tabs have these two. */
     #maphead .filters {

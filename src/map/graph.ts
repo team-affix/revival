@@ -98,15 +98,16 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             w = Math.max(...rs.map((r) => r.x + r.w)) - x,
             h = Math.max(...rs.map((r) => r.y + r.h)) - y;
         const H = clearHeight();
+        const W = clearWidth();
         if (gently && cam.s >= Math.min(least, READABLE)) {
             const [left, top] = [x * cam.s + cam.x, y * cam.s + cam.y];
-            if (left >= 0 && top >= 0 && left + w * cam.s <= size.w && top + h * cam.s <= H) return;
+            if (left >= 0 && top >= 0 && left + w * cam.s <= W && top + h * cam.s <= H) return;
         }
-        const fit = Math.min((size.w - 48) / w, (H - 48) / h);
+        const fit = Math.min((W - 48) / w, (H - 48) / h);
         const s = Math.max(least, Math.min(most, fit));
         const at = (room: number, long: number, from: number) =>
             (long * s <= room - 32 ? (room - long * s) / 2 : 20) - from * s;
-        const to = { s, x: at(size.w, w, x), y: at(H, h, y) };
+        const to = { s, x: at(W, w, x), y: at(H, h, y) };
         if (!atOnce) return glide(to);
         cancelAnimationFrame(gliding);
         Object.assign(cam, to);
@@ -120,6 +121,12 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             .map((e) => e.getBoundingClientRect())
             .filter((r) => r.height);
         return Math.max(90, Math.min(size.h, ...pops.map((r) => r.top - top)));
+    }
+    /** How much of the map is left of the panel about a module everywhere, which stays at the right. */
+    function clearWidth(): number {
+        const panel = narrow.matches ? null : document.querySelector('#mapside')?.getBoundingClientRect();
+        if (!panel?.width) return size.w;
+        return Math.max(240, Math.min(size.w, panel.left - map.getBoundingClientRect().left));
     }
     const allPackages = () => [...places.values()].filter((p) => !p.up).map((p) => p.key);
     function fitAll(now = false) {
@@ -679,12 +686,14 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             later = keys;
             return;
         }
-        const ks = [...new Set(keys.map((k) => standsFor(places, k)))].filter((k) => !!k);
+        let ks = [...new Set(keys.map((k) => standsFor(places, k)))].filter((k) => !!k);
         if (!ks.length) return;
+        // One module in several packages: with the names of the packages.
+        if (ks.length > 1) ks = [...new Set(ks.map((k) => places.get(k)?.up ?? k))];
         framed = false;
         const to = () => frame(ks, ks.length > 1 ? least() : narrow.matches ? 0.62 : 0.8, { gently: true });
-        // On a phone its pop-up covers some of the map, and is there only after this.
-        if (narrow.matches) requestAnimationFrame(to);
+        // What comes up over the map is there only after this: on a phone any pop-up, elsewhere the panel at the right.
+        if (narrow.matches || document.querySelector('#mapside')?.childElementCount) requestAnimationFrame(to);
         else to();
     }
     return {

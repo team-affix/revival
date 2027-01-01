@@ -112,3 +112,13 @@ test('shift and a click adds only a theorem of the set being worked in: another 
     await clash.click(shift); // with nothing picked, it is picked alone
     await expect(clash).toHaveClass(/sel/);
 });
+
+test('a phone shows a form opened from the list', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 750 });
+    await page.locator('#tabs [data-tab="list"]').click();
+    await page.locator('#new-btn').click();
+    await expect(page.locator('#f-name')).toBeVisible();
+    await expect(page.locator('#f-name')).toBeInViewport();
+    await page.locator('#side [data-act="cancel"]').first().click();
+    await expect(page.locator('#maplist')).toBeVisible();
+});

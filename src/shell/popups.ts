@@ -74,7 +74,7 @@ export function createPopups(
         if (phone.matches) return; // on a phone it is a sheet along the bottom
         const r = by.getBoundingClientRect();
         if (!r.width && !r.height) return;
-        if (by.closest('#map')) return placeOnMap(pop, by);
+        if (by.closest('#map') && !alsoPops.size) return placeOnMap(pop, by);
         const v = pop.parentElement!.getBoundingClientRect();
         const w = pop.offsetWidth,
             h = tall(pop),
@@ -145,6 +145,15 @@ export function createPopups(
                 if (!phone.matches && pop.offsetTop > y) pop.style.top = `${Math.floor(y)}px`;
                 continue;
             }
+            if (pop.id === 'mapside' && !phone.matches) {
+                // What it says is about boxes all over the map: it stays at the right, and the map keeps clear of it.
+                const v = pop.parentElement!;
+                const y = $('maphead').offsetHeight + 8;
+                pop.style.left = `${v.clientWidth - pop.offsetWidth - 8}px`;
+                pop.style.top = `${y}px`;
+                pop.style.maxHeight = `${v.clientHeight - y - 8}px`;
+                continue;
+            }
             const t = followed(pop.id);
             if (t) place(pop, t);
         }
@@ -179,12 +188,11 @@ export function createPopups(
         const gap = 8,
             m = 8;
         const sorted = list
-            .map(([p, at]) => ({ p, y: at.getBoundingClientRect().top }))
-            .sort((a, b) => a.y - b.y)
-            .map((e) => e.p);
+            .map(([p, el]) => ({ p, by: el.getBoundingClientRect() }))
+            .sort((a, b) => a.by.top - b.by.top);
         const done: Box[] = [];
         const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-        for (const p of sorted) {
+        for (const { p, by } of sorted) {
             const view = p.parentElement!.getBoundingClientRect();
             // At most half the view each, so that two fit one above the other.
             const most = list.length > 1 ? Math.floor((view.height - gap) / 2) - m : Infinity;
@@ -194,7 +202,19 @@ export function createPopups(
                 b.y >= m - 0.5 &&
                 b.x + b.w <= view.width - m + 0.5 &&
                 b.y + b.h <= view.height - m + 0.5;
-            const places: Box[] = [at];
+            // Right and left of its own theorem, level with it, or under or over a pop-up that is there already.
+            const sides = [by.right - view.left + 14, by.left - view.left - 14 - at.w];
+            const places: Box[] = [
+                at,
+                ...sides.flatMap((x) => [
+                    { ...at, x },
+                    ...done.flatMap((o) => [
+                        { ...at, x, y: o.y + o.h + gap },
+                        { ...at, x, y: o.y - at.h - gap },
+                    ]),
+                ]),
+            ];
+            const aside = (b: Box) => sides.some((x) => Math.abs(b.x - x) < 1);
             for (const o of done)
                 places.push(
                     { ...at, x: o.x + o.w + gap },
@@ -206,7 +226,11 @@ export function createPopups(
                 );
             const free = places
                 .filter((b) => inside(b) && !done.some((o) => meets(b, o)))
-                .sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0];
+                .sort(
+                    (a, b) =>
+                        +aside(b) - +aside(a) ||
+                        Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y),
+                )[0];
             let b = free;
             if (!b) {
                 const least = 160;
