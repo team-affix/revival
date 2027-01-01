@@ -53,10 +53,10 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     $('new-btn').after(line);
 
     /** Every package Revival has, grouped: what the list, the forms and the pop-ups say of them. */
-    const groups = (): PackageGroup[] => {
+    const groups = (of = session.packages): PackageGroup[] => {
         const names = nicks.all();
         return groupPackages(
-            session.packages.map((p) => ({
+            of.map((p) => ({
                 cid: p.cid,
                 modules: modulesOf(p.cid),
                 theorems:
@@ -184,7 +184,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     let failed: { cid: string; text: string } | null = null; // what couldn't be kept, or let go, and why
 
     function renderPkgSide() {
-        line.innerHTML = run && !(showsRun && state.view === 'packages') ? rebaseLine(run, nameOf) : '';
+        line.innerHTML = run && !(showsRun && ['packages', 'map'].includes(state.view)) ? rebaseLine(run, nameOf) : '';
         if (showsRun && run) return void ($('pside').innerHTML = rebaseView(run, nameOf));
         const n = state.pkgSel;
         if (!n || !known(n)) return void ($('pside').innerHTML = '');
@@ -194,13 +194,18 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
 
     function sideHtml(n: string): string {
         const draft = isLocal(n);
+        // On the map, this is all there is about a draft: elsewhere the Theorems page says the rest.
+        const onMap = state.view === 'map';
         const read = !draft && !holderOf(n) ? data.readState(n) : ({ k: 'ok' } as const);
         const decls = (holderOf(n) || browseLoad(n)).decls.filter((d) => pkgOf(d) === n);
         const mods = modulesOf(n);
         const users = session.packages.map((p) => p.cid).filter((m) => depsOf(m).includes(n));
         const drafts = [...session.locals.keys()].filter((r) => r !== n && depsOf(r).includes(n));
-        const all = draft ? [] : groups();
-        const group = all.find((g) => g.packages.some((p) => p.cid === n));
+        // Only those that hold the same modules are compared: nothing else has to be loaded for it.
+        const same = [...mods].sort().join('\n');
+        const [group] = draft
+            ? []
+            : groups(session.packages.filter((p) => [...modulesOf(p.cid)].sort().join('\n') === same));
         const self = group?.packages.find((p) => p.cid === n);
         const nick = draft ? undefined : nicks.get(n);
         const ax = decls.filter((d) => d.kind === 'axiom').length;
@@ -227,11 +232,14 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             (alike
                 ? `<p class="note pkg-alike">${group.packages.length - 1 === 1 ? 'Another package holds' : `${group.packages.length - 1} other packages hold`} the same modules${differs ? `. This one ${differs}` : ''}.</p>`
                 : '') +
+            (onMap ? sharedLine(n, mods) + (draft ? contraLine(n) : '') : '') +
             (read.k === 'ok' ? '' : `<p class="note bad">${unread(n)}</p>`) +
             `<div class="btn-row">${button('show-pkg', 'Show its theorems', 'primary')}` +
             (draft && !session.open.includes(n) ? button('open-pkg', 'Open it') : '') +
             (draft
-                ? ''
+                ? onMap
+                    ? draftButtons(n)
+                    : ''
                 : button(
                       'unpack',
                       'Start a draft from it',
@@ -246,6 +254,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
                   ) +
                   keepButton(n, kept, button)) +
             `</div>` +
+            (onMap ? packedLine(n) : '') +
             (stopping === n ? `<p class="note" role="status">${stopWarning(n, users)}</p>` : '') +
             (failed?.cid === n ? `<p class="note bad" role="status">${esc(failed.text)}</p>` : '') +
             more(
@@ -263,6 +272,54 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             ) +
             nodeLine()
         );
+    }
+    /** What can be done with an open draft. */
+    function draftButtons(n: string): string {
+        const button = (act: string, text: string, title = '') =>
+            `<button type="button" class="ghost" data-act="${act}" data-ws="${esc(n)}"${title ? ` title="${esc(title)}"` : ''}>${text}</button>`;
+        return (
+            button(
+                'pack',
+                'Pack',
+                'dpm pack: its package goes into the IPFS node, where other drafts can depend on it',
+            ) +
+            button('deps', 'Dependencies') +
+            button('new-module', 'New module') +
+            button('close-ws', 'Close the draft')
+        );
+    }
+    /** What a draft was packed as, or, for the package, from which draft: packing one goes to the other. */
+    function packedLine(n: string): string {
+        if (isLocal(n)) {
+            const cid = session.packed.get(n);
+            return cid
+                ? `<p class="status ok" id="pack-status">Packed as ${wholeCid(cid)} <button type="button" class="ghost small" data-act="pkg-of" data-pkg="${esc(cid)}">Show it</button><button type="button" class="ghost small" data-copy="${esc(cid)}">Copy CID</button></p>`
+                : `<p class="status" id="pack-status" aria-live="polite"></p>`;
+        }
+        const from = [...session.packed].filter(([, cid]) => cid === n).map(([r]) => r);
+        return from.length
+            ? `<p class="status ok" id="pack-status" role="status">Packed from ${esc(from.join(', '))}.</p>`
+            : '';
+    }
+    /** The modules of it that others hold too, by name: each leads to all of them, compared. */
+    function sharedLine(n: string, mods: string[]): string {
+        const others = [...session.open, ...session.packages.map((p) => p.cid)].filter((m) => m !== n);
+        const shared = mods.flatMap((m) => {
+            const count = others.filter((o) => modulesOf(o).includes(m)).length;
+            return count
+                ? `<button type="button" class="linkish" data-act="everywhere" data-module="${esc(m)}">${esc(m)}, in ${count} other${count === 1 ? '' : 's'}</button>`
+                : [];
+        });
+        return shared.length ? `<p class="note">Compare: ${shared.join('; ')}</p>` : '';
+    }
+    /** That a draft, with what it depends on, proves false, and where. */
+    function contraLine(n: string): string {
+        const contras = loadOf(n).decls.filter((d) => d.prop === 'false');
+        const link = (d: (typeof contras)[number]) =>
+            `<li><button type="button" data-key="${esc(d.key)}"><span>${esc(d.name)}<small>${esc(d.key)}</small></span></button></li>`;
+        return contras.length
+            ? `<p class="note contra-note">It proves <b>false</b>: what ${contras.length === 1 ? 'this rests' : 'these rest'} on can't all be true together.</p><ul class="links">${contras.map(link).join('')}</ul>`
+            : '';
     }
     /** Keep, or Stop keeping, or what is under way. None while no node says whether it keeps it. */
     function keepButton(
@@ -369,8 +426,10 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         },
         nickname: (el) => openNickname(el.dataset.pkg ?? ''),
         'rebase-show': () => {
+            // On the map its package is picked, and the pop-up says how the rebase goes.
+            if (state.view === 'map' && run) nav.go({ view: 'packages', pkg: run.root });
             showsRun = true;
-            if (state.view === 'packages') renderPkgSide();
+            if (state.view !== 'beliefs' && state.view !== 'modules') renderPkgSide();
             else nav.setView('packages');
         },
         'rebase-close': () => choose(state.pkgSel),

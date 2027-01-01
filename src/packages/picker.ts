@@ -70,8 +70,9 @@ export function packageList(o: PackageList): string {
     );
 }
 
-/** How a package differs from another, in words: "adds permitted_is_not_wrong to …gk6cw2os". Empty when it doesn't. */
-export function differsHtml(d: Difference): string {
+/** How a package differs from another, in words: "adds permitted_is_not_wrong to …gk6cw2os". Empty when it doesn't.
+ * `who` draws a package or a draft: by its short CID, unless given. */
+export function differsHtml(d: Difference, who: (id: string) => string = cidHtml): string {
     const list = (names: string[], html: (n: string) => string, tips = names) => {
         const more = names.length - NAMES_MOST;
         const said = names.slice(0, more > 0 ? NAMES_MOST - 1 : NAMES_MOST).map(html);
@@ -82,7 +83,7 @@ export function differsHtml(d: Difference): string {
     const name = (n: string) => `<code>${esc(n)}</code>`;
     const parts: string[] = [];
     // The first thing said also says what it is compared to.
-    const than = (word: string) => (parts.length ? '' : `${word === 'unlike' ? ',' : ''} ${word} ${cidHtml(d.from)}`);
+    const than = (word: string) => (parts.length ? '' : `${word === 'unlike' ? ',' : ''} ${word} ${who(d.from)}`);
     if (d.adds.length) parts.push(`adds ${list(d.adds, name)}${than('to')}`);
     if (d.lacks.length) parts.push(`lacks ${list(d.lacks, name)}${than('unlike')}`);
     if (d.restates.length)
@@ -95,9 +96,9 @@ export function differsHtml(d: Difference): string {
         );
     if (d.uses.length)
         parts.push(
-            `depends on ${list(d.uses, cidHtml)}${d.spares.length ? `, not ${list(d.spares, cidHtml)}` : than('unlike')}`,
+            `depends on ${list(d.uses, who)}${d.spares.length ? `, not ${list(d.spares, who)}` : than('unlike')}`,
         );
-    else if (d.spares.length) parts.push(`doesn't depend on ${list(d.spares, cidHtml)}${than('unlike')}`);
+    else if (d.spares.length) parts.push(`doesn't depend on ${list(d.spares, who)}${than('unlike')}`);
     return parts.join('; ');
 }
 

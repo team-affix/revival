@@ -214,6 +214,7 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
         await nav.askNode(false);
         if (state.view === 'packages') page.renderPkgGraph(false);
         page.setRun(run);
+        if (state.view === 'map') nav.redraw();
     }
 
     const acts: Acts = {
