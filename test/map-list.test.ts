@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type ListBox, type MapList, rowsHtml } from '../src/map/list';
-import { compareModule, groupModules, type HolderFacts } from '../src/packages/groups';
+import { compareModule, type HolderFacts } from '../src/packages/groups';
 import { namesNow } from '../src/packages/names';
 import { differsHtml } from '../src/packages/picker';
 import { plain } from '../src/ui/html';
@@ -15,25 +15,6 @@ const core = (id: string, theorems: string[] | undefined, from: string[] = []): 
 });
 
 describe('modules across packages', () => {
-    it('puts every package holding a module under its name, drafts and what they use first', () => {
-        const boxes = [
-            { id: 'z', modules: ['Ethics.Core', 'Zoo'] },
-            { id: 'a', modules: ['Ethics.Core', 'Ethics.Kant'] },
-            { id: 'mine', modules: ['Trolley'], draft: true },
-            { id: 'other', modules: ['Ethics.Core', 'Clash'], draft: true },
-        ];
-        const first = ['mine', 'other', 'z'];
-        const shape = (b: typeof boxes) => groupModules(b, first).map((m) => `${m.name}: ${m.holders.join(' ')}`);
-        expect(shape(boxes)).toEqual([
-            'Trolley: mine',
-            'Clash: other',
-            'Ethics.Core: other z a',
-            'Ethics.Kant: a',
-            'Zoo: z',
-        ]);
-        expect(shape([...boxes].reverse())).toEqual(shape(boxes));
-    });
-
     it('compares each with the one the drafts use, and only what can be read', () => {
         const all = compareModule(
             'Ethics.Core',
@@ -95,7 +76,11 @@ describe('the left column', () => {
     ];
     const list = (more: Partial<MapList> = {}): MapList => ({
         boxes,
-        modules: groupModules(boxes, ['mine']),
+        modules: [
+            { name: 'Trolley', holders: ['mine'], count: 2 },
+            { name: 'Ethics.Core', holders: ['aaa', 'bbb'] },
+            { name: 'Logic', holders: ['bbb'] },
+        ],
         current: 'mine',
         open: new Set(),
         allOpen: false,
@@ -111,10 +96,10 @@ describe('the left column', () => {
     it('has drafts, modules by name, and packages folded away', () => {
         const html = rowsHtml(list());
         expect(rows(html)).toEqual([
-            'map-draft mine',
-            'map-module mine Trolley',
-            'map-same Ethics.Core',
-            'map-module bbb Logic',
+            'box-go p:mine',
+            'box-go m:mine::Trolley',
+            'everywhere Ethics.Core',
+            'box-go m:bbb::Logic',
         ]);
         expect(plain(html)).toContain('in 2 packages');
         expect(plain(html)).toContain('All packages 2 ▸');
@@ -123,10 +108,10 @@ describe('the left column', () => {
         const html = rowsHtml(list({ open: new Set(['Ethics.Core']), allOpen: true }));
         expect(rows(html)).toEqual(
             expect.arrayContaining([
-                'map-module aaa Ethics.Core',
-                'map-module bbb Ethics.Core',
-                'map-package aaa',
-                'map-package bbb',
+                'box-go m:aaa::Ethics.Core',
+                'box-go m:bbb::Ethics.Core',
+                'box-go p:aaa',
+                'box-go p:bbb',
             ]),
         );
         expect(html).toContain('core &lt;b&gt;');
@@ -137,18 +122,18 @@ describe('the left column', () => {
     it('marks one row: the package chosen under a module, or the module while it is folded', () => {
         const chosen = { k: 'module', name: 'Ethics.Core', id: 'bbb' } as const;
         const marked = (v: MapList) => rows(rowsHtml(v)).filter((r) => r.endsWith('*'));
-        expect(marked(list({ chosen, open: new Set(['Ethics.Core']) }))).toEqual(['map-module bbb Ethics.Core *']);
-        expect(marked(list({ chosen }))).toEqual(['map-same Ethics.Core *']);
+        expect(marked(list({ chosen, open: new Set(['Ethics.Core']) }))).toEqual(['box-go m:bbb::Ethics.Core *']);
+        expect(marked(list({ chosen }))).toEqual(['everywhere Ethics.Core *']);
         expect(marked(list({ chosen: { k: 'module', name: 'Ethics.Core' }, open: new Set(['Ethics.Core']) }))).toEqual([
-            'map-same Ethics.Core *',
+            'everywhere Ethics.Core *',
         ]);
     });
     it('filters by module, nickname and CID, unfolding what matches', () => {
-        expect(rows(rowsHtml(list(), 'logic'))).toEqual(['map-module bbb Logic', 'map-package bbb']);
+        expect(rows(rowsHtml(list(), 'logic'))).toEqual(['box-go m:bbb::Logic', 'box-go p:bbb']);
         expect(rows(rowsHtml(list(), '…aaa'))).toEqual([
-            'map-same Ethics.Core',
-            'map-module aaa Ethics.Core',
-            'map-package aaa',
+            'everywhere Ethics.Core',
+            'box-go m:aaa::Ethics.Core',
+            'box-go p:aaa',
         ]);
         expect(rows(rowsHtml(list(), 'corrected core'))).toEqual([]);
         expect(plain(rowsHtml(list(), 'zzz'))).toContain('matches “zzz”');

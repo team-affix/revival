@@ -163,38 +163,6 @@ function difference(members: Compared[], p: Compared): Difference {
 
 // ---------- By module, across packages ----------
 
-/** A module name, and every package or open draft that holds a module of that name. */
-export interface ModuleGroup {
-    name: string;
-    /** CIDs, and names of drafts: those in `first` in its order, then the rest by CID. */
-    holders: string[];
-}
-
-/**
- * Every module name there is, with what holds one. Only names are needed for it, so it is ready before any theorem is
- * read. `first` is what comes first: the current draft, the other open ones, then what they use. The current draft's
- * modules come before the other drafts', and those before the rest; names are in order otherwise.
- */
-export function groupModules(
-    boxes: { id: string; modules: string[]; draft?: boolean }[],
-    first: string[] = [],
-): ModuleGroup[] {
-    const byName = new Map<string, Set<string>>();
-    for (const b of boxes) for (const m of b.modules) (byName.get(m) ?? byName.set(m, new Set()).get(m)!).add(b.id);
-    const drafts = new Set(boxes.filter((b) => b.draft).map((b) => b.id));
-    const current = first.find((id) => drafts.has(id));
-    const rank = (ids: string[]) =>
-        current !== undefined && ids.includes(current) ? 0 : ids.some((id) => drafts.has(id)) ? 1 : 2;
-    const at = new Map(first.map((id, i) => [id, i]));
-    const place = (id: string) => at.get(id) ?? 1e9;
-    return [...byName]
-        .map(([name, ids]) => ({
-            name,
-            holders: [...ids].sort((a, b) => place(a) - place(b) || byText(a, b)),
-        }))
-        .sort((a, b) => rank(a.holders) - rank(b.holders) || byText(a.name, b.name));
-}
-
 /** A module as one package or draft holds it. */
 export interface HolderFacts {
     /** The package's CID, or the draft's name. */

@@ -2,7 +2,8 @@
 // it, is the session's (src/session/session.ts).
 import type { Theorem } from '../model/source';
 
-export type View = 'beliefs' | 'modules' | 'packages';
+/** `map` is the one page (src/map/), shown instead of the other three when the address ends in ?map. */
+export type View = 'beliefs' | 'modules' | 'packages' | 'map';
 export type Mode = 'graph' | 'cards';
 export type Kind = 'all' | 'axiom' | 'inference';
 export type Scope =

@@ -24,6 +24,7 @@
     <button id="new-btn" class="primary" type="button">+ New theorem</button>
   </div>
   <aside id="scopes" aria-label="What to show"></aside>
+  <aside id="maplist" aria-label="Drafts, modules and packages" hidden></aside>
 </div>
 <div id="main">
 <header class="top">
@@ -52,6 +53,17 @@
     <div id="cards" hidden></div>
   </section>
   <aside id="side"></aside>
+</main>
+
+<!-- The one page, with ?map at the end of the address: src/map/page.ts moves what it shares with the others into it. -->
+<div id="tabs" hidden></div>
+<main id="mapview" class="view" hidden>
+  <section id="mapcanvas">
+    <div id="maphead" class="canvas-head"></div>
+    <div id="map"></div>
+    <div id="mapcards" hidden></div>
+  </section>
+  <aside id="mapside"></aside>
 </main>
 
 <main id="modules" class="view" hidden>

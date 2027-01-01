@@ -176,5 +176,5 @@ export function createTheoremsPage(app: App, data: TheoremsData, tip: Tip) {
         forms.drawn();
     }
     const page: Page = { render, close, acts };
-    return { ...page, go, click, saveNow, view, forms, alsoPops: popup.alsoPops };
+    return { ...page, go, click, saveNow, view, forms, alsoPops: popup.alsoPops, renderSide: popup.renderSide };
 }

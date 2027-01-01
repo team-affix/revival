@@ -1,9 +1,11 @@
 // The left column of the map: the open drafts, every module by its name with the packages that hold one, and every
-// package. Drawn from plain data to an HTML string. Filtering, folding and the keys are its own; what a row opens is
-// not: each has a data-act, for the page to answer.
-import type { ModuleGroup } from '../packages/groups';
+// package. Filtering, folding and the keys are its own; what a row opens is not: each calls for one of the map's actions.
+import { shortCid } from '../model/packages';
+import { namesNow } from '../packages/names';
 import { badgesOf } from '../packages/words';
-import { esc } from '../ui/html';
+import { clean } from '../session/session';
+import { $, esc } from '../ui/html';
+import { type MapContext, modKey, type ModuleEverywhere, parseKey, type Part, pkgKey } from './types';
 
 /** A draft or a package, as the list shows it. */
 export interface ListBox {
@@ -25,6 +27,9 @@ export interface ListBox {
     trouble?: string;
 }
 
+/** A module by its name: what holds one, and how many theorems it has in the open draft that alone holds it. */
+export type ListModule = Pick<ModuleEverywhere, 'name'> & { holders: string[]; count?: number };
+
 /** What is chosen: its row is marked. */
 export type Chosen = { k: 'box'; id: string } | { k: 'module'; name: string; id?: string };
 
@@ -32,7 +37,7 @@ export interface MapList {
     /** Open drafts and packages, in the order to show them. */
     boxes: ListBox[];
     /** Every module name, in the order to show them. */
-    modules: ModuleGroup[];
+    modules: ListModule[];
     /** The draft being worked in. */
     current?: string;
     chosen?: Chosen;
@@ -87,8 +92,8 @@ export function rowsHtml(v: MapList, typed = ''): string {
         .filter((b) => b.draft && has(words, b.title))
         .map((b) =>
             rowHtml({
-                act: 'map-draft',
-                data: { id: b.id },
+                act: 'box-go',
+                data: { box: pkgKey(b.id) },
                 on: isBox(b.id),
                 cls: b.id === v.current ? 'cur' : '',
                 html: `${dot(b.color)}<span class="ml-name">${esc(b.title)}</span>${troubleHtml(b)}${b.count === undefined ? '' : `<small class="ml-count">${b.count}</small>`}`,
@@ -105,8 +110,8 @@ export function rowsHtml(v: MapList, typed = ''): string {
                 b.kept === false ? 'not kept' : '',
             ];
             return rowHtml({
-                act: 'map-package',
-                data: { id: b.id },
+                act: 'box-go',
+                data: { box: pkgKey(b.id) },
                 on: isBox(b.id),
                 tip: badgesOf(b.kept, b.usedBy ?? [])
                     .map((x) => x.text)
@@ -123,7 +128,7 @@ export function rowsHtml(v: MapList, typed = ''): string {
     const add = (act: string, text: string) =>
         words.length ? '' : `<button type="button" class="add" data-act="${act}">+ ${text}</button>`;
     const unfolded = v.allOpen || words.length > 0;
-    const all = `<button type="button" class="ml-all" data-act="map-all-list" aria-expanded="${unfolded}"${words.length ? ' disabled' : ''}>All packages <span>${packages.length}</span> ${unfolded ? '▾' : '▸'}</button>`;
+    const all = `<button type="button" class="ml-all" data-act="list-all" aria-expanded="${unfolded}"${words.length ? ' disabled' : ''}>All packages <span>${packages.length}</span> ${unfolded ? '▾' : '▸'}</button>`;
     return (
         section('Drafts', drafts, add('open-ws', 'Open or create')) +
         section('Modules, in every package', modules, v.canAdd ? add('new-module', 'New module') : '') +
@@ -132,7 +137,7 @@ export function rowsHtml(v: MapList, typed = ''): string {
 }
 
 /** A module name, and under it what holds one, when unfolded. Empty when it doesn't match. */
-function moduleRow(v: MapList, m: ModuleGroup, byId: Map<string, ListBox>, words: string[]): string {
+function moduleRow(v: MapList, m: ListModule, byId: Map<string, ListBox>, words: string[]): string {
     const holders = m.holders.flatMap((id) => byId.get(id) ?? []);
     const byName = has(words, m.name);
     // A package's nickname or CID finds it under each module it holds: then only that package is under it.
@@ -144,20 +149,20 @@ function moduleRow(v: MapList, m: ModuleGroup, byId: Map<string, ListBox>, words
     const chosen = v.chosen?.k === 'module' && v.chosen.name === m.name ? v.chosen : undefined;
     const under = found.map((b) =>
         rowHtml({
-            act: 'map-module',
-            data: { id: b.id, mod: m.name },
+            act: 'box-go',
+            data: { box: modKey(b.id, m.name) },
             on: chosen?.id === b.id,
             html: `${dot(b.color)}<span class="ml-name">${nameHtml(b)}${b.draft ? '<small>draft</small>' : b.nickname ? `<small>${cidHtml(b)}</small>` : ''}</span>${troubleHtml(b)}`,
         }),
     );
-    const fold = `<button type="button" class="ml-fold" data-act="map-fold" data-mod="${esc(m.name)}" aria-expanded="${open}" aria-label="The packages that hold ${esc(m.name)}">${open ? '▾' : '▸'}</button>`;
+    const fold = `<button type="button" class="ml-fold" data-act="list-fold" data-fold="${esc(m.name)}" aria-expanded="${open}" aria-label="The packages that hold ${esc(m.name)}">${open ? '▾' : '▸'}</button>`;
     return rowHtml({
-        act: many ? 'map-same' : 'map-module',
-        data: many ? { mod: m.name } : { id: only.id, mod: m.name },
+        act: many ? 'everywhere' : 'box-go',
+        data: many ? { module: m.name } : { box: modKey(only.id, m.name) },
         // One of its packages is what is chosen: that row is marked instead, if it shows.
         on: !!chosen && !(open && chosen.id !== undefined),
         tip: many ? undefined : `In ${only.nickname ?? only.title}`,
-        html: `${dot(many ? 'var(--soft)' : only.color)}<span class="ml-name">${esc(m.name)}${many ? `<small>in ${holders.length} packages</small>` : ''}</span>`,
+        html: `${dot(many ? 'var(--soft)' : only.color)}<span class="ml-name">${esc(m.name)}${many ? `<small>in ${holders.length} packages</small>` : ''}</span>${m.count === undefined ? '' : `<small class="ml-count">${m.count}</small>`}`,
         after: (many && byName ? fold : '') + (open ? `<ul class="ml-holders">${under.join('')}</ul>` : ''),
     });
 }
@@ -169,19 +174,18 @@ const FILTER_FROM = 8;
  * Keeps the left column drawn in `el`. What is typed in the filter, which modules are unfolded, where it is scrolled
  * to and what has the keyboard all stay when it is drawn again.
  */
-export function createMapList(el: HTMLElement) {
+function createColumn(el: HTMLElement) {
     const open = new Set<string>();
     let allOpen = false;
     let shown: Omit<MapList, 'open' | 'allOpen'> | undefined;
     let drawn = '';
-    el.classList.add('map-list');
     el.innerHTML = `<input type="search" class="ml-filter" autocomplete="off" spellcheck="false" placeholder="Filter" aria-label="Filter drafts, modules and packages" hidden><div class="ml-rows"></div>`;
     const filter = el.querySelector<HTMLInputElement>('.ml-filter')!;
     const rows = el.querySelector<HTMLElement>('.ml-rows')!;
     const buttons = () => Array.from(rows.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
     /** What a button is for, to find it again once the rows are new. */
     const idOf = (b: HTMLElement) =>
-        JSON.stringify([b.dataset.act, b.dataset.id, b.dataset.mod, !!b.closest('.ml-holders')]);
+        JSON.stringify([b.dataset.act, b.dataset.box, b.dataset.module, b.dataset.fold, !!b.closest('.ml-holders')]);
 
     function draw() {
         if (!shown) return;
@@ -205,10 +209,10 @@ export function createMapList(el: HTMLElement) {
     });
     el.addEventListener('click', (e) => {
         const b = (e.target as Element).closest<HTMLElement>('[data-act]');
-        if (b?.dataset.act === 'map-fold') {
-            const name = b.dataset.mod!;
+        if (b?.dataset.act === 'list-fold') {
+            const name = b.dataset.fold!;
             if (!open.delete(name)) open.add(name);
-        } else if (b?.dataset.act === 'map-all-list') allOpen = !allOpen;
+        } else if (b?.dataset.act === 'list-all') allOpen = !allOpen;
         else return;
         e.stopPropagation(); // the page has nothing to do for it
         draw();
@@ -256,6 +260,73 @@ export function createMapList(el: HTMLElement) {
             if (c?.k === 'module' && JSON.stringify(c) !== JSON.stringify(shown?.chosen)) open.add(c.name);
             shown = v;
             draw();
+        },
+    };
+}
+
+/** Makes the left column. What it says is read from files and what the node said alone: no theorem is loaded for it. */
+export function createMapList({ app, state, data }: MapContext): Part {
+    const { session, packages } = app;
+    const column = createColumn($('maplist'));
+
+    function boxes(): ListBox[] {
+        const named = namesNow(session);
+        const counts = new Map(data.packages().map((p) => [p.pkg, p.count]));
+        const box = (id: string): ListBox => {
+            const { title, nickname } = named(id);
+            return { id, title, nickname, color: session.colorOf(id), modules: session.modulesOf(id) };
+        };
+        const drafts = session.open.map((id) => {
+            const problem = session.isLocal(id) ? session.onDisk(id).problems[0] : undefined;
+            const trouble = problem && `It doesn't check: ${clean(problem.message)}`;
+            return { ...box(id), draft: true, count: counts.get(id), trouble };
+        });
+        const trees = session.open.map((id) => [id, new Set(session.treeOf(id))] as const);
+        const rest = session.packages
+            .filter((p) => !session.open.includes(p.cid))
+            .map(({ cid }) => {
+                const needs = packages.lacking(cid);
+                return {
+                    ...box(cid),
+                    kept: packages.keptOf(cid),
+                    usedBy: trees.flatMap(([id, tree]) => (tree.has(cid) ? [id] : [])),
+                    trouble: needs.length ? `It needs ${needs.map(shortCid).join(', ')}, which isn't here` : undefined,
+                };
+            })
+            .sort((a, b) => order(a) - order(b) || (a.modules[0] ?? '').localeCompare(b.modules[0] ?? ''));
+        return [...drafts, ...rest];
+    }
+    /** Those with a nickname first: the user named them to find them. */
+    const order = (b: ListBox) => (b.nickname ? 0 : 1);
+
+    function modules(): ListModule[] {
+        const counts = new Map(
+            data.packages().flatMap((p) => (p.draft ? p.modules.map((m) => [m.key, m.count] as const) : [])),
+        );
+        return data.modules().map(({ name, holders }) => ({
+            name,
+            holders: holders.map((h) => h.pkg),
+            count: holders.length === 1 ? counts.get(holders[0]!.key) : undefined,
+        }));
+    }
+    function chosen(): Chosen | undefined {
+        const { picked } = state;
+        if (!picked) return undefined;
+        if (picked.k === 'everywhere') return { k: 'module', name: picked.module };
+        const at = parseKey(picked.key);
+        if (at.k === 'p') return { k: 'box', id: at.pkg };
+        const name = at.k === 'm' ? at.name : at.name.slice(0, at.name.lastIndexOf('.'));
+        return { k: 'module', name, id: at.pkg };
+    }
+    return {
+        draw() {
+            column.render({
+                boxes: boxes(),
+                modules: modules(),
+                current: session.mine || undefined,
+                chosen: chosen(),
+                canAdd: !!session.mine && session.isLocal(session.mine),
+            });
         },
     };
 }

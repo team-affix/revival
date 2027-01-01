@@ -1,16 +1,18 @@
-// The first screen, in the window: shown on the Theorems page while nothing is open and no package is being looked at.
+// The first screen, in the window: shown on the Theorems page while nothing is open and no package is being looked at,
+// and where the map is while there is nothing on it.
 // What it says is in start.ts; here it is given what there is, and drawn again as more is found.
 import { $ } from '../ui/html';
 import type { App } from './page';
 import { draftsArea } from './picker';
 import { startScreen, type Start } from './start';
 
-export function createStart({ host, session, state }: App) {
+export function createStart({ host, session, state }: App, mapEmpty?: () => boolean) {
     // The drafts in the drafts folder, as last listed: which folder that was, what is in it, or why it can't be read.
     let listed: { area: string; drafts: Start['drafts']; error?: string } = { area: '', drafts: [] };
     let drawn = '';
 
-    const showing = () => state.view === 'beliefs' && !session.mine && state.scope.kind !== 'browse';
+    const showing = () =>
+        mapEmpty ? mapEmpty() : state.view === 'beliefs' && !session.mine && state.scope.kind !== 'browse';
 
     /** Lists the drafts folder again. An answer about a folder that is no longer the drafts folder is dropped. */
     async function list(area: string) {
