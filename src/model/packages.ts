@@ -65,6 +65,25 @@ export interface Got {
     why?: Record<string, string>;
 }
 
+/** Where a published package stands: here to read, being fetched, or not to be had, and why. */
+export type PackageState =
+    | { k: 'ok' }
+    /** The node is looking for it. */
+    | { k: 'fetching' }
+    /** `reason` goes after "Unavailable: ". Tried again when a package is pinned, when a draft's dependencies
+     * change, when the node comes back, and when the user asks. */
+    | { k: 'unavailable'; reason: string };
+
+/** A package that isn't here, though a pinned package or a draft depends on it directly: only its CID is known. */
+export interface AbsentPackage {
+    cid: string;
+    /** Whether it is pinned in the node. Undefined when the node didn't say. */
+    pinned: boolean | undefined;
+    state: Exclude<PackageState, { k: 'ok' }>;
+    /** The pinned packages and drafts that depend on it directly: CIDs, and drafts' names. */
+    neededBy: string[];
+}
+
 /** A package the IPFS node has. */
 export interface NodePackage extends Package {
     /**
