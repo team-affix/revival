@@ -16,7 +16,7 @@ const short = (i: number) => `…${cidOf(i).slice(-8)}`;
 const PACKAGES = Array.from({ length: 40 }, (_, i) => ({
     cid: cidOf(i),
     deps: [],
-    kept: i % 5 > 0,
+    pinned: i % 5 > 0,
     files: { [`${names[i % 6]!.replace('.', '/')}.ul`]: `about_${i} : \\X. p${i} X;\n` },
 }));
 

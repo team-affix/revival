@@ -158,7 +158,7 @@ describe('the drafts folder', () => {
         put(`good/deps/${cid}/Other.ul`, '');
         put('good/.git/Hidden.ul', '');
         put('broken/dpm.json', '{ oops');
-        put('broken/Kept.ul', '');
+        put('broken/Beliefs.ul', '');
         put('.new-1234/dpm.json', '{"deps":[]}'); // a draft still being made
         put('notes/readme.txt', '');
         const before = fs.readdirSync(dir, { recursive: true });
@@ -170,7 +170,7 @@ describe('the drafts folder', () => {
             deps: [cid],
             modules: ['Ethics.Kant', 'Stances'],
         });
-        expect(broken).toMatchObject({ name: 'broken', deps: [], modules: ['Kept'] });
+        expect(broken).toMatchObject({ name: 'broken', deps: [], modules: ['Beliefs'] });
         expect(broken!.error).toMatch(/dpm\.json/);
         expect(fs.readdirSync(dir, { recursive: true })).toEqual(before);
         expect(() => listDrafts(path.join(dir, 'gone'))).toThrow(/no folder/);

@@ -23,9 +23,9 @@ describe("why a package can't be read", () => {
     });
 });
 
-it('says whether a package is kept only when a node said, and who uses it', () => {
-    const texts = (kept: boolean | undefined, drafts: string[]) => badgesOf(kept, drafts).map((b) => b.text);
+it('says whether a package is pinned only when a node said, and who uses it', () => {
+    const texts = (pinned: boolean | undefined, drafts: string[]) => badgesOf(pinned, drafts).map((b) => b.text);
     expect(texts(undefined, [])).toEqual([]);
-    expect(texts(true, ['notes'])).toEqual(['Kept', 'Used by notes']);
-    expect(texts(false, ['a', 'b'])).toEqual(['Used by 2 drafts', 'Not kept']);
+    expect(texts(true, ['notes'])).toEqual(['Pinned', 'Used by notes']);
+    expect(texts(false, ['a', 'b'])).toEqual(['Used by 2 drafts', 'Not pinned']);
 });

@@ -10,9 +10,9 @@ const pkg = (cid: string, module: string, names: string[], more: Partial<Package
     deps: [],
     ...more,
 });
-const A = pkg('bafybeiaaaaaaaa1', 'Ethics.Core', ['wrong_excludes_permitted'], { kept: true });
+const A = pkg('bafybeiaaaaaaaa1', 'Ethics.Core', ['wrong_excludes_permitted'], { pinned: true });
 const B = pkg('bafybeiaarcz7x2i', 'Ethics.Core', ['wrong_excludes_permitted', 'permitted_is_not_wrong'], {
-    kept: false,
+    pinned: false,
 });
 const C = pkg('bafybeiccccccccc', 'Logic', ['explode'], { nickname: '<Mine>', deps: [A.cid] });
 const draw = (o: Partial<PackageList> = {}, ps = [A, B, C]) =>
@@ -30,10 +30,10 @@ const rows = (html: string) =>
     );
 
 describe('the list of packages', () => {
-    it('says what each is, whether it is kept, how it differs and who uses it', () => {
+    it('says what each is, whether it is pinned, how it differs and who uses it', () => {
         expect(rows(draw())).toEqual([
-            '…aaaaaaa1 Kept 1 theorem · 1 package depends on it',
-            '…arcz7x2i Used by notes Not kept 2 theorems · adds permitted_is_not_wrong to …aaaaaaa1',
+            '…aaaaaaa1 Pinned 1 theorem · 1 package depends on it',
+            '…arcz7x2i Used by notes Not pinned 2 theorems · adds permitted_is_not_wrong to …aaaaaaa1',
             '<Mine> Logic …cccccccc 1 theorem',
         ]);
         expect(draw()).toContain('Ethics.Core <small>in 2 packages</small>');

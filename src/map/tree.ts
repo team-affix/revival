@@ -346,7 +346,7 @@ export function createMapTree({ app, state, data, act }: MapContext): Part {
             }
             const needs = packages.lacking(p.pkg);
             const usedBy = trees.flatMap(([id, tree]) => (tree.has(p.pkg) ? [id] : []));
-            const badges = badgesOf(packages.keptOf(p.pkg), usedBy);
+            const badges = badgesOf(packages.pinnedOf(p.pkg), usedBy);
             return {
                 ...p,
                 tip: badges.map((b) => b.text).join(', '),
