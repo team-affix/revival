@@ -17,6 +17,7 @@ test('the footer follows the node as it stops and starts, and its packages come 
     const api = 'http://127.0.0.1:5001';
     let up = false;
     let asked = 0;
+    await page.goto('about:blank'); // or the page already open may ask too, and be counted
     await page.route('**/@revival/ping', (r) =>
         r.fulfill({ json: up ? { api, version: '1.2.3' } : { api, error: 'Cannot reach the IPFS node' } }),
     );
@@ -24,7 +25,7 @@ test('the footer follows the node as it stops and starts, and its packages come 
         asked++;
         return r.fulfill({ json: { api, version: '1.2.3', packages: [] } });
     });
-    await page.reload();
+    await page.goto('/');
     const link = page.locator('#link');
     await expect(link).toHaveText(`Not connected to Kubo at ${api}`);
     await expect(link).toHaveAttribute('title', 'Cannot reach the IPFS node');
