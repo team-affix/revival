@@ -13,7 +13,8 @@ What version 1 does is in [the design](docs/design/revival-v1.md).
 Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser for now:
 
 - **The first screen.** Only while there is nothing to put on the map, Revival says what it is for and what there is to
-  go on with: **New draft**, **Open a draft folder…**, **Open the samples**, and what your IPFS node keeps, or why it shows nothing.
+  go on with: **New draft**, **Open a draft folder…**, **Open the samples**, and why no package pinned in
+  your IPFS node shows.
 - **The map.** Everything on one page: every package you look at is a box, with its modules as boxes inside it, and
   their theorems inside those. A closed box says how much it holds, and opens where it is. Lines show what depends on
   what: between packages, modules and theorems, as far as they are open. Revival
