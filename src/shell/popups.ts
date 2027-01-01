@@ -270,6 +270,9 @@ export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>,
             if (!pop.hidden) $('tip').hidden = true;
             if (!pop.hidden && pop.id === 'side' && state.form && (was || freshOpener) && opener) place(pop, opener);
             freshOpener = false;
+            // A form takes the keyboard as it is drawn, but can't while its pop-up is hidden.
+            if (was && !pop.hidden && state.form && !pop.contains(document.activeElement))
+                pop.querySelector<HTMLElement>('#form input')?.focus();
             follow();
         }).observe(pop, { childList: true });
     }

@@ -27,7 +27,7 @@ test('a right-click on a module creates a theorem or a module under it, on the m
 test('what is in a package has no Create in its menu', async ({ page }) => {
     await rightClick(page, 'm:my-beliefs::Beliefs');
     await expect(page.locator(items)).toHaveCount(2);
-    const packed = page.locator('#maplist [data-box^="p:bafy"]').first();
+    const packed = page.locator(':is(#maplist, #map) [data-box^="p:bafy"]').first();
     await packed.dispatchEvent('contextmenu');
     await expect(page.locator('#menu [data-act="unpack"]')).toBeVisible();
     await expect(page.locator('#menu [data-act^="create-"]')).toHaveCount(0);

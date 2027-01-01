@@ -123,10 +123,11 @@ test('the pop-up follows what it is about when the graph moves', async ({ page }
 test('opens a form beside what was right-clicked', async ({ page }) => {
     test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
     await page.locator('#maplist [data-box="p:my-beliefs"]').first().click({ button: 'right' });
-    const at = (await page.locator('#menu').boundingBox())!;
+    const column = (await page.locator('#maplist').boundingBox())!;
     await page.locator('#menu [data-act="create-module"]').click();
     const p = (await page.locator('#side').boundingBox())!;
-    expect(Math.abs(p.x - at.x)).toBeLessThan(40);
+    expect(p.x).toBeGreaterThanOrEqual(column.x + column.width);
+    expect(p.x - (column.x + column.width)).toBeLessThan(40);
 });
 
 test('Escape puts the pop-up away, and so does a click on the background', async ({ page }) => {

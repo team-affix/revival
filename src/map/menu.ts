@@ -27,6 +27,7 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
     let from: HTMLElement | null = null;
     let about: Key | null = null;
     let items: Item[] = [];
+    let where = { x: 0, y: 0 };
 
     function itemsOf(key: Key | null): Item[] {
         if (!key)
@@ -105,6 +106,11 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
         if (there) there.focus({ preventScroll: true });
     }
 
+    function place(el: HTMLElement, at: { x: number; y: number }) {
+        const inside = (p: number, long: number, room: number) => Math.max(8, Math.min(p, room - long - 8));
+        el.style.left = `${inside(at.x, el.offsetWidth, innerWidth)}px`;
+        el.style.top = `${inside(at.y, el.offsetHeight, innerHeight)}px`;
+    }
     function show(key: Key | null, at: { x: number; y: number }, element: HTMLElement) {
         close();
         items = itemsOf(key);
@@ -130,9 +136,8 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
                 .join('');
         document.body.append(el);
         menu = el;
-        const inside = (p: number, long: number, room: number) => Math.max(8, Math.min(p, room - long - 8));
-        el.style.left = `${inside(at.x, el.offsetWidth, innerWidth)}px`;
-        el.style.top = `${inside(at.y, el.offsetHeight, innerHeight)}px`;
+        place(el, at);
+        where = at;
         point.style.left = `${at.x}px`;
         point.style.top = `${at.y}px`;
         el.addEventListener('click', (e) => {
@@ -172,6 +177,6 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
     );
     document.addEventListener('wheel', () => close(), { capture: true, passive: true });
     window.addEventListener('blur', () => close());
-    window.addEventListener('resize', () => close());
+    window.addEventListener('resize', () => menu && place(menu, where));
     return show;
 }
