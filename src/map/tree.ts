@@ -334,7 +334,8 @@ export function createMapTree({ app, state, data, act }: MapContext): Part {
         const of = (p: PackageBox): TreePackage => {
             if (p.draft) {
                 const wrong = p.problem && reasonText({ k: 'broken', message: clean(p.problem) });
-                return { ...p, tip: 'Draft', trouble: p.lost ?? unavailable(p) ?? wrong };
+                const lacks = packages.lacking(p.pkg).length ? reasonText(packages.lackingState(p.pkg)) : undefined;
+                return { ...p, tip: 'Draft', trouble: p.lost ?? (wrong || lacks) };
             }
             const usedBy = trees.flatMap(([id, tree]) => (tree.has(p.pkg) ? [id] : []));
             const tip = badgesOf(p.pinned, usedBy).map((b) => b.text);

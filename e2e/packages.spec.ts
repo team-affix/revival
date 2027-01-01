@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { expect, fresh, more, test } from './fixtures';
+import { alone, expect, more, short, test } from './fixtures';
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) <= 720, 'Checked on wide windows; map-page.spec checks phones.');
 
@@ -17,16 +17,12 @@ test('draws each package once, by the CID in dpm.json, and goes from one to its 
     await expect(page.locator('#mside h2')).toHaveText('Beliefs');
 });
 
-fresh("says why a package in the node didn't load, and asks again", async ({ page }) => {
-    // What the node says, and one package more that it was too slow to give.
-    await page.route('**/@revival/node', async (r) => {
-        const response = await r.fetch();
-        const unread = [{ cid: `bafybei${'d'.repeat(52)}`, error: 'timed out' }];
-        await r.fulfill({ response, json: { ...((await response.json()) as object), unread } });
-    });
+alone("says why a package in the node didn't load, and asks again", async ({ page, own }) => {
+    const cid = await own.pack({ 'Base.ul': 'base : a;\n' });
+    await own.allowOnly(['/api/v0/version', '/api/v0/pin/ls']); // it says what is pinned, and doesn't let it be read
     await page.reload();
     const line = page.locator('#maplist .ml-unread');
-    await expect(line).toHaveText('…dddddddd: timed out Try again');
+    await expect(line).toHaveText(new RegExp(`^${short(cid)}: .*refused.* Try again$`));
     const again = page.waitForResponse('**/@revival/node');
     await line.getByRole('button').click();
     await again;

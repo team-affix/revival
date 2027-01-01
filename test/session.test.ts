@@ -93,12 +93,21 @@ describe('a draft that depends on a package that is not here', () => {
     const CID = `bafybei${'a'.repeat(52)}`;
     it('is still written in, and says which package is unavailable when more of it is imported', async () => {
         const d = draft({ 'A.ul': 'import Gone;\none = Gone.g;\n', 'B.ul': 'two : b;\n' }, [CID]);
+        expect(d.banner()).toBeUndefined();
+        expect(d.session.problemsOf('d')).toEqual([]);
+        expect(d.session.cutShort('d')).toBe(true);
         await d.session.save('A.ul', add('three : c;'));
         await d.session.save('B.ul', add('four : d;'));
         expect(d.files['A.ul']).toContain('three : c;');
-        const said = 'Module Gone not found: …aaaaaaaa is unavailable.';
+        const said = "Gone can't be read. …aaaaaaaa unavailable.";
         await expect(d.session.save('B.ul', () => ({ text: 'import Gone;\n' }))).rejects.toThrow(said);
     });
+});
+
+it('says that a module is not found when everything the draft depends on is here', () => {
+    const d = draft({ 'A.ul': 'import Gone;\none = Gone.g;\n' });
+    expect(d.banner()?.message).toContain('Module Gone not found');
+    expect(d.session.cutShort('d')).toBe(false);
 });
 
 describe('a module that stops checking', () => {

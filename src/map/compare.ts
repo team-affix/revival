@@ -140,7 +140,7 @@ export function createCompare({ app, state, data }: MapContext): Pop {
                     draft,
                     badges: draft ? [] : badgesOf(packages.pinnedOf(id), users),
                     theorems: theorems?.map((t) => t.name),
-                    unread: (!draft && readLine(packages.readState(id), id)) || problemIn(id),
+                    unread: readLine(packages.readState(id), id) || problemIn(id),
                     differs: differs && { ...differs, uses: titles(differs.uses), spares: titles(differs.spares) },
                 };
             });

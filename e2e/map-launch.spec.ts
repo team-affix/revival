@@ -89,7 +89,7 @@ alone('the drafts show with no node, and do not move when its packages join', as
     const other = await own.pack({ 'Base.ul': 'base : a;\n' });
     await own.stopNode();
     await launch(page, area('my-beliefs', 'kant-vs-mill'));
-    // On the map: without the node there is a banner above it, and under each draft that it doesn't check.
+    // On the map: without the node there is a banner above it, and what each draft lacks is under it.
     const at = async () => {
         const map = (await page.locator('#map').boundingBox())!;
         const places = [];

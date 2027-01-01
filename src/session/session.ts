@@ -60,6 +60,8 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         link: null as NodeLink | null, // whether it answered when last checked: the footer
         /** Told when what is needed may have changed. `again`: what couldn't be had before may be there now. */
         needs: (() => undefined) as (again: boolean) => void,
+        /** Says why these packages, which are needed, aren't here: packages/data.ts knows. */
+        whyLacking: ((cids) => `${cids.map(shortCid).join(', ')} unavailable`) as (cids: string[]) => string,
         packed: new Map<string, string>(), // folder -> the CID it was packed as, until it changes
     };
     const byName = new Map<string, Package>();
@@ -113,6 +115,8 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         visit(root);
         return seen;
     }
+    /** What a package needs, itself or through its dependencies, that Revival doesn't have. */
+    const lacking = (n: string) => [...new Set(treeOf(n).flatMap(wants))].filter((d) => !known(d));
     const cidOf = (name: string): string => (isLocal(name) ? '' : published(name).cid);
     const relFile = (file: string) => {
         const name = pkgOfFile(file);
@@ -190,9 +194,15 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         // What changed on disk may not go with those: then it all stays as it was.
         return Object.keys(good).some((f) => L.failed.has(f)) ? was : L;
     }
+    /**
+     * What is wrong in a tree itself. While something it depends on isn't here, that a module isn't found isn't: the
+     * module may well be in that.
+     */
+    const wrongIn = (r: string, { problems }: Load) =>
+        lacking(r).length ? problems.filter((p) => !notFound(p)) : problems;
     /** Says what doesn't check in the set being worked in, its own files first. */
     function tell() {
-        const { problems } = onDisk(session.mine);
+        const problems = wrongIn(session.mine, onDisk(session.mine));
         banner(problems.find((p) => p.file && pkgOfFile(p.file) === session.mine) ?? problems[0]);
     }
 
@@ -212,7 +222,9 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         return L;
     }
     /** What is known not to check in an open set: nothing until it has been loaded once. */
-    const problemsOf = (r: string) => (lastShown.has(r) ? onDisk(r).problems : []);
+    const problemsOf = (r: string) => (lastShown.has(r) ? wrongIn(r, onDisk(r)) : []);
+    /** Whether an open set was loaded, and some of it, as it is on disk, can't be read for what it lacks. */
+    const cutShort = (r: string) => lastShown.has(r) && !!lacking(r).length && onDisk(r).problems.some(notFound);
     /** The open set that holds a package: the one being worked in if it can, or else the first that does. */
     const setHolding = (pkg: string) => [session.mine, ...session.open].find((r) => r && treeOf(r).includes(pkg));
     const holderOf = (pkg: string): Load | undefined => {
@@ -249,23 +261,25 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         // While a package it depends on isn't here, what imports that can't be checked: this is no reason to refuse a
         // change to a module that imported it already.
         const gone = notFound(caused);
-        const lacks = gone ? [...new Set(treeOf(r).flatMap(wants))].filter((c) => !known(c)) : [];
+        const lacks = gone ? lacking(r) : [];
         if (gone && lacks.length) {
             if (notFound(onDisk(r).failed.get(at)) === gone) return { load };
-            const which = `${lacks.map(shortCid).join(', ')} ${lacks.length === 1 ? 'is' : 'are'} unavailable`;
-            return { load, problem: `Module ${gone} not found: ${which}.` };
+            return { load, problem: `${gone} can't be read. ${session.whyLacking(lacks)}.` };
         }
         return { load, problem: caused.file === at ? clean(caused.message) : problemText(caused, relFile) };
     }
     /**
      * Whether a draft would check with these dependencies: Unilog loads its tree as it would be. Revival changes
-     * nothing on disk before this says yes.
+     * nothing on disk before this says yes. `lacks`: it can't be told, as some of them aren't here, and why.
      */
-    function checksWith(f: Folder): Unilog.Problem | undefined {
+    function checksWith(f: Folder): { wrong: string } | { lacks: string } | undefined {
         const was = session.locals.get(f.name);
         session.locals.set(f.name, f);
         try {
-            return loadTree(f.name).problems[0];
+            const L = loadTree(f.name);
+            const [wrong] = wrongIn(f.name, L);
+            if (wrong) return { wrong: clean(wrong.message) };
+            return L.problems.length ? { lacks: session.whyLacking(lacking(f.name)) } : undefined;
         } finally {
             if (was) session.locals.set(f.name, was);
             else session.locals.delete(f.name);
@@ -423,6 +437,8 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         loadOf,
         onDisk,
         problemsOf,
+        cutShort,
+        lacking,
         holderOf,
         setHolding,
         writable,
