@@ -119,6 +119,8 @@ test('edits a theorem, and a copy of one in another package, in the draft asked 
     await expect(page.locator('#side .badge')).toHaveText('Axiom');
     await more(page, '#side');
     await expect(page.locator('#side')).toContainText('Edited on the map.');
+    // All that it says leaves no room beside it for the other draft: it is closed first.
+    await page.locator('#side .x').click();
     // kant-vs-mill's own, copied to my-beliefs.
     await click(page, 't:kant-vs-mill::Debate.Clash.clash');
     await expect(page.locator('#side .badge')).toHaveText('⊥ Contradiction');

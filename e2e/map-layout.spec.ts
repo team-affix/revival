@@ -32,6 +32,7 @@ test('the pop-up of a module or a package is off its whole box, not only its nam
 
 test('shows what is clicked in a pop-up beside it, inside the window', async ({ page }) => {
     await expect(page.locator('#side')).toBeHidden();
+    await settled(page, 'lie_is_wrong');
     await clickTheorem(page, 'lie_is_wrong');
     const pop = page.locator('#side');
     await expect(pop.locator('.badge')).toHaveText('∴ Inference');
@@ -83,12 +84,18 @@ test('clicking a theorem leaves the graph where it is', async ({ page }) => {
 
 test('the pop-up follows what it is about when the graph moves', async ({ page }) => {
     test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
-    const node = theorem(page, 'lie_is_wrong');
-    // Moves the map by dragging it, from just above the theorem.
+    // Moves the map by dragging it, from where there is nothing else to drag.
     const pan = async (x: number, y: number) => {
         await settled(page, 'lie_is_wrong');
-        const b = (await node.boundingBox())!;
-        const from = [b.x + b.width / 2, b.y - 40] as const;
+        const from = await page.evaluate(() => {
+            const r = document.querySelector('#map')!.getBoundingClientRect();
+            for (let y = r.bottom - 10; y > r.top; y -= 20)
+                for (let x = r.right - 10; x > r.left; x -= 20) {
+                    const on = document.elementFromPoint(x, y);
+                    if (on?.closest('#map') && !on.closest('[data-box], .legend, .map-note')) return [x, y] as const;
+                }
+            throw new Error('nothing but things on the map');
+        });
         await page.mouse.move(...from);
         await page.mouse.down();
         await page.mouse.move(from[0] + x, from[1] + y, { steps: 8 });

@@ -14,14 +14,25 @@
     --on: light-dark(#ffffff, #0b1016);
     --ok: light-dark(#1d7a46, #5fd193);
     --bad: light-dark(#b3261e, #ff8a80);
-    /* One colour per package. The first open folder is always --accent, so none of these is a blue. */
+    /* One colour per package. The first open folder is always --accent, and the others are blue or violet: none of a package's is. */
     --p1: light-dark(#8a4b36, #c99a80);
     --p2: light-dark(#007d78, #35cfb0);
     --p3: light-dark(#927000, #ecd54a);
     --p4: light-dark(#c22f6e, #f277a8);
     --p5: light-dark(#5b6678, #a7b1c4);
     --p6: light-dark(#4c8500, #8fd13f);
-    --p7: light-dark(#8a3fb8, #c08ae8);
+    --p7: light-dark(#c25400, #ff9d45);
+    --p8: light-dark(#9c2c86, #d966c0);
+    --p9: light-dark(#5f5a14, #a8953f);
+    --p10: light-dark(#17633d, #45a872);
+    --p11: light-dark(#a8694a, #f7ceb0);
+    --p12: light-dark(#7a2338, #c9647b);
+    /* One per open folder after the first. */
+    --d1: light-dark(#8a3fb8, #c08ae8);
+    --d2: light-dark(#007a99, #5fe3f5);
+    --d3: light-dark(#4b3fd6, #8f8bff);
+    --d4: light-dark(#4a6fa8, #b5cdff);
+    --d5: light-dark(#5b2a86, #a45cff);
     --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 }
 :root[data-theme='light'] {

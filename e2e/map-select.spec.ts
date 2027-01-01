@@ -110,11 +110,13 @@ test('the pop-ups stand beside their own theorems, cover none of one another, an
     page,
 }) => {
     await settle(page, 'harm_is_wrong');
-    // The draft is at the left of the map, with no room for a pop-up there: it is moved to the middle.
+    // Where there is room for a pop-up on both sides of it: the middle.
     const map = (await page.locator('#map').boundingBox())!;
-    await page.mouse.move(map.x + 20, map.y + map.height - 20);
+    const mark = (await nodeOf(page, 'harm_is_wrong').boundingBox())!;
+    const from = { x: map.x + (mark.x > map.x + map.width / 2 ? map.width - 20 : 20), y: map.y + map.height - 20 };
+    await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    await page.mouse.move(map.x + 270, map.y + map.height - 20, { steps: 8 });
+    await page.mouse.move(from.x + map.x + map.width / 2 - mark.x, from.y, { steps: 8 });
     await page.mouse.up();
     await settle(page, 'harm_is_wrong');
     await click(page, 'harm_is_wrong');
@@ -248,8 +250,16 @@ test('shift and a drag draws a box, and selects the theorems in it', async ({ pa
     await boxAround('harm_is_wrong');
     await expect(page.locator('#map .map-select:visible')).toHaveCount(0);
     await expect.poll(names(page)).toEqual(['harm_is_wrong']);
-    await boxAround('lie_is_wrong');
-    await expect.poll(names(page)).toEqual(['harm_is_wrong', 'lie_is_wrong']);
+    // Another one of the same module, that the pop-up isn't over.
+    let other = '';
+    for (const name of ['lie_is_wrong', 'honesty_matters', 'lie_harms']) {
+        const b = (await nodeOf(page, name).locator('i').boundingBox())!;
+        const at = [b.x + b.width / 2, b.y + b.height / 2] as const;
+        if (await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#map'), at)) other ||= name;
+    }
+    expect(other, 'the pop-up is over every other theorem').not.toBe('');
+    await boxAround(other);
+    await expect.poll(names(page)).toEqual(['harm_is_wrong', other].sort());
     await expect(popups(page)).toHaveCount(2);
     // Drawing a box doesn't pan the graph.
     expect(await page.locator('#map .map-world').getAttribute('style')).toBe(before);

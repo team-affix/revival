@@ -62,7 +62,7 @@ export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>,
         const whole = by.closest('.map-th') ? null : by.closest('.map-box');
         const r = whole ? whole.getBoundingClientRect() : name;
         const v = pop.parentElement!.getBoundingClientRect();
-        const [w, h, gap, m] = [pop.offsetWidth, tall(pop), 14, 8];
+        const [w, h, gap, m] = [pop.offsetWidth, tall(pop), 14, 4];
         const fit = (x: number, y: number) => ({
             x: Math.max(m, Math.min(x - v.left, v.width - w - m)) + v.left,
             y: Math.max(m, Math.min(y - v.top, v.height - h - m)) + v.top,
@@ -85,11 +85,15 @@ export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>,
         const stays = (s: { x: number; y: number }) => clear(s) || (!!whole && !over(s, name) && !spots.some(clear));
         let side = was && was.box === box && stays(spots[was.side]!) ? was.side : -1;
         if (side < 0) {
-            const lit = [...document.querySelectorAll('#map :is(.map-th, .map-box:not(.open)):not(.dim)')]
+            // What has faded counts too, for less than anything lit: it is there to be clicked next.
+            const others = [...document.querySelectorAll('#map :is(.map-th, .map-box:not(.open))')]
                 .filter((e) => e !== by && !e.contains(by))
-                .map((e) => e.getBoundingClientRect());
+                .map((e) => [e.getBoundingClientRect(), e.matches('.dim') ? 1e-5 : 1] as const);
             const cost = spots.map(
-                (s) => (over(s, name) ? 1e8 : 0) + (over(s, r) ? 1e6 : 0) + lit.filter((b) => over(s, b)).length,
+                (s) =>
+                    (over(s, name) ? 1e8 : 0) +
+                    (over(s, r) ? 1e6 : 0) +
+                    others.reduce((sum, [b, much]) => sum + (over(s, b) ? much : 0), 0),
             );
             side = cost.indexOf(Math.min(...cost));
             went.set(pop, { box: box ?? '', side });
