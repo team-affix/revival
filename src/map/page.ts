@@ -201,7 +201,9 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     // ---------- Going to something ----------
 
     function go(what: Picked) {
-        if (writing() && busy(what)) return;
+        // A theorem gone to while a proof is written goes in the proof. Anything else puts the form away, kept.
+        const theorem = what.k === 'one' && what.key.startsWith('t:');
+        if (theorem && writing() && busy(what)) return;
         nav.putFormAway();
         if (what.k === 'one') {
             const to = parseKey(what.key);
