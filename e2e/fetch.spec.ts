@@ -1,7 +1,7 @@
 // What pinned packages and drafts depend on comes from a real IPFS node by itself, and goes when the node lacks it.
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, inHome, openFolder, ownRevival, test as base, type Own } from './fixtures';
+import { draftInHome, expect, inHome, openFolder, ownRevival, setPanel, test as base, type Own } from './fixtures';
 
 const test = base.extend<{ own: Own }>({
     page: async ({ browser }, use) => {
@@ -31,6 +31,48 @@ test('a dependency removed from the node goes from there to unavailable, by itse
     // Revival asks the node again every few seconds: nothing is clicked.
     await expect.poll(() => page.content(), { timeout: 10_000 }).toContain('could not be located');
     await expect(row(high)).toBeVisible();
+});
+
+test('a draft says what it depends on is unavailable, never that it does not check, while no node answers', async ({
+    page,
+    own,
+}) => {
+    await own.putDependencies();
+    await own.stopNode();
+    const dir = draftInHome('my-beliefs');
+    await page.goto(own.url);
+    await openFolder(page, dir);
+    const why = /…\w{8}(, …\w{8}| and …\w{8}| and \d+ more)* unavailable: no IPFS node answers/;
+    const says = async () => `${await page.content()} ${(await page.locator('#banner').textContent()) ?? ''}`;
+    const draft = page.locator('#map .a-package[data-key="p:my-beliefs"]');
+    await expect(page.locator('#banner')).toContainText(why);
+    await expect(page.locator('#maplist .ml-row.cur .ml-bad')).toHaveAttribute('title', why);
+    await expect(draft.locator('> .map-note')).toContainText(why);
+    await setPanel(page);
+    await expect(page.locator('#pside .note.bad').first()).toContainText(why);
+    await page.locator('#pside [data-act="pack"]').click();
+    await expect(page.locator('#pack-status')).toContainText(why);
+    expect(await says()).not.toMatch(/doesn't check|not found/i);
+    await draft.locator('> .map-head .map-toggle').click(); // closed: only what is under its name is left
+    await expect(draft).toContainText('unavailable');
+    expect(await says()).not.toMatch(/doesn't check|not found/i);
+    // What is really wrong in it is still said.
+    fs.writeFileSync(path.join(dir, 'Stray.ul'), 'Shopping list\n');
+    await expect(page.locator('#banner')).toContainText('Stray.ul');
+    fs.rmSync(path.join(dir, 'Stray.ul'));
+    await own.startNode();
+    await expect(page.locator('#banner')).toBeHidden({ timeout: 10_000 });
+    await expect(page.locator('#maplist .ml-row.cur .ml-bad')).toHaveCount(0);
+});
+
+test('a draft says that a module is not found when it lacks no package', async ({ page, own }) => {
+    const dir = path.join(inHome('draft'), 'mine');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'dpm.json'), '{"deps": []}');
+    fs.writeFileSync(path.join(dir, 'Mine.ul'), 'import Low;\nm = Low.real;\n');
+    await page.goto(own.url);
+    await openFolder(page, dir);
+    await expect(page.locator('#banner')).toContainText('Module Low not found');
 });
 
 test('a draft shows what its dependencies are in the node, whatever its deps/ holds', async ({ page, own }) => {

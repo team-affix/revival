@@ -12,6 +12,7 @@ import {
 } from '../model/packages';
 import { problemText } from '../model/problems';
 import { clean, pkgOf, type Session } from '../session/session';
+import { reasonText } from './words';
 import type { Nav } from '../shell/page';
 import type { UiState } from '../shell/state';
 
@@ -26,10 +27,8 @@ export type ReadState = { k: 'ok' } | (Lacking & { partly: boolean }) | { k: 'ba
 const GATHER = 30;
 
 export function createPackagesData(host: Host, session: Session, state: UiState, nav: Nav) {
-    const { addPackages, browseLoad, known, local, onDisk, relFile, reread, takeIn, treeOf, wants } = session;
-
-    /** What a published package needs that Revival doesn't have: its modules that import from it don't load. */
-    const lacking = (n: string) => [...new Set(treeOf(n).flatMap(wants))].filter((d) => !known(d));
+    const { addPackages, browseLoad, isLocal, known, lacking, loadOf, local, onDisk, relFile, reread, takeIn, wants } =
+        session;
 
     // ---------- Fetching ----------
 
@@ -227,9 +226,11 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         const why = states.flatMap(([c, s]) => (s.k === 'unavailable' ? [[c, s.reason]] : []));
         return { k: 'missing', needs, why: Object.fromEntries(why) as Record<string, string> };
     }
-    /** Whether all of a published package loaded, and if not, why. */
+    session.whyLacking = (cids) => reasonText(lackingState('', cids));
+    /** Whether all of a package loaded, and if not, why: of a draft, as Revival shows it, once it was loaded. */
     function readState(n: string): ReadState {
-        const L = browseLoad(n);
+        if (isLocal(n) && !session.cutShort(n) && !session.problemsOf(n).length) return { k: 'ok' };
+        const L = isLocal(n) ? loadOf(n) : browseLoad(n);
         const read = new Set(L.decls.filter((d) => pkgOf(d) === n).map((d) => d.module));
         if (!L.problems.length || session.modulesOf(n).every((m) => read.has(m))) return { k: 'ok' };
         const partly = read.size > 0;
@@ -250,7 +251,9 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
     /** Packs an open draft as it is on disk: its package. Throws if it doesn't check: then nothing is packed. */
     async function pack(r: string): Promise<Package> {
         await reread(local(r).path);
-        const problem = onDisk(r).problems[0];
+        const [problem] = session.problemsOf(r);
+        if (!problem && onDisk(r).problems.length)
+            throw new Error(`It can't be checked, so it can't be packed. ${session.whyLacking(lacking(r))}.`);
         if (problem) throw new Error(`It doesn't check, so it can't be packed. ${problemText(problem, relFile)}`);
         const p = await host.pack(local(r).path);
         addPackages([p]);

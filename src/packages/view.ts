@@ -74,7 +74,8 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     function sideHtml(n: string): string {
         const draft = isLocal(n);
         if (draft && local(n).lost) return lostHtml(n);
-        const read = !draft && !holderOf(n) ? data.readState(n) : ({ k: 'ok' } as const);
+        const state = draft || !holderOf(n) ? data.readState(n) : ({ k: 'ok' } as const);
+        const read = draft && state.k === 'bad' ? ({ k: 'ok' } as const) : state; // the banner says it of a draft
         const decls = (holderOf(n) || browseLoad(n)).decls.filter((d) => pkgOf(d) === n);
         const mods = modulesOf(n);
         const users = session.packages.map((p) => p.cid).filter((m) => depsOf(m).includes(n));
@@ -105,7 +106,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
                 : '') +
             sharedLine(n, mods) +
             (draft ? contraLine(n) : '') +
-            (draft && data.lacking(n).length
+            (draft && read.k === 'ok' && data.lacking(n).length
                 ? `<p class="note bad">${readLine({ ...data.lackingState(n), partly: false }, n)}</p>`
                 : '') +
             (read.k === 'ok' ? '' : `<p class="note bad">${unread(n)}</p>`) +

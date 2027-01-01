@@ -321,11 +321,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             if (pkg.read.k === 'ok') return "Doesn't check";
             return reasonHtml(pkg.read.k === 'bad' ? { ...pkg.read, k: 'broken' } : pkg.read);
         }
-        return hasNote(pkg)
-            ? readLine(pkg.read, app.session.cidOf(pkg.pkg))
-            : pkg.modules.length
-              ? ''
-              : 'Empty. No modules yet.';
+        return hasNote(pkg) ? readLine(pkg.read, pkg.pkg) : pkg.modules.length ? '' : 'Empty. No modules yet.';
     }
     const put = (el: HTMLElement, { x, y }: Spot) => {
         el.style.transform = `translate(${x}px,${y}px)`;

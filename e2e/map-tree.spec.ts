@@ -94,7 +94,9 @@ fresh('says what is not pinned, and what is unavailable, and who depends on it',
     await pop.locator('.chip', { hasText: 'my-beliefs' }).click();
     await expect(pop.locator('h2')).toHaveText('my-beliefs');
     await expect(pop).toContainText(`${short(NOWHERE)} unavailable: could not be located. Try again`);
-    await expect(drafts(page).getByRole('img')).toHaveAccessibleName(`${short(NOWHERE)} unavailable`);
+    await expect(drafts(page).getByRole('img')).toHaveAccessibleName(
+        `${short(NOWHERE)} unavailable: could not be located`,
+    );
 });
 
 test('expands to what is selected elsewhere, and marks it', async ({ page }) => {

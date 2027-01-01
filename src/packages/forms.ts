@@ -1,6 +1,5 @@
 // Forms about packages: a new draft, what a draft depends on, packing one, a draft made from a package, a rebase.
 import type { Folder } from '../model/packages';
-import { clean } from '../session/session';
 import type { Acts, App } from '../shell/page';
 import { formStatus } from '../shell/parts';
 import { areaField, draftsArea, type Picker } from '../shell/picker';
@@ -75,7 +74,13 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
         if ('error' in k) return;
         const problem = checksWith(k);
         if (problem)
-            return formStatus('k-status', 'bad', `Its dependencies don't check together: ${clean(problem.message)}`);
+            return formStatus(
+                'k-status',
+                'bad',
+                'wrong' in problem
+                    ? `Its dependencies don't check together: ${problem.wrong}`
+                    : `Its dependencies can't be checked: ${problem.lacks}.`,
+            );
         const area = draftsArea();
         field('k-add').disabled = true;
         formStatus('k-status', '', k.deps.length ? 'Creating it, and installing what it depends on…' : 'Creating it…');
@@ -109,7 +114,14 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
         const deps = checked();
         const f = local(r);
         const problem = checksWith({ ...f, deps });
-        if (problem) return formStatus('d-status', 'bad', `That doesn't check: ${clean(problem.message)}`);
+        if (problem)
+            return formStatus(
+                'd-status',
+                'bad',
+                'wrong' in problem
+                    ? `That doesn't check: ${problem.wrong}`
+                    : `That can't be checked: ${problem.lacks}.`,
+            );
         field('d-save').disabled = true;
         formStatus('d-status', '', 'Installing…');
         try {

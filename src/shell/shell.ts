@@ -91,6 +91,7 @@ export function startApp(host: Host): void {
         map.render(fit);
     }
     function redraw(fit = false) {
+        parts.drawBanner();
         // A form stays as it is, in a package's pop-up too (a rebase, a draft from a package): only the map is drawn.
         if (state.form || document.querySelector('#pside form')) map.drawUnder();
         else render(fit);

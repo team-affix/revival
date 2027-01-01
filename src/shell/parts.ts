@@ -50,14 +50,30 @@ export function createParts(session: Session, data: PackagesData) {
         return `<p class="note node-line" data-state="ok" data-packages="${n.packages.length}" hidden></p>`;
     }
 
-    /** The banner: the set being worked in doesn't check, and why. Hidden when it does. */
+    let wrong: Unilog.Problem | undefined; // the first problem of the set being worked in
     function banner(p: Unilog.Problem | undefined) {
-        if (!p) return void ($('banner').hidden = true);
+        wrong = p;
+        drawBanner();
+    }
+    /**
+     * The banner: the set being worked in doesn't check, and why, or some of it can't be read, as what it depends on
+     * is unavailable. Hidden otherwise, and while that is being fetched, which the tree and the map say.
+     */
+    function drawBanner() {
+        const p = wrong;
+        if (!p) {
+            const lacks = session.mine && session.cutShort(session.mine) && data.lackingState(session.mine);
+            const unavailable = !!lacks && lacks.k === 'missing';
+            if (unavailable)
+                $('banner').innerHTML =
+                    `<b>Some of ${esc(titleOf(session.mine))} can't be read.</b> ${readLine({ ...lacks, partly: false }, session.mine)}`;
+            return void ($('banner').hidden = !unavailable);
+        }
         const where = p.file ? `${relFile(p.file)}${p.line ? `, line ${p.line}` : ''}` : '';
         $('banner').innerHTML =
             `<b>${esc(where)} doesn't check.</b> Revival shows it as it was when it last did, if it has seen that, and won't write to it until it checks.\n${esc(clean(p.message))}`;
         $('banner').hidden = false;
     }
-    return { dot, pkgName, pkgChip, unread, nodeLine, banner };
+    return { dot, pkgName, pkgChip, unread, nodeLine, banner, drawBanner };
 }
 export type Parts = ReturnType<typeof createParts>;

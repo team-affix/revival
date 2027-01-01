@@ -3,7 +3,7 @@
 import { modulesAbove, outline, resolveImport } from '../model/modules';
 import { type AbsentPackage, shortCid } from '../model/packages';
 import { moduleOfPath, type Theorem } from '../model/source';
-import type { PackagesData } from '../packages/data';
+import type { PackagesData, ReadState } from '../packages/data';
 import { pkgOf, type Load, type Session } from '../session/session';
 import {
     type Key,
@@ -140,6 +140,8 @@ export function createMapData(
             .sort()
             .map((f) => moduleBox(pkg, f, tree, names));
         const problem = draft && session.problemsOf(pkg)[0];
+        // Of a draft, `problem` says what is wrong in it.
+        const read: ReadState = draft || open || lacking(pkg).length ? readState(pkg) : { k: 'ok' };
         const lost = draft ? session.local(pkg).lost : undefined;
         return {
             key: pkgKey(pkg),
@@ -158,7 +160,7 @@ export function createMapData(
             count: modules.reduce((n, m) => n + m.count, 0),
             open,
             modules,
-            read: !draft && (open || lacking(pkg).length) ? readState(pkg) : { k: 'ok' },
+            read: draft && read.k === 'bad' ? { k: 'ok' } : read,
             ...(problem ? { problem: problem.message } : {}),
             ...(lost ? { lost } : {}),
         };

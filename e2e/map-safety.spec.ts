@@ -1,8 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import type { NodeStatus, Package } from '../src/model/packages';
-import { clickInTree, clickTheorem, expect, fresh, inHome, menu, openFolder, draftInHome, setPanel } from './fixtures';
+import type { NodeStatus } from '../src/model/packages';
+import {
+    alone,
+    clickInTree,
+    clickTheorem,
+    expect,
+    fresh,
+    inHome,
+    menu,
+    openFolder,
+    ownRevival,
+    short,
+    draftInHome,
+    setPanel,
+} from './fixtures';
 
 // What Revival promises whatever goes wrong: nothing written is lost, one bad file or package spoils nothing else,
 // and what didn't load is never passed off as empty.
@@ -26,21 +39,8 @@ async function openBeliefs(page: Page): Promise<string> {
 }
 const read = (...at: string[]) => fs.readFileSync(path.join(...at), 'utf8');
 
-// Real CIDs, for packages that are made up here.
-const ONE = 'bafybeicrykc6zhov5yohr5hdyvb2jsiip46gk3xeuilluqf6ek3pwbxwiy';
-const TWO = 'bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe';
-
-/** Loads Revival again with a node that has just these packages. */
-async function nodeWith(page: Page, packages: Package[]) {
-    const node: NodeStatus = {
-        api: 'http://127.0.0.1:5001',
-        version: '1.2.3',
-        packages: packages.map((p) => ({ ...p, pinned: true })),
-    };
-    await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api: node.api, version: node.version } }));
-    await page.route('**/@revival/node', (r) => r.fulfill({ json: node }));
-    await page.reload();
-}
+/** The package that logicInHome is a copy of. */
+const LOGIC = 'bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe';
 
 const moduleNode = (page: Page, name: string) =>
     page.locator('#map .a-module').filter({ has: page.locator('.map-who b', { hasText: name }) });
@@ -133,12 +133,11 @@ fresh("a stray file that doesn't check is named, and stops no theorem in another
     expect(read(dir, 'Stray.ul')).toBe('Shopping list: eggs, milk\n');
 });
 
-fresh('a package with an oversized proposition empties neither the search nor the map', async ({ page }) => {
+alone('a package with an oversized proposition empties neither the search nor the map', async ({ page, own }) => {
     const deep = 20_000;
-    await nodeWith(page, [
-        { cid: ONE, deps: [], files: { 'Huge.ul': `huge : ${'f ('.repeat(deep)}a${')'.repeat(deep)};\n` } },
-        { cid: TWO, deps: [], files: { 'Notes.ul': 'small_one : a;\n' } },
-    ]);
+    await own.pack({ 'Huge.ul': `huge : ${'f ('.repeat(deep)}a${')'.repeat(deep)};\n` });
+    await own.pack({ 'Notes.ul': 'small_one : a;\n' });
+    await page.reload();
     await expect(page.locator('#maplist .ml-p')).toHaveCount(2);
     await clickInTree(page, 'Notes');
     await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
@@ -198,7 +197,7 @@ fresh("doesn't call a draft packed once it has changed since", async ({ page }) 
     // Its package is shown, and the draft says which that is.
     await expect(page.locator('#pack-status')).toHaveText('Packed from logic.');
     await setPanel(page);
-    await expect(page.locator('#pack-status')).toContainText(`Packed as ${TWO}`);
+    await expect(page.locator('#pack-status')).toContainText(`Packed as ${LOGIC}`);
     fs.appendFileSync(path.join(dir, 'Logic', 'Prelude.ul'), `${OUTSIDE}\n`);
     await expect(page.locator('#maplist .ml-row.cur')).toHaveText(/logic\s*25/);
     await setPanelOpen(page);
@@ -217,19 +216,25 @@ async function setPanelOpen(page: Page) {
 
 // ---------- Modules ----------
 
-const base: Package = { cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } };
-const uses: Package = { cid: TWO, deps: [ONE], files: { 'Uses.ul': 'import Base;\nuses = base;\nmore : b;\n' } };
+const base = { 'Base.ul': 'base : a;\n' };
+const uses = { 'Uses.ul': 'import Base;\nuses = base;\nmore : b;\n' };
 const noCount = /\b0\b|no theorems/i;
 
-fresh('fetches what a module needs by itself, and never counts what it has not read', async ({ page }) => {
-    let arrive!: (v?: unknown) => void;
-    const held = new Promise((done) => (arrive = done));
-    await page.route('**/@revival/get', async (r) => {
-        await held;
-        await r.fulfill({ json: { packages: [uses, base], missing: [] } });
-    });
+// Its node is online, and looks for a package it lacks for a while, as your own does.
+const looking = alone.extend({
+    // eslint-disable-next-line no-empty-pattern -- Playwright wants a pattern here.
+    own: async ({}, use) => {
+        const own = await ownRevival({ online: true });
+        await use(own);
+        await own.stop();
+    },
+});
+looking('fetches what a module needs by itself, and never counts what it has not read', async ({ page, own }) => {
+    const needed = await own.pack(base);
+    await own.pack(uses, [needed]);
+    own.remove(needed);
     const asked = page.waitForRequest('**/@revival/get', { timeout: 5000 });
-    await nodeWith(page, [uses]);
+    await page.reload();
     await asked;
     const listed = moduleRow(page, 'Uses');
     await expect(listed).toBeVisible();
@@ -239,35 +244,35 @@ fresh('fetches what a module needs by itself, and never counts what it has not r
     await expect(node).toBeVisible();
     await expect(node.locator('.map-head')).not.toHaveText(noCount);
     await expect(page.locator('#mside')).not.toHaveText(noCount);
-    arrive();
+    await own.pack(base, [], false);
     await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     await expect(node.locator('.map-th')).toHaveCount(2);
     await expect(page.locator('#mside')).toContainText('1 axiom and 1 inference');
 });
 
-fresh("says what a module needs when that can't be had, and tries again", async ({ page }) => {
-    let there = false;
-    await page.route('**/@revival/get', (r) =>
-        r.fulfill({ json: there ? { packages: [uses, base], missing: [] } : { packages: [uses], missing: [ONE] } }),
-    );
-    await nodeWith(page, [uses]);
+alone("says what a module needs when that can't be had, and tries again", async ({ page, own }) => {
+    const needed = await own.pack(base);
+    await own.pack(uses, [needed]);
+    own.remove(needed);
+    await page.reload();
     await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
-    await expect(side).toContainText(`…${ONE.slice(-8)} unavailable: could not be located`);
+    await expect(side).toContainText(`${short(needed)} unavailable: could not be located`);
     await expect(side).not.toHaveText(noCount);
-    there = true;
+    await own.pack(base, [], false);
     await side.getByRole('button', { name: 'Try again' }).click();
     await expect(side).toContainText('1 axiom and 1 inference');
 });
 
-fresh('shows the theorems of the module asked for, not of its whole package', async ({ page }) => {
+alone('shows the theorems of the module asked for, not of its whole package', async ({ page, own }) => {
     const files = Object.fromEntries(
         ['Logic/Prelude.ul', 'Logic/Quantifiers.ul'].map((f) => [
             f,
             read('test/fixtures/packages/bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe', f),
         ]),
     );
-    await nodeWith(page, [{ cid: TWO, deps: [], files }]);
+    await own.pack(files);
+    await page.reload();
     await clickInTree(page, 'Logic.Prelude');
     await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     // Prelude's 11.

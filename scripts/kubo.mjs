@@ -30,8 +30,9 @@ export const freePort = () =>
 
 /**
  * Starts the node. Gives `env`, for the dpm command and DPM's library to use it (DPM_KUBO_API, and a DPM_HOME of
- * its own), `api`, and `stop()`, which stops it and deletes its folder. An `online` one knows no other node, and
- * listens on this computer only: `ipfs swarm connect` connects it to another.
+ * its own), `api`, and `stop()`, which stops it and deletes its folder. `halt()` stops it and keeps its folder, and
+ * `start()` starts it again as it was. An `online` one knows no other node, and listens on this computer only:
+ * `ipfs swarm connect` connects it to another.
  */
 export async function startKubo({ online = false } = {}) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-kubo-'));
@@ -50,26 +51,37 @@ export async function startKubo({ online = false } = {}) {
         ipfs('config', '--json', 'Addresses.Swarm', '["/ip4/127.0.0.1/tcp/0"]');
         ipfs('config', 'Routing.Type', 'none');
     }
-    const daemon = spawn(IPFS, ['daemon', ...(online ? [] : ['--offline'])], {
-        env,
-        stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    await new Promise((resolve, reject) => {
-        daemon.once('exit', (code) => reject(new Error(`ipfs daemon stopped (${code})`)));
-        daemon.stdout.on('data', (b) => String(b).includes('Daemon is ready') && resolve());
-    });
+    let daemon;
+    async function start() {
+        daemon = spawn(IPFS, ['daemon', ...(online ? [] : ['--offline'])], {
+            env,
+            stdio: ['ignore', 'pipe', 'inherit'],
+        });
+        await new Promise((resolve, reject) => {
+            daemon.once('exit', (code) => reject(new Error(`ipfs daemon stopped (${code})`)));
+            daemon.stdout.on('data', (b) => String(b).includes('Daemon is ready') && resolve());
+        });
+    }
+    async function halt() {
+        if (!daemon) return;
+        const stopped = new Promise((resolve) => daemon.once('exit', resolve));
+        try {
+            ipfs('shutdown');
+        } catch {
+            daemon.kill();
+        }
+        await stopped;
+        daemon = undefined;
+    }
+    await start();
     return {
         env,
         api: env.DPM_KUBO_API,
         ipfs,
+        start,
+        halt,
         async stop() {
-            const stopped = new Promise((resolve) => daemon.once('exit', resolve));
-            try {
-                ipfs('shutdown');
-            } catch {
-                daemon.kill();
-            }
-            await stopped;
+            await halt();
             fs.rmSync(home, { recursive: true, force: true });
         },
     };

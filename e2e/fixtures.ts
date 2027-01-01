@@ -7,16 +7,22 @@ import { Kubo } from '@team-affix/dpm';
 import { pack } from '@team-affix/dpm/client';
 // @ts-expect-error a script, without types
 import * as script from '../scripts/kubo.mjs';
+// @ts-expect-error a script, without types
+import * as packages from '../test/fixtures/node.mjs';
 
 const { freePort, startKubo } = script as {
     freePort(): Promise<number>;
-    startKubo(): Promise<{
-        env: NodeJS.ProcessEnv;
-        api: string;
-        ipfs(...args: string[]): string;
-        stop(): Promise<void>;
-    }>;
+    startKubo(how?: { online?: boolean }): Promise<Node>;
 };
+interface Node {
+    env: NodeJS.ProcessEnv;
+    api: string;
+    ipfs(...args: string[]): string;
+    start(): Promise<void>;
+    halt(): Promise<void>;
+    stop(): Promise<void>;
+}
+const { putPackages } = packages as { putPackages(node: Node): Promise<unknown> };
 
 /** Revival as it starts with no drafts: the packages of the test's IPFS node are on the map. Each test fails if the page throws. */
 export const fresh = base.extend({
@@ -142,20 +148,32 @@ export async function more(page: Page, panel: string) {
 /** Revival on a port of its own, with a real IPFS node of its own, empty: for a test that changes what the node has. */
 export interface Own {
     url: string;
+    /** Where its IPFS node answers. */
+    api: string;
     /** Runs the ipfs command on that node. */
     ipfs(...args: string[]): string;
     /** Packs a package of these files into it, pinned unless told otherwise: its CID. */
     pack(files: Record<string, string>, deps?: string[], pinned?: boolean): Promise<string>;
     /** Takes a package out of it, unpinned first. */
     remove(cid: string): void;
+    /** Puts the packages in test/fixtures/packages into it, none of them pinned: what the two drafts depend on. */
+    putDependencies(): Promise<void>;
+    /** Stops the IPFS node, and starts it again with what it had. */
+    stopNode(): Promise<void>;
+    startNode(): Promise<void>;
+    /** Starts the IPFS node again, refusing Revival all but these of its API, such as /api/v0/version. */
+    allowOnly(paths: string[]): Promise<void>;
     stop(): Promise<void>;
 }
-export async function ownRevival(): Promise<Own> {
-    const node = await startKubo();
+/** The secret that Revival has for that node, which asks for one only after allowOnly. */
+const SECRET = 'bearer:revival-e2e';
+/** An `online` node knows no other node, and looks for what it lacks until it gives up: an offline one doesn't look. */
+export async function ownRevival({ online = false } = {}): Promise<Own> {
+    const node = await startKubo({ online });
     const port = await freePort();
     const vite = path.resolve('node_modules/vite/bin/vite.js');
     const server = spawn(process.execPath, [vite, 'preview', '--port', `${port}`, '--strictPort'], {
-        env: { ...node.env, HOME, USERPROFILE: HOME },
+        env: { ...node.env, DPM_KUBO_AUTH: SECRET, HOME, USERPROFILE: HOME },
         stdio: 'ignore',
     });
     const url = `http://localhost:${port}`;
@@ -175,9 +193,24 @@ export async function ownRevival(): Promise<Own> {
             // It wasn't pinned.
         }
     };
+    const packed = new Set<string>();
+    const blocks = (cid: string) => [...node.ipfs('refs', '-r', '-u', cid).split('\n').filter(Boolean), cid];
     return {
         url,
+        api: node.api,
         ipfs: node.ipfs,
+        stopNode: node.halt,
+        startNode: node.start,
+        async allowOnly(paths) {
+            const allowed = { revival: { AuthSecret: SECRET, AllowedPaths: paths } };
+            node.ipfs('config', '--json', 'API.Authorizations', JSON.stringify(allowed));
+            await node.halt();
+            await node.start();
+        },
+        async putDependencies() {
+            await putPackages(node);
+            for (const cid of fs.readdirSync('test/fixtures/packages')) unpin(cid);
+        },
         async pack(files, deps = [], pinned = true) {
             const dir = inHome('package');
             fs.writeFileSync(path.join(dir, 'dpm.json'), JSON.stringify({ deps }, null, 4) + '\n');
@@ -187,12 +220,15 @@ export async function ownRevival(): Promise<Own> {
             }
             const cid = await pack(dir, new Kubo(node.api));
             if (!pinned) unpin(cid);
+            packed.add(cid);
             return cid;
         },
         remove(cid) {
             unpin(cid);
-            for (const block of [...node.ipfs('refs', '-r', '-u', cid).split('\n').filter(Boolean), cid])
-                node.ipfs('block', 'rm', '-f', block);
+            packed.delete(cid);
+            // Two packages can have a file in common, such as a dpm.json without dependencies: the other keeps it.
+            const kept = new Set([...packed].flatMap(blocks));
+            for (const block of blocks(cid)) if (!kept.has(block)) node.ipfs('block', 'rm', '-f', block);
         },
         async stop() {
             const over = new Promise((resolve) => server.once('exit', resolve));
@@ -202,3 +238,15 @@ export async function ownRevival(): Promise<Own> {
         },
     };
 }
+/** Each test has such a Revival of its own, and starts on it with nothing there. */
+export const alone = fresh.extend<{ own: Own }>({
+    // eslint-disable-next-line no-empty-pattern -- Playwright wants a pattern here.
+    own: async ({}, use) => {
+        const own = await ownRevival();
+        await use(own);
+        await own.stop();
+    },
+    baseURL: ({ own }, use) => use(own.url),
+});
+/** What a package is called where its CID is too long. */
+export const short = (cid: string) => `…${cid.slice(-8)}`;
