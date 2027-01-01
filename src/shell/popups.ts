@@ -74,6 +74,7 @@ export function createPopups(
         if (phone.matches) return; // on a phone it is a sheet along the bottom
         const r = by.getBoundingClientRect();
         if (!r.width && !r.height) return;
+        if (by.closest('#map')) return placeOnMap(pop, by);
         const v = pop.parentElement!.getBoundingClientRect();
         const w = pop.offsetWidth,
             h = tall(pop),
@@ -94,6 +95,43 @@ export function createPopups(
         x = Math.max(m, Math.min(x, v.width - w - m));
         pop.style.left = `${Math.round(x)}px`;
         pop.style.top = `${Math.round(y)}px`;
+    }
+    // On the map, where each pop-up went: it stays on that side while the map moves, as long as there is room there.
+    const went = new WeakMap<HTMLElement, { box: string; side: number }>();
+    /**
+     * Beside, under or over a thing on the map: wherever it covers the least of what is lit with it, and never the thing
+     * itself if there is a way.
+     */
+    function placeOnMap(pop: HTMLElement, by: Element) {
+        const r = by.getBoundingClientRect();
+        const v = pop.parentElement!.getBoundingClientRect();
+        const [w, h, gap, m] = [pop.offsetWidth, tall(pop), 14, 8];
+        const fit = (x: number, y: number) => ({
+            x: Math.max(m, Math.min(x - v.left, v.width - w - m)) + v.left,
+            y: Math.max(m, Math.min(y - v.top, v.height - h - m)) + v.top,
+        });
+        const mid = r.left + r.width / 2 - w / 2;
+        const spots = [
+            fit(r.right + gap, r.top - 10),
+            fit(r.left - gap - w, r.top - 10),
+            fit(mid, r.bottom + gap),
+            fit(mid, r.top - gap - h),
+        ];
+        const over = (s: { x: number; y: number }, b: DOMRect) =>
+            s.x < b.right && b.left < s.x + w && s.y < b.bottom && b.top < s.y + h;
+        const box = (by.closest<HTMLElement>('[data-box]') ?? by.querySelector<HTMLElement>('[data-box]'))?.dataset.box;
+        const was = went.get(pop);
+        let side = was && was.box === box && !over(spots[was.side]!, r) ? was.side : -1;
+        if (side < 0) {
+            const lit = [...document.querySelectorAll('#map :is(.map-th, .map-box:not(.open)):not(.dim)')]
+                .filter((e) => e !== by && !e.contains(by))
+                .map((e) => e.getBoundingClientRect());
+            const cost = spots.map((s) => (over(s, r) ? 1e6 : 0) + lit.filter((b) => over(s, b)).length);
+            side = cost.indexOf(Math.min(...cost));
+            went.set(pop, { box: box ?? '', side });
+        }
+        pop.style.left = `${Math.round(spots[side]!.x - v.left)}px`;
+        pop.style.top = `${Math.round(spots[side]!.y - v.top)}px`;
     }
     const pops = ['side', 'pside', 'mside', 'mapside'].map((id) => $(id));
     const shown = (pop: HTMLElement) => !pop.hidden && !pop.parentElement!.hidden;

@@ -120,6 +120,11 @@
     #mapcards .grid {
         margin-left: 0;
     }
+    /* Whatever is picked can be scrolled above its pop-up. */
+    #mapcards {
+        padding-bottom: 50dvh;
+        scroll-padding-bottom: 48dvh;
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     .switch::before {

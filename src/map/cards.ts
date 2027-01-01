@@ -1,6 +1,7 @@
 // The map's boxes as cards, in #mapcards: a package is a heading, its modules are under it, and an open module's theorems
 // are cards that say what they say. The same boxes are open here and on the map.
 import { pkgOf } from '../session/session';
+import { phone } from '../shell/popups';
 import { $, esc } from '../ui/html';
 import { reading } from '../ui/words';
 import {
@@ -160,6 +161,7 @@ export function createMapCards({ app, state, data, act }: MapContext): Drawn {
                 ?.focus();
     }
 
+    let last: Key | null = null;
     /** What is picked stands out, with what it is tied to; the rest fades. */
     function light() {
         const { picked, also } = state;
@@ -176,6 +178,9 @@ export function createMapCards({ app, state, data, act }: MapContext): Drawn {
             if (r) el.dataset.rel = r;
             else delete el.dataset.rel;
         }
+        // On a phone its pop-up comes up over the lower half: it moves above that.
+        if (one && one !== last && phone.matches) elementOf(one)?.scrollIntoView({ block: 'nearest' });
+        last = one;
     }
 
     root.addEventListener('click', (e) => {
@@ -211,7 +216,7 @@ export function createMapCards({ app, state, data, act }: MapContext): Drawn {
                 draw();
             }
             const first = keys.map(elementOf).find(Boolean);
-            first?.scrollIntoView({ block: 'center' });
+            first?.scrollIntoView({ block: phone.matches ? 'nearest' : 'center' });
         },
     };
 }

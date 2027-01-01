@@ -3,6 +3,7 @@ import type { ModuleEverywhere } from '../map/types';
 import { shortCid } from '../model/packages';
 import type { Theorem } from '../model/source';
 import { createSearch, type Found } from '../session/search';
+import { namesNow } from '../packages/names';
 import { pkgOf } from '../session/session';
 import { $, esc, field } from '../ui/html';
 import { reading } from '../ui/words';
@@ -83,13 +84,15 @@ export function createResults(
         const box = $('results');
         const lower = q.toLowerCase();
         const most = 12;
-        const from = (d: Theorem) => (pkgOf(d) === session.mine ? '' : ` · ${titleOf(pkgOf(d))}`);
+        const called = namesNow(session);
+        const from = (d: Theorem) => (pkgOf(d) === session.mine ? '' : ` · ${called(pkgOf(d)).name}`);
         const pkgs = writing()
             ? []
             : [...session.open.filter(isLocal), ...session.packages.map((p) => p.cid)].filter((n) =>
                   isLocal(n)
                       ? n.toLowerCase().includes(lower)
-                      : lower.length > 3 && n.includes(lower.replace(/^…/, '')),
+                      : !!called(n).nickname?.toLowerCase().includes(lower) ||
+                        (lower.length > 3 && n.includes(lower.replace(/^…/, ''))),
               );
         // Drafts that aren't open, by name: closed ones, and those in the drafts folder.
         const paths = new Set([...session.locals.values()].map((f) => f.path));
@@ -163,7 +166,7 @@ export function createResults(
                       .map(({ name, holders: [one, ...more] }) =>
                           more.length
                               ? `<button type="button" data-act="everywhere" data-module="${esc(name)}"><span>${esc(name)}<small>in ${more.length + 1} packages</small></span></button>`
-                              : `<button type="button" data-act="box-go" data-box="${esc(one!.key)}">${dot(one!.pkg)}<span>${esc(name)}<small>${esc(one!.title)}</small></span></button>`,
+                              : `<button type="button" data-act="box-go" data-box="${esc(one!.key)}">${dot(one!.pkg)}<span>${esc(name)}<small>${esc(one!.nickname ?? one!.title)}</small></span></button>`,
                       )
                       .join('')
                 : '') +
