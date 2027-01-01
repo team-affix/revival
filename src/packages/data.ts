@@ -39,6 +39,7 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
     const lost = new Map<string, string>(); // those that couldn't be had, and why: not looked for again by itself
     const opening = new Map<string, { promise: Promise<void>; done: (e?: Error) => void }>(); // being opened by CID
     let stream: AbortController | undefined; // what the host was asked last
+    const older = new Set<AbortController>(); // and before, until it looks for all that too
     let come: Package[] = []; // what came, and isn't taken in yet
     let gathering: ReturnType<typeof setTimeout> | undefined;
 
@@ -51,9 +52,12 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
     function fetchNeeded(again = false) {
         takeCome();
         if (again) lost.clear();
+        // The node answers now, though it didn't when one of these was looked for.
+        if (session.node && !session.node.error) for (const [c, why] of lost) if (why === NO_NODE) lost.delete(c);
         const need = session.node?.error ? [] : needed().filter((c) => !lost.has(c));
         for (const c of fetching) if (!need.includes(c)) fetching.delete(c);
         if (!need.length) {
+            endOlder();
             stream?.abort();
             stream = undefined;
             if (session.node?.error) for (const { done } of [...opening.values()]) done(new Error(NO_NODE));
@@ -63,10 +67,12 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         for (const c of need) fetching.add(c);
         // One question takes the place of the one before, once the host looks for all of it: so the node is asked
         // nothing twice, and no search starts over.
-        const before = stream;
+        if (stream) older.add(stream);
         const mine = (stream = new AbortController());
         const over = (why: string) => {
+            older.delete(mine);
             if (stream !== mine) return;
+            endOlder();
             takeCome();
             stream = undefined;
             for (const c of fetching) lost.set(c, why);
@@ -76,7 +82,7 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         host.get(
             need,
             (got) => {
-                before?.abort();
+                if (stream === mine) endOlder();
                 if (!mine.signal.aborted) took(got);
             },
             mine.signal,
@@ -85,6 +91,10 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
             (e: Error) => over(e.message),
         );
         soon();
+    }
+    function endOlder() {
+        for (const s of older) s.abort();
+        older.clear();
     }
     function took({ packages, missing, why }: Got) {
         come.push(...packages);
