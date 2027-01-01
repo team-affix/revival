@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import {
+    alone,
     chooseArea,
     current,
     drafts,
@@ -17,16 +18,10 @@ import {
     setPanel,
 } from './fixtures';
 
-/** Starts Revival again, with an IPFS node that has nothing: with no drafts, there is nothing for the map. */
-async function nothing(page: Page) {
-    await page.route('**/@revival/node', (r) =>
-        r.fulfill({ json: { api: 'http://127.0.0.1:5001', version: '1.2.3', packages: [] } }),
-    );
-    await page.reload();
-    await expect(page.locator('#start')).toBeVisible();
-}
+/** With an IPFS node that has nothing, and no drafts, there is nothing for the map. */
+const nothing = (page: Page) => expect(page.locator('#start')).toBeVisible();
 
-test('starts with nothing there, saying what Revival is for and what there is to go on with', async ({ page }) => {
+alone('starts with nothing there, saying what Revival is for and what there is to go on with', async ({ page }) => {
     await nothing(page);
     await expect(page.locator('#mapview')).toBeVisible();
     await expect(page.locator('#maplist')).toBeVisible();

@@ -2,8 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import type { NodePackage, NodeStatus } from '../src/model/packages';
-import { clickInTree, expect, fresh, menu, openDrafts, pick, draftInHome } from './fixtures';
+import { alone, clickInTree, expect, fresh, menu, openDrafts, pick, short, draftInHome } from './fixtures';
 
 /** The map, with nothing open. */
 const test = fresh.extend({
@@ -27,43 +26,16 @@ const more = async (page: Page, side: string) => {
 };
 const row = (page: Page, text: string) => page.locator('#mapside .vs > li', { hasText: text });
 
-// Real CIDs, for packages that are made up here.
-const ONE = 'bafybeicrykc6zhov5yohr5hdyvb2jsiip46gk3xeuilluqf6ek3pwbxwiy';
-const TWO = 'bafybeife2zbnfe6u7wwbobedcg7xzrhbtov7fjxmgkvqpkxjwiipzrtxga';
-const GONE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
-/** Loads the map with a node that has just these packages. */
-async function nodeWith(page: Page, packages: Omit<NodePackage, 'pinned'>[]) {
-    const pinned = packages.map((p) => ({ ...p, pinned: true }));
-    const node: NodeStatus = { api: 'http://127.0.0.1:5001', version: '1.2.3', packages: pinned };
-    await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api: node.api, version: node.version } }));
-    await page.route('**/@revival/node', (r) => r.fulfill({ json: node }));
-    await page.route('**/@revival/get', (r) => r.fulfill({ json: { packages: [], missing: [GONE] } }));
-    await page.reload();
-}
-/** What my-beliefs depends on, in test/fixtures/packages. */
-function itsDependencies() {
-    const all = 'test/fixtures/packages';
-    return fs.readdirSync(all).flatMap((cid) => {
-        if (cid === ONE || cid === TWO) return [];
-        const dir = path.join(all, cid);
-        const { deps } = JSON.parse(fs.readFileSync(path.join(dir, 'dpm.json'), 'utf8')) as { deps: string[] };
-        const names = (fs.readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith('.ul'));
-        return [
-            { cid, deps, files: Object.fromEntries(names.map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')])) },
-        ];
-    });
-}
 async function everywhere(page: Page, name: string) {
     await clickInTree(page, name);
     await page.locator('#mside [data-act="everywhere"]').click();
 }
 
-test('compares one module in every package that holds it, and opens them all', async ({ page }) => {
-    await nodeWith(page, [
-        ...itsDependencies(),
-        { cid: ONE, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : a;\nkilling_is_wrong : b;\n' } },
-        { cid: TWO, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : false => a;\nkindness : c;\n' } },
-    ]);
+alone('compares one module in every package that holds it, and opens them all', async ({ page, own }) => {
+    await own.putDependencies();
+    const ONE = await own.pack({ 'Ethics/Core.ul': 'lying_is_wrong : a;\nkilling_is_wrong : b;\n' });
+    const TWO = await own.pack({ 'Ethics/Core.ul': 'lying_is_wrong : false => a;\nkindness : c;\n' });
+    await page.reload();
     const dir = draftInHome('my-beliefs');
     fs.mkdirSync(path.join(dir, 'Ethics'));
     await openFolder(page, dir);
@@ -73,14 +45,14 @@ test('compares one module in every package that holds it, and opens them all', a
     // What the draft uses is what the others are compared with.
     await expect(side).toContainText('The others are compared with …nf6hlzq4, which your drafts use.');
     await expect(row(page, '…nf6hlzq4')).toContainText('1 theorem: wrong_excludes_permitted');
-    await expect(row(page, '…3pwbxwiy')).toContainText('adds killing_is_wrong, lying_is_wrong');
-    await expect(row(page, '…3pwbxwiy')).toContainText('lacks wrong_excludes_permitted');
+    await expect(row(page, short(ONE))).toContainText('adds killing_is_wrong, lying_is_wrong');
+    await expect(row(page, short(ONE))).toContainText('lacks wrong_excludes_permitted');
     await side.getByRole('button', { name: 'Open all 3 on the map' }).click();
     await expect(box(page, `t:${ONE}::Ethics.Core.killing_is_wrong`)).toBeVisible();
     await expect(box(page, `t:${TWO}::Ethics.Core.kindness`)).toBeVisible();
     await expect(side.getByRole('button', { name: /on the map/ })).toHaveCount(0);
     // From one holder to its own module, and back to them all.
-    await side.getByRole('button', { name: '…3pwbxwiy' }).click();
+    await side.getByRole('button', { name: short(ONE) }).click();
     await expect(side).toBeHidden();
     await expect(page.locator('#mside h2')).toHaveText('Ethics.Core');
     await page.locator('#mside').getByRole('button', { name: '2 other packages hold a module of this name' }).click();
@@ -213,8 +185,9 @@ test('opens and closes a module from its pop-up, and adds a theorem to it in its
     await expect(page.locator('#f-module')).toContainText('Alone.ul');
 });
 
-test('what a module lacks leads to choosing what its draft depends on', async ({ page }) => {
-    await nodeWith(page, [{ cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } }]);
+alone('what a module lacks leads to choosing what its draft depends on', async ({ page, own }) => {
+    await own.pack({ 'Base.ul': 'base : a;\n' });
+    await page.reload();
     const dir = draftInHome('my-beliefs');
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'import Base;\nspare : a;\n');
     await openFolder(page, dir);
@@ -238,37 +211,38 @@ test("says when the unilog command looks for a draft's modules elsewhere", async
 
 // ---------- What isn't here ----------
 
-const base = { cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } };
-const uses = { cid: TWO, deps: [ONE], files: { 'Uses.ul': 'import Base;\nuses = base;\nmore : b;\n' } };
+const base = { 'Base.ul': 'base : a;\n' };
+const uses = { 'Uses.ul': 'import Base;\nuses = base;\nmore : b;\n' };
 
-test("says what a module needs when that can't be had, never as if it were empty, and tries again", async ({
-    page,
-}) => {
-    await nodeWith(page, [uses]);
-    let there = false;
-    await page.route('**/@revival/get', (r) =>
-        r.fulfill({ json: there ? { packages: [uses, base], missing: [] } : { packages: [uses], missing: [ONE] } }),
-    );
-    await clickInTree(page, 'Uses');
-    const side = page.locator('#mside');
-    await expect(side).toContainText(`…${ONE.slice(-8)} unavailable: could not be located`);
-    await expect(side).not.toHaveText(/\b0\b|no theorems/i);
-    there = true;
-    await side.getByRole('button', { name: 'Try again' }).click();
-    await expect(side).toContainText('1 axiom and 1 inference');
-    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
-    await expect(box(page, `t:${TWO}::Uses.uses`)).toBeVisible();
-});
+alone(
+    "says what a module needs when that can't be had, never as if it were empty, and tries again",
+    async ({ page, own }) => {
+        const ONE = await own.pack(base);
+        const TWO = await own.pack(uses, [ONE]);
+        own.remove(ONE);
+        await page.reload();
+        await clickInTree(page, 'Uses');
+        const side = page.locator('#mside');
+        await expect(side).toContainText(`${short(ONE)} unavailable: could not be located`);
+        await expect(side).not.toHaveText(/\b0\b|no theorems/i);
+        await own.pack(base, [], false);
+        await side.getByRole('button', { name: 'Try again' }).click();
+        await expect(side).toContainText('1 axiom and 1 inference');
+        await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
+        await expect(box(page, `t:${TWO}::Uses.uses`)).toBeVisible();
+    },
+);
 
-test("compares what can be read, and says which package can't be", async ({ page }) => {
-    await nodeWith(page, [
-        { cid: ONE, deps: [], files: { 'Shared.ul': 'one : a;\n' } },
-        { cid: TWO, deps: [GONE], files: { 'Shared.ul': 'import Gone;\none : a;\n' } },
-    ]);
+alone("compares what can be read, and says which package can't be", async ({ page, own }) => {
+    const GONE = await own.pack({ 'Gone.ul': 'gone : a;\n' });
+    const ONE = await own.pack({ 'Shared.ul': 'one : a;\n' });
+    const TWO = await own.pack({ 'Shared.ul': 'import Gone;\none : a;\n' }, [GONE]);
+    own.remove(GONE);
+    await page.reload();
     await everywhere(page, 'Shared');
-    await expect(row(page, '…3pwbxwiy')).toContainText('1 theorem: one');
-    await expect(row(page, '…ipzrtxga')).toContainText('…nf6hlzq4 unavailable');
-    await expect(row(page, '…ipzrtxga')).not.toContainText('The same theorems');
+    await expect(row(page, short(ONE))).toContainText('1 theorem: one');
+    await expect(row(page, short(TWO))).toContainText(`${short(GONE)} unavailable`);
+    await expect(row(page, short(TWO))).not.toContainText('The same theorems');
     await expect(page.locator('#mapside')).not.toContainText('compared with');
 });
 

@@ -1,25 +1,19 @@
 // Where things go on the map: the panel about a module in every package stays clear of its boxes, a draft opened beside
 // others is gone to.
 import type { Page } from '@playwright/test';
-import { clickInTree, expect, fresh, menu, pick, draftInHome } from './fixtures';
+import { alone, clickInTree, expect, menu, pick, draftInHome } from './fixtures';
 
-// Of no real package: the drafts need the real ones.
-const ONE = `bafybei${'a'.repeat(44)}sharedb1`;
-const TWO = `bafybei${'a'.repeat(44)}sharedb2`;
-
-/** The map, with a node that has two packages with a Topic.Shared each. */
-const test = fresh.extend({
-    page: async ({ page }, use) => {
-        const node = { api: 'http://127.0.0.1:5001', version: '1.2.3' };
-        const packages = [
-            { cid: ONE, deps: [], pinned: true, files: { 'Topic/Shared.ul': 'first : a;\n' } },
-            { cid: TWO, deps: [], pinned: true, files: { 'Topic/Shared.ul': 'second : b;\n' } },
+/** The map, with a node that has two packages with a Topic.Shared each, and what the drafts depend on. */
+const test = alone.extend<{ two: string[] }>({
+    two: async ({ page, own }, use) => {
+        await own.putDependencies();
+        const two = [
+            await own.pack({ 'Topic/Shared.ul': 'first : a;\n' }),
+            await own.pack({ 'Topic/Shared.ul': 'second : b;\n' }),
         ];
-        await page.route('**/@revival/ping', (r) => r.fulfill({ json: node }));
-        await page.route('**/@revival/node', (r) => r.fulfill({ json: { ...node, packages } }));
-        await page.goto('/');
-        await expect(page.locator('#maplist')).toBeVisible();
-        await use(page);
+        await page.reload();
+        for (const cid of two) await expect(page.locator(`#maplist [data-box="p:${cid}"]`).first()).toBeVisible();
+        await use(two);
     },
 });
 async function openFolder(page: Page, dir: string) {
@@ -34,6 +28,7 @@ for (const [width, height, where] of [
 ] as const)
     test(`the panel about a module everywhere is at the ${where}, off the boxes it is about (${width} wide)`, async ({
         page,
+        two,
     }) => {
         await page.setViewportSize({ width, height });
         await openFolder(page, draftInHome('my-beliefs'));
@@ -46,7 +41,7 @@ for (const [width, height, where] of [
                 const map = (await page.locator('#map').boundingBox())!;
                 const p = (await panel.boundingBox())!;
                 const clear = [];
-                for (const cid of [ONE, TWO]) {
+                for (const cid of two) {
                     const b = (await face(page, `p:${cid}`).boundingBox())!;
                     clear.push(
                         b.x >= map.x &&
@@ -63,7 +58,8 @@ for (const [width, height, where] of [
         if (where === 'bottom') expect(view.y + view.height - p.y - p.height).toBeLessThan(12);
     });
 
-test('a draft opened beside others is gone to', async ({ page }) => {
+test('a draft opened beside others is gone to', async ({ page, two }) => {
+    expect(two).toHaveLength(2);
     await page.setViewportSize({ width: 1000, height: 500 }); // too low for both drafts
     await openFolder(page, draftInHome('my-beliefs'));
     await openFolder(page, draftInHome('kant-vs-mill'));

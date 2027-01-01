@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Page, test } from '@playwright/test';
-import { chooseArea, expect, inHome, menu, rightClick, draftInHome, showList } from './fixtures';
+import { alone, chooseArea, expect, inHome, menu, rightClick, draftInHome, showList } from './fixtures';
 
 /** Starts Revival with this drafts folder, chosen before, and these drafts opened before. */
 async function launch(page: Page, area: string, before: string[] = []) {
@@ -84,19 +84,25 @@ test('a draft closed in an earlier Revival shows again', async ({ page }) => {
     await expect(box(page, 'my-beliefs')).toBeVisible();
 });
 
-test('the drafts show with no node, and do not move when its packages join', async ({ page }) => {
-    let answer!: () => void;
-    const held = new Promise<void>((done) => (answer = done));
-    await page.route('**/@revival/node', async (r) => {
-        await held;
-        await r.continue();
-    });
+alone('the drafts show with no node, and do not move when its packages join', async ({ page, own }) => {
+    await own.putDependencies();
+    const other = await own.pack({ 'Base.ul': 'base : a;\n' });
+    await own.stopNode();
     await launch(page, area('my-beliefs', 'kant-vs-mill'));
-    const at = () => Promise.all(['my-beliefs', 'kant-vs-mill'].map((n) => box(page, n).boundingBox()));
+    // On the map: without the node there is a banner above it, and under each draft that it doesn't check.
+    const at = async () => {
+        const map = (await page.locator('#map').boundingBox())!;
+        const places = [];
+        for (const name of ['my-beliefs', 'kant-vs-mill']) {
+            const b = (await box(page, name).boundingBox())!;
+            places.push([Math.round(b.x + b.width / 2 - map.x), Math.round(b.y - map.y)]);
+        }
+        return places;
+    };
     await page.waitForTimeout(400);
     const before = await at();
-    answer();
-    await expect(page.locator('#map .a-package:not(.draft)').nth(1)).toBeAttached();
+    await own.startNode();
+    await expect(box(page, other)).toBeAttached({ timeout: 8000 });
     await page.waitForTimeout(600);
     expect(await at()).toEqual(before);
 });
