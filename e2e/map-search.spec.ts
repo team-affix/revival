@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { clickInTree, expect, fresh, inHome, menu, openFolder, test } from './fixtures';
+import { clickInTree, draftInHome, expect, fresh, inHome, menu, openFolder, test } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const api = 'http://127.0.0.1:5001';
@@ -128,6 +128,22 @@ fresh("says when the node's packages aren't searched", async ({ page }) => {
     await openFolder(page, dir);
     await page.fill('#q', 'lies');
     await expect(page.locator('#results')).toContainText('Using the symbol lies');
+});
+
+fresh('a search typed while a draft is being read stays, and finds what is in it', async ({ page }) => {
+    const dir = draftInHome('my-beliefs');
+    let read!: () => void;
+    const held = new Promise<void>((done) => (read = done));
+    await page.route('**/@revival/open', async (r) => {
+        await held;
+        await r.continue();
+    });
+    await openFolder(page, dir);
+    await page.fill('#q', 'harm_is_wrong');
+    const results = page.locator('#results');
+    await expect(results).toContainText('Nothing matches');
+    read();
+    await expect(results.locator('button')).toContainText(['Beliefs.harm_is_wrong']);
 });
 
 test('finds each theorem once, in every open set, and goes to the set that has it', async ({ page }) => {

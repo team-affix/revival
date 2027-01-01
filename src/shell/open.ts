@@ -1,6 +1,6 @@
 // Which drafts are on the map: those Revival knows, found as it starts, and any folder that is opened.
 import { type Draft, NoFolder } from '../model/packages';
-import { $, esc } from '../ui/html';
+import { $, esc, field } from '../ui/html';
 import type { Acts, App } from './page';
 import { draftsArea, type Picker } from './picker';
 import { rememberDraft, rememberedDrafts, lastDraft } from './remembered';
@@ -84,6 +84,8 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
         state.scope = { kind: 'all' };
         state.sel = null;
         nav.render(true);
+        // What was typed in the search while this was read is searched for again: there is more to find.
+        if (document.activeElement === $('q') && field('q').value.trim()) $('q').dispatchEvent(new Event('input'));
         // A draft with nothing in it, as a new one is: there is one thing to do there.
         if (names.length === 1 && session.editable() && !Object.keys(session.files).length) write();
     }
