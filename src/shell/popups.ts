@@ -74,6 +74,7 @@ export function createPopups(
         if (phone.matches) return; // on a phone it is a sheet along the bottom
         const r = by.getBoundingClientRect();
         if (!r.width && !r.height) return;
+        if (by.closest('#map') && !alsoPops.size) return placeOnMap(pop, by);
         const v = pop.parentElement!.getBoundingClientRect();
         const w = pop.offsetWidth,
             h = tall(pop),
@@ -95,6 +96,43 @@ export function createPopups(
         pop.style.left = `${Math.round(x)}px`;
         pop.style.top = `${Math.round(y)}px`;
     }
+    // On the map, where each pop-up went: it stays on that side while the map moves, as long as there is room there.
+    const went = new WeakMap<HTMLElement, { box: string; side: number }>();
+    /**
+     * Beside, under or over a thing on the map: wherever it covers the least of what is lit with it, and never the thing
+     * itself if there is a way.
+     */
+    function placeOnMap(pop: HTMLElement, by: Element) {
+        const r = by.getBoundingClientRect();
+        const v = pop.parentElement!.getBoundingClientRect();
+        const [w, h, gap, m] = [pop.offsetWidth, tall(pop), 14, 8];
+        const fit = (x: number, y: number) => ({
+            x: Math.max(m, Math.min(x - v.left, v.width - w - m)) + v.left,
+            y: Math.max(m, Math.min(y - v.top, v.height - h - m)) + v.top,
+        });
+        const mid = r.left + r.width / 2 - w / 2;
+        const spots = [
+            fit(r.right + gap, r.top - 10),
+            fit(r.left - gap - w, r.top - 10),
+            fit(mid, r.bottom + gap),
+            fit(mid, r.top - gap - h),
+        ];
+        const over = (s: { x: number; y: number }, b: DOMRect) =>
+            s.x < b.right && b.left < s.x + w && s.y < b.bottom && b.top < s.y + h;
+        const box = (by.closest<HTMLElement>('[data-box]') ?? by.querySelector<HTMLElement>('[data-box]'))?.dataset.box;
+        const was = went.get(pop);
+        let side = was && was.box === box && !over(spots[was.side]!, r) ? was.side : -1;
+        if (side < 0) {
+            const lit = [...document.querySelectorAll('#map :is(.map-th, .map-box:not(.open)):not(.dim)')]
+                .filter((e) => e !== by && !e.contains(by))
+                .map((e) => e.getBoundingClientRect());
+            const cost = spots.map((s) => (over(s, r) ? 1e6 : 0) + lit.filter((b) => over(s, b)).length);
+            side = cost.indexOf(Math.min(...cost));
+            went.set(pop, { box: box ?? '', side });
+        }
+        pop.style.left = `${Math.round(spots[side]!.x - v.left)}px`;
+        pop.style.top = `${Math.round(spots[side]!.y - v.top)}px`;
+    }
     const pops = ['side', 'pside', 'mside', 'mapside'].map((id) => $(id));
     const shown = (pop: HTMLElement) => !pop.hidden && !pop.parentElement!.hidden;
     function follow() {
@@ -105,6 +143,16 @@ export function createPopups(
                 pop.style.maxHeight = '';
                 const y = Math.max(8, pop.parentElement!.clientHeight - tall(pop) - 8);
                 if (!phone.matches && pop.offsetTop > y) pop.style.top = `${Math.floor(y)}px`;
+                continue;
+            }
+            if (pop.id === 'mapside' && !phone.matches) {
+                // What it says is about boxes all over the map: it stays at the right, and the map keeps clear of it.
+                const v = pop.parentElement!;
+                const y = $('maphead').offsetHeight + 8;
+                const low = v.clientWidth < 680; // too narrow for both side by side: it goes under the map
+                pop.style.maxHeight = low ? '42%' : `${v.clientHeight - y - 8}px`;
+                pop.style.left = `${v.clientWidth - pop.offsetWidth - 8}px`;
+                pop.style.top = `${low ? v.clientHeight - pop.offsetHeight - 8 : y}px`;
                 continue;
             }
             const t = followed(pop.id);
@@ -141,12 +189,11 @@ export function createPopups(
         const gap = 8,
             m = 8;
         const sorted = list
-            .map(([p, at]) => ({ p, y: at.getBoundingClientRect().top }))
-            .sort((a, b) => a.y - b.y)
-            .map((e) => e.p);
+            .map(([p, el]) => ({ p, by: el.getBoundingClientRect() }))
+            .sort((a, b) => a.by.top - b.by.top);
         const done: Box[] = [];
         const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-        for (const p of sorted) {
+        for (const { p, by } of sorted) {
             const view = p.parentElement!.getBoundingClientRect();
             // At most half the view each, so that two fit one above the other.
             const most = list.length > 1 ? Math.floor((view.height - gap) / 2) - m : Infinity;
@@ -156,7 +203,19 @@ export function createPopups(
                 b.y >= m - 0.5 &&
                 b.x + b.w <= view.width - m + 0.5 &&
                 b.y + b.h <= view.height - m + 0.5;
-            const places: Box[] = [at];
+            // Right and left of its own theorem, level with it, or under or over a pop-up that is there already.
+            const sides = [by.right - view.left + 14, by.left - view.left - 14 - at.w];
+            const places: Box[] = [
+                at,
+                ...sides.flatMap((x) => [
+                    { ...at, x },
+                    ...done.flatMap((o) => [
+                        { ...at, x, y: o.y + o.h + gap },
+                        { ...at, x, y: o.y - at.h - gap },
+                    ]),
+                ]),
+            ];
+            const aside = (b: Box) => sides.some((x) => Math.abs(b.x - x) < 1);
             for (const o of done)
                 places.push(
                     { ...at, x: o.x + o.w + gap },
@@ -168,7 +227,11 @@ export function createPopups(
                 );
             const free = places
                 .filter((b) => inside(b) && !done.some((o) => meets(b, o)))
-                .sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0];
+                .sort(
+                    (a, b) =>
+                        +aside(b) - +aside(a) ||
+                        Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y),
+                )[0];
             let b = free;
             if (!b) {
                 const least = 160;
