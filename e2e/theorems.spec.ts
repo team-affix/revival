@@ -1,5 +1,4 @@
-import os from 'node:os';
-import { expect, menu, more, setPanel, test, theorem } from './fixtures';
+import { expect, menu, more, test, theorem } from './fixtures';
 
 test('a theorem is checked as it is typed, and its proposition filled in from its proof', async ({ page }) => {
     await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');

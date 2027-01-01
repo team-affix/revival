@@ -18,15 +18,6 @@ export function unilogFiles(dir: string): Files {
     return files;
 }
 
-const subfolders = (dir: string): string[] =>
-    fs.existsSync(dir)
-        ? fs
-              .readdirSync(dir, { withFileTypes: true })
-              .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-              .map((e) => e.name)
-              .sort()
-        : [];
-
 /** Where a folder's unilog.json tells the unilog command to look for modules, if it says, and can be read. */
 function rootsOf(dir: string): string[] | undefined {
     try {

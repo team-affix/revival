@@ -14,12 +14,17 @@ const core: Package = { cid: CORE, deps: [], files: { 'Core.ul': 'x : a;\ny = x;
 const kant: Package = { cid: KANT, deps: [CORE], files: { 'Kant.ul': 'import Core;\nk = Core.x;\n' } };
 
 /** The app, with a draft open (`files`: what is on disk) and these packages in the node. */
-async function app(files: Files | undefined, deps: string[] = [], packages: Package[] = [], got?: () => Promise<Got>) {
+async function app(files: Files | undefined, deps: string[] = [], packages: Package[] = [], got?: Host['get']) {
     const disk = { ...files };
     const calls = {
-        open: () =>
-            Promise.resolve({ folder: { name: 'mine', path: '/mine', deps, files: { ...disk } }, packages: [] }),
-        get: vi.fn(got ?? (() => Promise.resolve({ packages: [], missing: [CORE] }))),
+        open: () => Promise.resolve({ folder: { name: 'mine', path: '/mine', deps, files: { ...disk } } }),
+        get: vi.fn(
+            got ??
+                ((_cids, say) => {
+                    say({ packages: [], missing: [CORE] });
+                    return Promise.resolve();
+                }),
+        ),
         write: vi.fn((_folder: string, file: string, _text: null, was?: string | null) => {
             const now = disk[file] ?? null;
             if (was !== now) return Promise.reject(new WriteConflict(file, now));
@@ -86,27 +91,26 @@ describe('what is known of modules', () => {
         expect(all.get('mine::New')!.reading).toEqual({ k: 'read', axioms: 1, inferences: 0 });
     });
 
-    it('gets what a package lacks when one of its modules is looked at, and says how that goes', async () => {
-        let arrive!: (g: Got) => void;
-        const { mods, calls, redraw } = await app(undefined, [], [kant], () => new Promise((done) => (arrive = done)));
+    it('says that what a package lacks is being fetched, and looking at it asks for nothing', async () => {
+        let say!: (g: Got) => void;
+        const { mods, calls, redraw, session } = await app(undefined, [], [kant], (_cids, s) => {
+            say = s;
+            return new Promise(() => undefined);
+        });
         const id = `${KANT}::Kant`;
-        const needs = [CORE];
-        expect(mods.view(id)!.reading).toEqual({ k: 'missing', needs, why: {} });
-        expect(calls.get).not.toHaveBeenCalled(); // not looked at yet
-        mods.look(id);
-        mods.look(id);
-        expect(mods.view(id)!.reading).toEqual({ k: 'getting', needs });
-        arrive({ packages: [core, kant], missing: [] });
-        await vi.waitFor(() => expect(redraw).toHaveBeenCalled());
+        expect(mods.view(id)!.reading).toEqual({ k: 'getting', needs: [CORE] });
+        expect(calls.get).not.toHaveBeenCalled();
+        session.needs(false);
+        say({ packages: [core], missing: [] });
+        await vi.waitFor(() => expect(mods.view(id)!.reading.k).toBe('read'));
+        expect(redraw).toHaveBeenCalled();
         expect(calls.get).toHaveBeenCalledTimes(1);
-        expect(mods.view(id)!.reading).toEqual({ k: 'read', axioms: 0, inferences: 1 });
     });
 
     it('says when what it lacks could not be found', async () => {
-        const { mods, redraw } = await app(undefined, [], [kant]);
-        mods.look(`${KANT}::Kant`);
-        await vi.waitFor(() => expect(redraw).toHaveBeenCalled());
-        const reading = { k: 'missing', needs: [CORE], why: { [CORE]: "IPFS node doesn't have it" } };
+        const { mods, session } = await app(undefined, [], [kant]);
+        session.needs(false);
+        const reading = { k: 'missing', needs: [CORE], why: { [CORE]: 'could not be located' } };
         expect(mods.view(`${KANT}::Kant`)!.reading).toEqual(reading);
     });
 });
