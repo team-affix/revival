@@ -56,7 +56,7 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
             if (r.reason instanceof NoFolder) return [];
             const why = (r.reason as Error).message;
             const name = path.split(/[\\/]/).pop() || path;
-            return [takeIn({ folder: { name, path, deps: [], files: {}, lost: why }, packages: [] })];
+            return [takeIn({ folder: { name, path, deps: [], files: {}, lost: why } })];
         });
         session.open.push(...names.filter((n) => !session.open.includes(n)));
         const usable = writable();

@@ -5,7 +5,8 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) <= 720, 'Checked on wide wind
 
 test('draws each package once, by the CID in dpm.json, and goes from one to its module', async ({ page }) => {
     const deps = ['my-beliefs', 'kant-vs-mill'].flatMap(
-        (set) => (JSON.parse(fs.readFileSync(`samples/sets/${set}/dpm.json`, 'utf8')) as { deps: string[] }).deps,
+        (set) =>
+            (JSON.parse(fs.readFileSync(`test/fixtures/drafts/${set}/dpm.json`, 'utf8')) as { deps: string[] }).deps,
     );
     // Both drafts depend on one of them: it is one box.
     expect(new Set(deps).size).toBeLessThan(deps.length);

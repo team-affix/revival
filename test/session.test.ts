@@ -9,7 +9,7 @@ function draft(files: Record<string, string>) {
     let meanwhile: (() => void) | undefined;
     const writes: string[] = [];
     let banner: Problem | undefined;
-    const opened = (): Opened => ({ folder: { name: 'd', path: '/d', deps: [], files: { ...files } }, packages: [] });
+    const opened = (): Opened => ({ folder: { name: 'd', path: '/d', deps: [], files: { ...files } } });
     const host = {
         open: () => Promise.resolve(opened()),
         write: (_: string, file: string, text: string | null, was?: string | null) => {

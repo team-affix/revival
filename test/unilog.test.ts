@@ -4,7 +4,7 @@ import { load, propositionError, type Decl, type Loaded } from '../src/unilog';
 import { holding, tree } from './load';
 
 describe('loading a package with Unilog', () => {
-    it('checks every folder and package in samples/', () => {
+    it('checks every draft and package in test/fixtures/', () => {
         for (const root of [
             'my-beliefs',
             'kant-vs-mill',

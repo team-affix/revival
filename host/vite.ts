@@ -2,16 +2,15 @@
 // through DPM, and watches the ones it read. It works the same on the dev server and the preview server. The
 // desktop app's main process will answer the same questions.
 //
-//   POST /@revival/open     { path }                       one package folder, with every package installed in it
+//   POST /@revival/open     { path }                       one package folder: a draft
 //   POST /@revival/folders  { path? }                      the folders in a folder (home when none): the folder picker
 //   POST /@revival/drafts   { area }                       the drafts in the drafts folder, without opening them
 //   POST /@revival/mkdir    { parent, name }               a new, empty folder: the folder picker's New folder
-//   POST /@revival/samples  {}                             a fresh copy of the sample folders, and the sample pins
 //   POST /@revival/write    { folder, file, text | null }  writes (or deletes) one module file of an open folder
 //                           { was: text | null }         if it holds this (null: isn't there); else 409 { conflict }
 //   POST /@revival/ping     {}                             the IPFS node: only whether it answers
-//   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
-//   POST /@revival/get      { cid }                        a package and all it depends on, fetched if need be
+//   POST /@revival/node     { also? }                      the IPFS node: whether it answers, its DPM packages
+//   POST /@revival/get      { cids }                       a stream of packages and all they depend on, fetched if need be
 //   POST /@revival/pin      { cid }                        pins a package and all it depends on in the node: their CIDs
 //   POST /@revival/unpin    { cid }                        unpins that package, and only it
 //   POST /@revival/create   { area, name, deps }  a new draft folder in the drafts folder
@@ -30,28 +29,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { copySamples, listDrafts, listFolders, makeFolder, readFolder, readPinned, writeModule } from './disk';
-import { NoFolder, type Package, type RebaseEvent, WriteConflict } from '../src/model/packages';
-import {
-    createDraft,
-    getTree,
-    installedIn,
-    packDraft,
-    pin,
-    ping,
-    rebase,
-    setDeps,
-    status,
-    unpin,
-    unpackDraft,
-} from './node';
+import { listDrafts, listFolders, makeFolder, readFolder, writeModule } from './disk';
+import { type Got, NoFolder, type RebaseEvent, WriteConflict } from '../src/model/packages';
+import { createDraft, getPackages, packDraft, pin, ping, rebase, setDeps, status, unpin, unpackDraft } from './node';
 import { watchTree } from './watch';
-
-/** Where the samples are: the folders to open, in order, and the packages that stand in for an IPFS node's pins. */
-export interface Samples {
-    open: string[];
-    pinned: string;
-}
 
 /**
  * Whether a request comes from another site's page. Revival's routes read and write the user's files, and any page
@@ -71,22 +52,7 @@ function foreign(req: IncomingMessage): boolean {
     }
 }
 
-export function host(samples: Samples): Plugin {
-    // The packages Revival ships with, by CID. They may be nowhere on the network.
-    let shipped: Map<string, Package> | undefined;
-    const bundled = () =>
-        (shipped ??= new Map(
-            [...samples.open.flatMap((dir) => readFolder(dir).packages), ...readPinned(samples.pinned)].map((p) => [
-                p.cid,
-                p,
-            ]),
-        ));
-    /** The folder of every package that ships with Revival, or is installed in an open folder: the node may lack it. */
-    const copies = () =>
-        new Map([
-            ...readPinned(samples.pinned).map(({ cid }) => [cid, path.join(samples.pinned, cid)] as const),
-            ...[...samples.open, ...opened].flatMap((dir) => [...installedIn(dir)]),
-        ]);
+export function host(): Plugin {
     const watching = new Set<string>();
     const opened = new Set<string>(); // every folder the page opened: the only ones Revival writes to
     const listeners = new Set<ServerResponse>();
@@ -196,11 +162,6 @@ export function host(samples: Samples): Plugin {
             }
             if (url === '/@revival/mkdir')
                 return send(200, { path: makeFolder(text(q.parent, 'a folder'), text(q.name, 'a name')) });
-            if (url === '/@revival/samples')
-                return send(200, {
-                    folders: copySamples(samples.open).map(read),
-                    pinned: readPinned(samples.pinned),
-                });
             if (url === '/@revival/write') {
                 if (q.text !== null && typeof q.text !== 'string') throw new Error('Give the text to write.');
                 if (q.was !== undefined && q.was !== null && typeof q.was !== 'string')
@@ -209,9 +170,21 @@ export function host(samples: Samples): Plugin {
                 return send(200, {});
             }
             if (url === '/@revival/ping') return send(200, await ping());
-            if (url === '/@revival/node') return send(200, await status(signal));
-            if (url === '/@revival/get') return send(200, await getTree(text(q.cid, 'a CID'), bundled(), signal));
-            if (url === '/@revival/pin') return send(200, await pin(text(q.cid, 'a CID'), copies(), signal));
+            const cids = (v: unknown): string[] => {
+                if (!Array.isArray(v) || v.some((c) => typeof c !== 'string')) throw new Error('Give CIDs.');
+                return v as string[];
+            };
+            if (url === '/@revival/node') return send(200, await status(cids(q.also ?? []), signal));
+            if (url === '/@revival/get') {
+                // Only once there is something to say: until then it can still fail as a whole.
+                const say = (got: Got) => {
+                    if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+                    res.write(`${JSON.stringify(got)}\n`);
+                };
+                await getPackages(cids(q.cids), say, signal);
+                return res.end();
+            }
+            if (url === '/@revival/pin') return send(200, await pin(text(q.cid, 'a CID'), signal));
             if (url === '/@revival/unpin') {
                 await unpin(text(q.cid, 'a CID'), signal);
                 return send(200, {});
@@ -227,13 +200,12 @@ export function host(samples: Samples): Plugin {
                     text(q.name, 'a name'),
                     deps(),
                     signal,
-                    copies(),
                 );
                 return send(200, read(dir));
             }
             if (url === '/@revival/deps') {
                 const dir = openFolder(q.folder);
-                await setDeps(dir, deps(), signal, copies());
+                await setDeps(dir, deps(), signal);
                 return send(200, read(dir));
             }
             if (url === '/@revival/pack') return send(200, await packDraft(openFolder(q.folder), signal));
@@ -243,7 +215,6 @@ export function host(samples: Samples): Plugin {
                     home(text(q.area, 'a drafts folder')),
                     text(q.name, 'a name'),
                     signal,
-                    copies(),
                 );
                 return send(200, read(dir));
             }
@@ -258,7 +229,6 @@ export function host(samples: Samples): Plugin {
                         text(q.to, 'a package'),
                         say,
                         signal,
-                        copies(),
                     );
                 } catch (e) {
                     say({ k: 'error', message: (e as Error).message });
@@ -267,6 +237,7 @@ export function host(samples: Samples): Plugin {
             }
             send(404, { error: `Revival can't answer ${url}` });
         } catch (e) {
+            if (res.headersSent) return res.end(); // the page is gone
             if (e instanceof WriteConflict)
                 return send(409, { error: e.message, conflict: { file: e.file, now: e.now } });
             send(400, { error: (e as Error).message, ...(e instanceof NoFolder && { gone: true }) });

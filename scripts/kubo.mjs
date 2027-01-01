@@ -1,4 +1,4 @@
-// A Kubo node of its own, for a script or the browser tests: offline, in a temporary folder, on a free port. Your
+// A Kubo node of its own, for a script or the browser tests: offline unless told otherwise, in a temporary folder, on a free port. Your
 // own node is never touched. Needs Kubo: $IPFS_BIN, or ipfs on the PATH.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,9 +30,10 @@ export const freePort = () =>
 
 /**
  * Starts the node. Gives `env`, for the dpm command and DPM's library to use it (DPM_KUBO_API, and a DPM_HOME of
- * its own), `api`, and `stop()`, which stops it and deletes its folder.
+ * its own), `api`, and `stop()`, which stops it and deletes its folder. An `online` one knows no other node, and
+ * listens on this computer only: `ipfs swarm connect` connects it to another.
  */
-export async function startKubo() {
+export async function startKubo({ online = false } = {}) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-kubo-'));
     const port = await freePort();
     const env = {
@@ -44,7 +45,15 @@ export async function startKubo() {
     const ipfs = (...args) => execFileSync(IPFS, args, { env, encoding: 'utf8' }).trim();
     ipfs('init', '--profile=test,unixfs-v1-2025');
     ipfs('config', 'Addresses.API', `/ip4/127.0.0.1/tcp/${port}`);
-    const daemon = spawn(IPFS, ['daemon', '--offline'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+    if (online) {
+        ipfs('bootstrap', 'rm', '--all');
+        ipfs('config', '--json', 'Addresses.Swarm', '["/ip4/127.0.0.1/tcp/0"]');
+        ipfs('config', 'Routing.Type', 'none');
+    }
+    const daemon = spawn(IPFS, ['daemon', ...(online ? [] : ['--offline'])], {
+        env,
+        stdio: ['ignore', 'pipe', 'inherit'],
+    });
     await new Promise((resolve, reject) => {
         daemon.once('exit', (code) => reject(new Error(`ipfs daemon stopped (${code})`)));
         daemon.stdout.on('data', (b) => String(b).includes('Daemon is ready') && resolve());

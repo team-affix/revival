@@ -1,4 +1,4 @@
-import { clickInTree, expect, fresh, menu, openSamples, test } from './fixtures';
+import { clickInTree, expect, fresh, menu, openDrafts, test } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const api = 'http://127.0.0.1:5001';
@@ -118,7 +118,7 @@ fresh("says when the node's packages aren't searched", async ({ page }) => {
     await nodeIs(page, { api, error: 'Cannot reach the IPFS node', packages: [] });
     await page.fill('#q', 'lies');
     await expect(page.locator('#results')).toContainText(`No IPFS node answers at ${api}`);
-    await openSamples(page);
+    await openDrafts(page);
     await page.fill('#q', 'lies');
     await expect(page.locator('#results')).toContainText('Using the symbol lies');
 });

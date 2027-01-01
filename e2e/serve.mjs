@@ -1,23 +1,18 @@
-// What the browser tests run Revival on: the built app on the preview server, with an IPFS node of its own that
-// holds the sample packages, when Kubo is installed. Without Kubo the tests that need a node are skipped, and
-// Revival is pointed at a port where nothing answers, so it never finds your own node.
+// What the browser tests run Revival on: the built app on the preview server, with a real IPFS node of its own that
+// holds the packages in test/fixtures/. Your own node is never found.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { freePort, hasKubo, startKubo } from '../scripts/kubo.mjs';
-import { pinSamples } from '../scripts/pin-samples.mjs';
+import { hasKubo, startKubo } from '../scripts/kubo.mjs';
+import { putPackages } from '../test/fixtures/node.mjs';
 
 const port = process.argv[2] ?? '4174';
-let node = null;
-let env = { ...process.env };
-if (hasKubo()) {
-    node = await startKubo();
-    env = node.env;
-    const { Kubo } = await import('@team-affix/dpm');
-    await pinSamples(new Kubo(node.api));
-} else env.DPM_KUBO_API = `http://127.0.0.1:${await freePort()}`;
+if (!hasKubo()) throw new Error('The browser tests need Kubo: set IPFS_BIN, or have ipfs on the PATH.');
+const node = await startKubo();
+await putPackages(node);
+const { env } = node;
 // A home folder of its own, empty, where the folder picker starts: the tests make their folders in it
 // (e2e/fixtures.ts), and click their way to them.
 const home = path.join(os.tmpdir(), 'revival-e2e-home');
@@ -30,7 +25,7 @@ const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.me
 const server = spawn(process.execPath, [vite, 'preview', '--port', port, '--strictPort'], { env, stdio: 'inherit' });
 const stop = async () => {
     server.kill();
-    await node?.stop();
+    await node.stop();
     process.exit(0);
 };
 process.on('SIGINT', stop);
