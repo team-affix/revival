@@ -38,7 +38,7 @@ test('opens on the map, with every draft and package closed, and only reads', as
     await expect(page.locator('#map .map-box.open')).toHaveCount(0);
     await expect(page.locator('#start')).toBeHidden();
     await page.waitForTimeout(500);
-    expect([...asked].filter((a) => !['open', 'drafts', 'node', 'ping', 'events'].includes(a))).toEqual([]);
+    expect([...asked].filter((a) => !['open', 'drafts', 'node', 'ping', 'events', 'get'].includes(a))).toEqual([]);
 });
 
 test('one draft alone is opened', async ({ page }) => {

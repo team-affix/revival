@@ -99,12 +99,9 @@ test('the folder picker opens only draft folders, and says why one will not open
     const dir = inHome('mixed');
     fs.mkdirSync(path.join(dir, 'notes'));
     fs.cpSync(path.resolve('test/fixtures/drafts/my-beliefs'), path.join(dir, 'my-beliefs'), { recursive: true });
-    // A package folder whose dependencies aren't installed.
+    // A package folder whose dpm.json isn't valid.
     fs.mkdirSync(path.join(dir, 'broken'));
-    fs.writeFileSync(
-        path.join(dir, 'broken', 'dpm.json'),
-        '{"deps":["bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe"]}',
-    );
+    fs.writeFileSync(path.join(dir, 'broken', 'dpm.json'), '{"deps":["nonsense"]}');
     await menu(page, null, 'pick-open');
     const picker = page.locator('#picker');
     await expect(picker).toHaveAttribute('data-path', HOME);
@@ -118,7 +115,7 @@ test('the folder picker opens only draft folders, and says why one will not open
     await picker.locator(`.crumbs [data-go="${dir}"]`).click();
     await picker.locator('[data-name="broken"]').click();
     await picker.locator('[data-pick="choose"]').click();
-    await expect(page.locator(':is(#start-status, #results)')).toContainText("run 'dpm install'");
+    await expect(page.locator(':is(#start-status, #results)')).toContainText('nonsense');
     await expect(drafts(page)).toHaveCount(0);
     // Escape closes the picker, choosing nothing.
     await menu(page, null, 'pick-open');

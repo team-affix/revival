@@ -200,8 +200,8 @@ test('the pop-up covers less of what a theorem rests on, given room on both side
     test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.locator('#map').dblclick({ position: { x: 5, y: 5 } });
-    await settled(page, 'lie_is_wrong');
-    await clickTheorem(page, 'lie_is_wrong');
+    await settled(page, 'lie_is_permitted');
+    await clickTheorem(page, 'lie_is_permitted');
     await expect(page.locator('#side')).toBeVisible();
     // How many of the things lit with it are under the pop-up, and how many would be in each place next to the theorem.
     const [covered, others] = await page.evaluate(() => {
@@ -216,14 +216,20 @@ test('the pop-up covers less of what a theorem rests on, given room on both side
                 },
             ).length;
         const mid = n.left + n.width / 2 - p.width / 2;
+        // A place that isn't all in the map is none.
+        const m = document.querySelector('#map')!.getBoundingClientRect();
+        const fits = ([left, top]: number[]) =>
+            left! >= m.left && left! + p.width <= m.right && top! >= m.top && top! + p.height <= m.bottom;
         return [
             at(p.left, p.top),
             [
-                at(n.left - 14 - p.width, p.top),
-                at(n.right + 14, n.top - 10),
-                at(mid, n.bottom + 14),
-                at(mid, n.top - 14 - p.height),
-            ],
+                [n.left - 14 - p.width, p.top],
+                [n.right + 14, n.top - 10],
+                [mid, n.bottom + 14],
+                [mid, n.top - 14 - p.height],
+            ]
+                .filter(fits)
+                .map(([left, top]) => at(left!, top!)),
         ] as const;
     });
     expect(covered).toBe(Math.min(...others));
