@@ -148,7 +148,8 @@
 .map-halo {
     fill: none;
     stroke: var(--halo);
-    stroke-width: 9;
+    stroke-width: 8;
+    opacity: 0.85;
     filter: blur(5px);
     vector-effect: non-scaling-stroke;
 }
