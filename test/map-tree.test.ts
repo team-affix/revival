@@ -63,19 +63,20 @@ describe('the tree', () => {
         pkg('bbb', { 'Ethics.Core': [['wrong']], Logic: [[]] }, { trouble: 'Missing dependency <b>' }),
     ];
     const tree = (typed = '', more: Partial<TreeView> = {}) =>
-        treeHtml({ packages, folds: new Map(), picked: new Set(), ...more }, typed);
+        treeHtml({ packages, open: new Set(), picked: new Set(), ...more }, typed);
     /** Each row: how deep, and its key. */
     const rows = (html: string) =>
         [...html.matchAll(/aria-level="(\d)".*?data-box="([^"]*)"/g)].map((m) => `${m[1]} ${m[2]}`);
-    const open = (...keys: string[]) => ({ folds: new Map(keys.map((k) => [k as Key, true])) });
+    const open = (...keys: string[]) => ({ open: new Set(keys as Key[]) });
 
-    it('has every draft, unfolded, and every package, folded', () => {
-        expect(rows(tree())).toEqual(['1 p:mine', '2 m:mine::Trolley', '1 p:aaa', '1 p:bbb']);
+    it('has every draft and every package, collapsed until they are open', () => {
+        expect(rows(tree())).toEqual(['1 p:mine', '1 p:aaa', '1 p:bbb']);
+        expect(rows(tree('', open('p:mine')))).toEqual(['1 p:mine', '2 m:mine::Trolley', '1 p:aaa', '1 p:bbb']);
         expect(tree()).toContain('title="Missing dependency &lt;b&gt;"');
     });
     it('has modules under a package, modules and theorems under a module', () => {
         const html = tree('', open('p:aaa', 'm:aaa::Ethics', 'm:aaa::Ethics.Core', 'p:bbb'));
-        expect(rows(html).slice(2)).toEqual([
+        expect(rows(html).slice(1)).toEqual([
             '1 p:aaa',
             '2 m:aaa::Ethics',
             '3 m:aaa::Ethics.Core',
@@ -89,14 +90,13 @@ describe('the tree', () => {
         expect(html).toMatch(/Ethics<\/span><small class="ml-count">3</); // with those of Ethics.Core
         // Under Ethics it is Core; where there is no Ethics, it is Ethics.Core.
         expect([...html.matchAll(/is-mod.*?ml-name">([^<]*)</g)].map((m) => m[1])).toEqual([
-            'Trolley',
             'Ethics',
             'Core',
             'Ethics.Core',
             'Logic',
         ]);
     });
-    it('filters by theorem, module and CID, unfolding to what matches', () => {
+    it('filters by theorem, module and CID, whatever is open, expanding to what matches', () => {
         const wrong = ['1 p:bbb', '2 m:bbb::Ethics.Core', '3 t:bbb::Ethics.Core.wrong'];
         expect(rows(tree('wrong'))).toEqual([
             '1 p:aaa',
@@ -108,8 +108,26 @@ describe('the tree', () => {
         expect(rows(tree('…bbb ethics.core.wrong'))).toEqual(wrong);
         expect(rows(tree('logic'))).toEqual(['1 p:bbb', '2 m:bbb::Logic']);
         expect(rows(tree('bbb'))).toEqual(['1 p:bbb']);
-        // What matches by itself can be unfolded, to all that is in it.
-        expect(rows(tree('bbb', open('p:bbb')))).toEqual(['1 p:bbb', '2 m:bbb::Ethics.Core', '2 m:bbb::Logic']);
+        expect(rows(tree('bbb', open('p:bbb')))).toEqual(['1 p:bbb']);
+        // What matches by itself can be expanded, to all that is in it.
+        expect(rows(tree('bbb', { typed: new Map([['p:bbb', true]]) }))).toEqual([
+            '1 p:bbb',
+            '2 m:bbb::Ethics.Core',
+            '2 m:bbb::Logic',
+        ]);
         expect(plain(tree('zzz'))).toContain('is called “zzz”');
+    });
+    it('says what is not pinned, and what is not here and why', () => {
+        const html = tree('', {
+            packages: [
+                pkg('aaa', { Logic: [[]] }, { unpinned: true }),
+                pkg('bbb', {}, { absent: { k: 'unavailable', why: 'could not be located' } }),
+                pkg('ccc', {}, { absent: { k: 'fetching' } }),
+            ],
+        });
+        expect(html.match(/aria-label="Not pinned"/g)).toHaveLength(1);
+        expect(plain(html)).toContain('…bbb Unavailable: could not be located');
+        expect(plain(html)).toContain('…ccc Fetching');
+        expect(html.match(/data-fold/g)).toHaveLength(1); // nothing to expand in what is not here
     });
 });

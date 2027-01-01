@@ -12,13 +12,43 @@
     margin: 0;
     padding: 0;
 }
-#maplist .ml-filter {
+#maplist .ml-top {
     position: sticky;
     top: 0;
     z-index: 1;
-    width: 100%;
+    display: flex;
+    gap: 4px;
+    padding: 8px 0 6px;
+    background: var(--bg);
+}
+#maplist .ml-collapse {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
     min-height: 36px;
-    margin: 8px 0 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--soft);
+}
+#maplist .ml-collapse:hover:enabled {
+    background: var(--panel);
+    color: var(--ink);
+}
+#maplist .ml-collapse svg {
+    width: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+}
+#maplist .ml-filter {
+    flex: 1;
+    min-width: 0;
+    min-height: 36px;
+    margin: 0;
     padding: 6px 10px;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -115,6 +145,34 @@
     height: 8px;
     border-width: 1.5px;
 }
+/* As in the graph: a halo on a package that isn't pinned */
+#maplist .ml-mark.unpinned {
+    box-shadow:
+        0 0 0 2px var(--bg),
+        0 0 0 3.5px var(--halo),
+        0 0 8px 4px color-mix(in srgb, var(--halo) 65%, transparent);
+}
+/* One that isn't here */
+#maplist .ml-mark:is(.is-unavailable, .is-fetching) {
+    --c: var(--soft);
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    margin: 0 -2px;
+    border: 1.5px dotted var(--c);
+    color: var(--c);
+    font:
+        700 10px/1 Inter,
+        system-ui,
+        sans-serif;
+}
+#maplist .ml-mark.is-unavailable {
+    --c: var(--bad);
+}
+#maplist .ml-name small.is-unavailable {
+    color: var(--bad);
+}
 #maplist .ml-name {
     flex: 1;
     min-width: 0;
@@ -174,6 +232,10 @@
         width: 40px;
     }
     /* Text any smaller makes a phone zoom in when it is typed. */
+    #maplist .ml-collapse {
+        width: 44px;
+        min-height: 44px;
+    }
     #maplist .ml-filter {
         min-height: 44px;
         font-size: 16px;
