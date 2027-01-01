@@ -253,7 +253,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         const was = at.picked?.k === 'one' ? at.picked.key : null;
         const d = state.sel ? currentLoad().byKey.get(state.sel) : undefined;
         const theorem = d && thmKey(pkgOf(d), d.key);
-        const pkg = state.pkgSel && session.known(state.pkgSel) ? pkgKey(state.pkgSel) : undefined;
+        const pkg = state.pkgSel && data.has(state.pkgSel) ? pkgKey(state.pkgSel) : undefined;
         const module = state.modSel ? (`m:${state.modSel}` as Key) : undefined;
         const now = [theorem, pkg, module].find((k) => k && k !== was);
         if (now) {
