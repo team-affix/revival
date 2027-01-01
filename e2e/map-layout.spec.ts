@@ -32,6 +32,7 @@ test('the pop-up of a module or a package is off its whole box, not only its nam
 
 test('shows what is clicked in a pop-up beside it, inside the window', async ({ page }) => {
     await expect(page.locator('#side')).toBeHidden();
+    await settled(page, 'lie_is_wrong');
     await clickTheorem(page, 'lie_is_wrong');
     const pop = page.locator('#side');
     await expect(pop.locator('.badge')).toHaveText('∴ Inference');

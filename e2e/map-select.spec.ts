@@ -110,11 +110,13 @@ test('the pop-ups stand beside their own theorems, cover none of one another, an
     page,
 }) => {
     await settle(page, 'harm_is_wrong');
-    // The draft is at the left of the map, with no room for a pop-up there: it is moved to the middle.
+    // Where there is room for a pop-up on both sides of it: the middle.
     const map = (await page.locator('#map').boundingBox())!;
-    await page.mouse.move(map.x + 20, map.y + map.height - 20);
+    const mark = (await nodeOf(page, 'harm_is_wrong').boundingBox())!;
+    const from = { x: map.x + (mark.x > map.x + map.width / 2 ? map.width - 20 : 20), y: map.y + map.height - 20 };
+    await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    await page.mouse.move(map.x + 270, map.y + map.height - 20, { steps: 8 });
+    await page.mouse.move(from.x + map.x + map.width / 2 - mark.x, from.y, { steps: 8 });
     await page.mouse.up();
     await settle(page, 'harm_is_wrong');
     await click(page, 'harm_is_wrong');

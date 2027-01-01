@@ -129,27 +129,41 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         };
         step(start);
     }
+    function sizeOf(keys: Key[]) {
+        const rs = keys.map((k) => places.get(k)).filter((r) => !!r);
+        if (!rs.length) return null;
+        const x = Math.min(...rs.map((r) => r.x + r.room.x0)),
+            y = Math.min(...rs.map((r) => r.y + r.room.y0));
+        const w = Math.max(...rs.map((r) => r.x + r.room.x1)) - x,
+            h = Math.max(...rs.map((r) => r.y + r.room.y1)) - y;
+        return { x, y, w, h };
+    }
     /**
      * Shows all of these, no larger than `most`; if they'd be smaller than `least`, from their top left.
      */
-    function frame(keys: Key[], least: number, { most = 1, gently = false, now: atOnce = false } = {}) {
-        const rs = keys.map((k) => places.get(k)).filter((r) => !!r);
-        if (!rs.length || !size.w) return;
-        const x = Math.min(...rs.map((r) => r.x + r.room.x0)),
-            y = Math.min(...rs.map((r) => r.y + r.room.y0)),
-            w = Math.max(...rs.map((r) => r.x + r.room.x1)) - x,
-            h = Math.max(...rs.map((r) => r.y + r.room.y1)) - y;
+    function frame(keys: Key[], least: number, { most = 1, gently = false, now: atOnce = false, high = false } = {}) {
+        const all = sizeOf(keys);
+        if (!all || !size.w) return;
+        const { x, y, w, h } = all;
         const H = clearHeight();
         const W = clearWidth();
         if (gently && cam.s >= Math.min(least, READABLE)) {
             const [left, top] = [x * cam.s + cam.x, y * cam.s + cam.y];
-            if (left >= 0 && top >= 0 && left + w * cam.s <= W && top + h * cam.s <= H) return;
+            const [wide, tall] = [w * cam.s, h * cam.s];
+            if (left >= 0 && top >= 0 && left + wide <= W && top + tall <= H) return;
+            // Of what is partly in view, no further than it takes to see the rest.
+            const seen = left < size.w && top < size.h && left + wide > 0 && top + tall > 0;
+            if (seen && wide <= W - 32 && tall <= H - 32) {
+                const into = (at: number, long: number, room: number) =>
+                    Math.max(16 - at, 0) + Math.min(room - 16 - at - long, 0);
+                return glide({ s: cam.s, x: cam.x + into(left, wide, W), y: cam.y + into(top, tall, H) });
+            }
         }
         const fit = Math.min((W - 56) / w, (H - 56) / h);
         const s = Math.max(least, Math.min(most, fit));
         const at = (room: number, long: number, from: number) =>
             (long * s <= room - 32 ? (room - long * s) / 2 : 20) - from * s;
-        const to = { s, x: at(W, w, x), y: at(H, h, y) };
+        const to = { s, x: at(W, w, x), y: at(high ? H * 0.6 : H, h, y) };
         if (!atOnce) return glide(to);
         cancelAnimationFrame(gliding);
         Object.assign(cam, to);
@@ -180,6 +194,12 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     function fitAll(now = false, gently = false) {
         framed = true;
         fitted = size;
+        // With too much to show and still read it, the draft worked in, and as much as there is room for round it. On a
+        // phone that is where no pop-up covers it.
+        const all = sizeOf(allPackages());
+        const draft = allPackages().find((k) => places.get(k)!.pkg.current);
+        if (all && draft && Math.min((size.w - 56) / all.w, (size.h - 56) / all.h) < least())
+            return frame([draft], least(), { now, gently, most: least(), high: narrow.matches });
         // Few things are shown larger: the window is theirs. Until the node answers, its packages may still come.
         frame(allPackages(), least(), { now, gently, most: app.session.node ? 1.35 : 1 });
     }

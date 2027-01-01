@@ -44,5 +44,6 @@ test('a search lands on its theorem, in an opened box, in the window', async ({ 
     await page.locator('#results button[data-key]').first().click();
     await expect(page.locator('#side .in-words')).toBeVisible();
     await expect(theorem(page, 'saving_lives_permitted')).toHaveClass(/\bsel\b/);
-    await expect(theorem(page, 'saving_lives_permitted')).toBeInViewport({ ratio: 1 });
+    // All of it: the browser's own sum can come to a hair under 1.
+    await expect(theorem(page, 'saving_lives_permitted')).toBeInViewport({ ratio: 0.9999 });
 });
