@@ -246,6 +246,8 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         draw();
         popups.formDrawn();
         if (found) reveal(found);
+        // A draft opened beside others is gone to: with many packages, the whole map can be too much to see it in.
+        else if (added.length === 1 && session.open.length > 1) reveal({ k: 'one', key: pkgKey(added[0]!) });
         else if (fit || added.length) graph.refit();
     }
     function openDraft(pkg: string) {
