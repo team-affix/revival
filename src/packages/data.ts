@@ -1,6 +1,6 @@
 // Packages, for whatever looks at one: what a package lacks and getting it, how packages
 // depend on each other, and what the host does with them (drafts, dependencies, packing, rebasing). No drawing.
-import type { Got, Host, Package, RebaseEvent } from '../model/packages';
+import type { AbsentPackage, Got, Host, Package, PackageState, RebaseEvent } from '../model/packages';
 import { problemText } from '../model/problems';
 import { clean, pkgOf, type Session } from '../session/session';
 import type { Nav } from '../shell/page';
@@ -14,7 +14,7 @@ export type Lacking =
 export type ReadState = { k: 'ok' } | (Lacking & { partly: boolean }) | { k: 'bad'; message: string; partly: boolean };
 
 const NO_NODE = 'no IPFS node answers';
-const NOT_THERE = "IPFS node doesn't have it";
+const NOT_THERE = 'could not be located';
 const isAbort = (e: unknown) => (e as Error).name === 'AbortError';
 
 export function createPackagesData(host: Host, session: Session, state: UiState, nav: Nav) {
@@ -89,6 +89,29 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         const { node } = session;
         if (!node || node.error || node.unlisted) return undefined;
         return node.packages.find((p) => p.cid === cid)?.pinned ?? false;
+    }
+    /** Where a published package stands. */
+    function stateOf(cid: string): PackageState {
+        if (known(cid)) return { k: 'ok' };
+        for (const n of getting) if (lacking(n).includes(cid)) return { k: 'fetching' };
+        for (const why of notFound.values()) if (why[cid]) return { k: 'unavailable', reason: why[cid] };
+        return { k: 'unavailable', reason: session.node?.error ? NO_NODE : NOT_THERE };
+    }
+    /** What pinned packages and drafts depend on directly that isn't here. */
+    function absent(): AbsentPackage[] {
+        const by = new Map<string, string[]>();
+        const roots = [...session.locals.keys(), ...session.packages.map((p) => p.cid).filter(pinnedOf)];
+        for (const n of roots)
+            for (const cid of new Set(wants(n))) if (!known(cid)) by.set(cid, [...(by.get(cid) ?? []), n]);
+        return [...by].flatMap(([cid, neededBy]) => {
+            const state = stateOf(cid);
+            return state.k === 'ok' ? [] : [{ cid, pinned: pinnedOf(cid), state, neededBy }];
+        });
+    }
+    /** Looks for what is unavailable again: this one. */
+    function retry(cid: string) {
+        for (const [n, why] of notFound) if (why[cid]) notFound.delete(n);
+        nav.redraw();
     }
     /** Pins a package, with everything it depends on. Nothing is pinned if any of that can't be had. */
     async function pin(cid: string): Promise<void> {
@@ -166,6 +189,9 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         openCid,
         cancel,
         pinnedOf,
+        stateOf,
+        absent,
+        retry,
         pinning,
         pin,
         unpin,
