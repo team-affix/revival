@@ -1,0 +1,130 @@
+/* The left column of the map: drafts, modules in every package, packages. */
+.map-list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.map-list .ml-filter {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    width: 100%;
+    min-height: 36px;
+    margin-top: 10px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    font:
+        14px Inter,
+        system-ui,
+        sans-serif;
+}
+.map-list .ml-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    border-radius: 8px;
+}
+#scopes.map-list .ml-go {
+    flex: 1;
+    width: auto;
+    min-height: 36px;
+}
+.map-list .ml-row.cur > .ml-go {
+    font-weight: 600;
+}
+#scopes.map-list .ml-row > button:hover {
+    background: var(--panel);
+}
+#scopes.map-list .ml-row.on > .ml-go {
+    background: var(--panel);
+    box-shadow: inset 3px 0 0 var(--accent);
+    font-weight: 600;
+}
+#scopes.map-list .ml-name {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    font-size: 15px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+.map-list .ml-name small {
+    display: block;
+    color: var(--soft);
+    font-size: 12px;
+    font-weight: 400;
+}
+.map-list .ml-name .pkg-cid {
+    font-size: 13px;
+}
+.map-list .ml-name small .pkg-cid {
+    font-size: 12px;
+}
+.map-list .ml-count {
+    padding-left: 8px;
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 400;
+}
+#scopes.map-list .ml-bad {
+    flex: none;
+    margin: 0 0 0 6px;
+    padding: 0;
+    color: var(--bad);
+    font-weight: 700;
+}
+#scopes.map-list .ml-fold {
+    flex: none;
+    width: 34px;
+    min-height: 36px;
+    justify-content: center;
+    padding: 0;
+    color: var(--soft);
+}
+.map-list .ml-holders {
+    flex-basis: 100%;
+}
+.map-list ul.ml-holders {
+    margin: 0 0 6px 12px;
+    padding-left: 6px;
+    border-left: 2px solid var(--line);
+}
+#scopes.map-list .ml-holders .ml-name {
+    font-size: 13px;
+}
+#scopes.map-list h3 .ml-all {
+    min-height: 30px;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+}
+#scopes.map-list .ml-all span {
+    margin: 0 6px;
+    padding: 0;
+    font-size: inherit;
+    font-weight: 400;
+}
+@media (max-width: 720px) {
+    #scopes.map-list {
+        display: block;
+        overflow: visible;
+    }
+    #scopes.map-list h3 {
+        display: block;
+    }
+    #scopes.map-list .ml-go,
+    #scopes.map-list .ml-fold {
+        min-height: 44px;
+    }
+    #scopes.map-list .ml-fold {
+        width: 44px;
+    }
+    /* Text any smaller makes a phone zoom in when it is typed. */
+    .map-list .ml-filter {
+        min-height: 44px;
+        font-size: 16px;
+    }
+}
