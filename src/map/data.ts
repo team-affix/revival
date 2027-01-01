@@ -18,7 +18,11 @@ import {
     thmKey,
 } from './types';
 
-export function createMapData(session: Session, { readState }: Pick<PackagesData, 'readState'>, state: MapState) {
+export function createMapData(
+    session: Session,
+    { lacking, readState }: Pick<PackagesData, 'lacking' | 'readState'>,
+    state: MapState,
+) {
     const { browseLoad, colorOf, depsOf, filesOf, isLocal, known, loadOf, modulesOf, titleOf, treeOf } = session;
     const nicks = nicknames();
 
@@ -50,15 +54,19 @@ export function createMapData(session: Session, { readState }: Pick<PackagesData
         return depth;
     }
 
+    /** The packages open or picked. */
+    function looked(): string[] {
+        const out = [...state.open].filter((k) => k.startsWith('p:')).map((k) => parseKey(k).pkg);
+        if (state.picked?.k === 'one') out.push(parseKey(state.picked.key).pkg);
+        else if (state.picked) out.push(...holdersOf(state.picked.module));
+        return out;
+    }
     /** The packages on the map, in order, with how far from the drafts each is. */
     function onMap(): [string, number | null][] {
         const depth = depths();
         const drafts = session.open.filter((r) => depth.get(r) === 0);
         const used = [...depth].filter(([n]) => !drafts.includes(n)).sort((a, b) => a[1] - b[1]);
-        const rest = new Set(state.all ? published() : []);
-        for (const k of state.open) if (k.startsWith('p:')) rest.add(parseKey(k).pkg);
-        if (state.picked?.k === 'one') rest.add(parseKey(state.picked.key).pkg);
-        else if (state.picked) for (const h of holdersOf(state.picked.module)) rest.add(h);
+        const rest = new Set([...(state.all ? published() : []), ...looked()]);
         // A draft that isn't open is nowhere on the map.
         const more = [...rest].filter((n) => known(n) && !isLocal(n) && !depth.has(n));
         return [...drafts.map((n): [string, number] => [n, 0]), ...used, ...more.map((n): [string, null] => [n, null])];
@@ -138,7 +146,7 @@ export function createMapData(session: Session, { readState }: Pick<PackagesData
             count: modules.reduce((n, m) => n + m.count, 0),
             open,
             modules,
-            read: open && !draft ? readState(pkg) : { k: 'ok' },
+            read: !draft && (open || lacking(pkg).length) ? readState(pkg) : { k: 'ok' },
             ...(problem ? { problem: problem.message } : {}),
         };
     }
@@ -230,6 +238,7 @@ export function createMapData(session: Session, { readState }: Pick<PackagesData
     return {
         ...data,
         loadWith,
+        looked,
         /** A package's modules, and how many theorems are written in each. */
         sizes: (pkg: string): [Key, number][] =>
             Object.entries(filesOf(pkg)).map(([f, text]) => [modKey(pkg, moduleOfPath(f)), outline(text).theorems]),
