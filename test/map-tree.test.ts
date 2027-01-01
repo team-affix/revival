@@ -106,6 +106,7 @@ describe('the tree', () => {
             '2 m:bbb::Ethics.Core',
             '2 m:bbb::Logic',
         ]);
+        expect(html).toMatch(/Ethics<\/span><small class="ml-count">3</); // with those of Ethics.Core
         // Under Ethics it is Core; where there is no Ethics, it is Ethics.Core.
         expect([...html.matchAll(/is-mod.*?ml-name">([^<]*)</g)].map((m) => m[1])).toEqual([
             'Trolley',

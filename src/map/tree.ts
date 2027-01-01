@@ -55,6 +55,9 @@ function itemOf(p: TreePackage): Item {
     const { pkg } = parseKey(p.key);
     const names = `${pkg} ${p.title} ${p.nickname ?? ''}`.toLowerCase();
     const byKey = new Map(p.modules.map((m) => [m.key, m]));
+    /** How many theorems are in a module, those of the modules nested in it too, as on the map. */
+    const countOf = (m: TreePackage['modules'][number]): number =>
+        p.modules.reduce((n, x) => n + (x.parent === m.key ? countOf(x) : 0), m.count);
     const inside = (parent: Key | undefined): Item[] =>
         p.modules
             // One whose parent isn't there is at the top: nothing is left out.
@@ -68,7 +71,7 @@ function itemOf(p: TreePackage): Item {
                     k: 'm',
                     own: m.name.toLowerCase(),
                     full,
-                    html: `${mark('mod', p.color)}<span class="ml-name">${esc(label)}</span>${countHtml(m.count)}`,
+                    html: `${mark('mod', p.color)}<span class="ml-name">${esc(label)}</span>${countHtml(countOf(m))}`,
                     tip: m.name,
                     current: false,
                     open: false,
