@@ -221,8 +221,8 @@ talks to answers, and where it is, checked every few seconds. The sketch above i
     It opens where it is, and only what it then covers moves. **Close all** closes every box.
   - **Lines go from what depends to what it depends on**, and join at the box that is closed: between packages, until
     modules are open, and between theorems once both their boxes are.
-  - **It starts small:** the open drafts, and what they depend on. Looking at any other package puts it there, and
-    **Show all** shows every package there is.
+  - **It starts with everything, closed:** every draft Revival knows, and every package there is. With **Show all** off,
+    which is remembered, it is the drafts and what they depend on, and looking at any other package puts it there.
   - **Selecting** a theorem, a module or a package lights up what it rests on and what uses it, and fades the rest.
     Pointing at a theorem says it in words.
   - **One module in several packages.** Picking its name in the left column lights up each box that holds it, and a
@@ -528,10 +528,17 @@ theorem or CID.
 
 ### Starting, opening and moving
 
-Revival opens in its main window, with nothing open. Where the map will be, there is a first screen:
-one sentence on what Revival is for, **New draft** and **Open the samples**, the drafts in your drafts folder, and the
-packages your IPFS node keeps, or why it shows none.
-**+ Open or create**, at the end of the list of open sets, opens or makes anything at any time, and it offers:
+Revival opens on the map, with every draft it knows (those in your drafts folder, and those opened before) and every
+package your IPFS node keeps, each a closed box. One draft alone is opened. The drafts show as soon as they are read, and
+the packages join them, moving nothing, when the node answers. Starting only reads: nothing is fetched, pinned or
+written. A draft whose folder is missing or can't be read is there too, saying why.
+
+Every draft on the map can be used at once. **+ New theorem** asks which one it is for, starting from the last one used.
+**Close the draft** takes one off the map, until it is opened again; its files stay as they are.
+
+With nothing at all to put on the map, there is a first screen instead: one sentence on what Revival is for, **New
+draft** and **Open the samples**, and what your IPFS node keeps, or why it shows nothing.
+**+ Open or create**, at the end of the list of drafts, opens or makes anything at any time, and it offers:
 
 - **Open a draft folder…:** a draft on disk, chosen in the folder picker, which marks each draft folder. Further packages open beside it,
   each in a box of its own ([above](#belief-sets-side-by-side)).
@@ -550,10 +557,9 @@ this can be the system's own folder dialog.
 Since the package is the whole state, moving to another computer means opening it there: a copy of the folder
 (a USB stick or git work fine), or its CID, once published.
 
-Revival keeps nothing of its own on disk: no settings file, and no list of what was open. It starts with nothing
-open, every time, and what you open lives in memory until you close it or Revival. Everything that lasts is in
-the package folders, and in your IPFS node. The browser remembers two things: your drafts folder, and the nicknames you
-give packages. It keeps them for the address Revival is at, port included.
+Revival keeps nothing of its own on disk, not even a settings file. Everything that lasts is in the package folders, and
+in your IPFS node. The browser remembers your drafts folder, which drafts you opened, closed and used last, whether **Show
+all** is on, and the nicknames you give packages. It keeps them for the address Revival is at, port included.
 
 ### Drafts, and packages made from packages
 

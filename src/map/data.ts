@@ -23,17 +23,14 @@ export function createMapData(
     { lacking, readState }: Pick<PackagesData, 'lacking' | 'readState'>,
     state: MapState,
 ) {
-    const { browseLoad, colorOf, depsOf, filesOf, isLocal, known, loadOf, modulesOf, titleOf, treeOf } = session;
+    const { browseLoad, colorOf, depsOf, filesOf, holderOf, isLocal, known, loadOf, modulesOf, titleOf, treeOf } =
+        session;
     const nicks = nicknames();
 
     /** A package's theorems, as the open drafts that hold it show them, the one worked in first; or else on its own. */
-    const loadWith = (pkg: string): Load => loadOfHolder(pkg) ?? browseLoad(pkg);
-    function loadOfHolder(pkg: string): Load | undefined {
-        if (session.mine && session.loaded.names.includes(pkg)) return session.loaded;
-        return session.open.map(loadOf).find((L) => L.names.includes(pkg));
-    }
+    const loadWith = (pkg: string): Load => holderOf(pkg) ?? browseLoad(pkg);
     /** The package whose tree a package's imports are looked for in. */
-    const rootWith = (pkg: string) => [session.mine, ...session.open].find((r) => r && treeOf(r).includes(pkg)) ?? pkg;
+    const rootWith = (pkg: string) => session.setHolding(pkg) ?? pkg;
 
     /** A key of `L`'s, as the map has it. */
     const keyIn = (L: Load, k: string): Key[] => {
@@ -132,7 +129,8 @@ export function createMapData(
         const modules = Object.keys(filesOf(pkg))
             .sort()
             .map((f) => moduleBox(pkg, f, tree));
-        const problem = draft && session.onDisk(pkg).problems[0];
+        const problem = draft && session.problemsOf(pkg)[0];
+        const lost = draft ? session.local(pkg).lost : undefined;
         return {
             key: pkgKey(pkg),
             pkg,
@@ -148,6 +146,7 @@ export function createMapData(
             modules,
             read: !draft && (open || lacking(pkg).length) ? readState(pkg) : { k: 'ok' },
             ...(problem ? { problem: problem.message } : {}),
+            ...(lost ? { lost } : {}),
         };
     }
 
@@ -183,7 +182,7 @@ export function createMapData(
     /** What a theorem rests on and what uses it, all the way, in every open draft that holds it. */
     function aroundTheorem(pkg: string, key: string): Set<Key> {
         const out = new Set<Key>();
-        const holders = session.open.map(loadOf).filter((L) => L.names.includes(pkg));
+        const holders = session.open.filter((r) => treeOf(r).includes(pkg)).map(loadOf);
         for (const L of holders.length ? holders : [browseLoad(pkg)]) {
             const d = L.byKey.get(key);
             if (!d || pkgOf(d) !== pkg) continue;

@@ -7,7 +7,7 @@ export function createFooter({ session, nav, parts, packages }: App, results: Se
     /** Asks the node what it keeps. Then draws Revival again if that changed anything, unless `draw` is false. */
     async function askNode(draw = true) {
         const changed = await session.askNode(packages.onScreen);
-        if (changed) results.warm();
+        if (changed) results.warm(() => nav.redraw()); // what doesn't check is said once it is known
         if (!$('results').hidden && field('q').value) results.search(field('q').value); // there may be more to find
         for (const el of document.querySelectorAll('.node-line')) el.outerHTML = parts.nodeLine();
         if (changed && !session.node?.error) packages.mayFindNow();
@@ -35,8 +35,8 @@ export function createFooter({ session, nav, parts, packages }: App, results: Se
     async function watchNode() {
         const changed = await session.ping();
         drawLink();
-        if (changed) void askNode();
         setTimeout(() => void watchNode(), 5000);
+        if (changed) await askNode();
     }
     return { askNode, watchNode };
 }

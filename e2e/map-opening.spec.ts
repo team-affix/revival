@@ -44,24 +44,24 @@ test('the first screen opens the samples, and is back once nothing is open', asy
     await expect(page.locator('#start')).toBeVisible();
 });
 
-test('the first screen lists the drafts in the drafts folder, and opens one', async ({ page }) => {
+test('the drafts in the drafts folder are on the map, and one that is broken says why', async ({ page }) => {
     const mine = sampleInHome('my-beliefs');
     const area = path.dirname(mine);
     fs.mkdirSync(path.join(area, 'broken'));
     fs.writeFileSync(path.join(area, 'broken', 'dpm.json'), '{');
-    // The drafts folder is chosen in New draft's form; put away, its drafts are listed.
+    // The drafts folder is chosen in New draft's form.
     await page.locator('#start [data-act="new-pkg"]').click();
     await chooseArea(page, area);
     await page.locator('#form [data-act="cancel"]').first().click();
-    const row = page.locator('#start [data-act="open-draft"]');
-    await expect(row).toHaveText([/broken\s*Can't be read/, /my-beliefs\s*Beliefs, Trolley/]);
-    // And the next time Revival starts. What goes wrong is said there.
+    await expect(drafts(page)).toHaveText([/broken/, /my-beliefs\s*6/]);
+    // And the next time Revival starts. What is wrong is said there.
     await page.reload();
-    await row.first().click();
-    await expect(page.locator('#start-status.bad')).toContainText('dpm.json');
-    await row.last().click();
-    await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);
+    await expect(drafts(page)).toHaveText([/broken/, /my-beliefs\s*6/]);
     await expect(page.locator('#start')).toBeHidden();
+    await drafts(page).first().locator('.ml-go').click();
+    await expect(page.locator('#pside')).toContainText('dpm.json');
+    await page.locator('#pside [data-act="open-draft"]').click();
+    await expect(page.locator('#o-status.bad')).toContainText('dpm.json');
 });
 
 test('+ New theorem with nothing open starts a draft, keeps what was typed, and goes on to writing', async ({
@@ -178,7 +178,7 @@ test('closing the last belief set leaves the window empty, and it can be opened 
     await page.locator('#pside [data-act="close-ws"]').click();
     await expect(page.locator('#map .map-box:visible')).toHaveCount(0);
     await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-pkg"]', { hasText: 'my-beliefs' }).click();
+    await page.locator('#side [data-act="open-draft"]', { hasText: 'my-beliefs' }).click();
     await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);
 });
 
@@ -190,21 +190,25 @@ test('shows a change made on disk, in a folder that is open', async ({ page }) =
     await expect(drafts(page)).toHaveText([/my-beliefs\s*7/]);
 });
 
-test('search finds a draft that is not open by its name, and opens it', async ({ page }) => {
-    const area = path.dirname(sampleInHome('my-beliefs'));
-    fs.mkdirSync(path.join(area, 'broken'));
-    fs.writeFileSync(path.join(area, 'broken', 'dpm.json'), '{');
-    await page.locator('#new-btn').click();
-    await chooseArea(page, area);
-    await page.locator('#form [data-act="cancel"]').first().click();
-    await expect(page.locator('#start [data-act="open-draft"]')).toHaveCount(2);
+test('search finds a draft that is not on the map by its name, and opens it', async ({ page }) => {
+    const [mine, other] = [sampleInHome('my-beliefs'), sampleInHome('kant-vs-mill')];
+    await openFolder(page, other);
+    await expect(drafts(page)).toHaveCount(1);
+    await openFolder(page, mine);
+    await expect(drafts(page)).toHaveCount(2);
+    await setPanel(page);
+    await page.locator('#pside [data-act="close-ws"]').click();
+    await expect(drafts(page)).toHaveText([/kant-vs-mill\s*3/]);
     await page.fill('#q', 'my-bel');
     await page.keyboard.press('Enter');
-    await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);
-    // With a set open there is no first screen: why another won't open is said under the search.
-    await page.fill('#q', 'broken');
+    await expect(drafts(page)).toHaveText([/kant-vs-mill\s*3/, /my-beliefs\s*6/]);
+    // With a draft on the map there is no first screen: why another won't open is said under the search.
+    await setPanel(page);
+    await page.locator('#pside [data-act="close-ws"]').click();
+    fs.rmSync(mine, { recursive: true });
+    await page.fill('#q', 'my-bel');
     await page.locator('#results [data-act="open-draft"]').click();
-    await expect(page.locator('#results .bad')).toContainText('dpm.json');
+    await expect(page.locator('#results .bad')).toContainText(mine);
 });
 
 test('the folder picker is in the window however many folders there are', async ({ page }) => {

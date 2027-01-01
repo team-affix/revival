@@ -45,7 +45,8 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     };
     /** A package's name for people, as text: its nickname, or the modules it holds. */
     const nameOf = (cid: string) => nicks.get(cid) ?? (known(cid) ? titleOfModules(modulesOf(cid)) : 'A package');
-    const draftsUsing = (n: string) => session.open.filter((r) => r !== n && isLocal(r) && loadOf(r).names.includes(n));
+    const draftsUsing = (n: string) =>
+        session.open.filter((r) => r !== n && isLocal(r) && session.treeOf(r).includes(n));
 
     // ---------- The pop-up ----------
 
@@ -66,6 +67,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
 
     function sideHtml(n: string): string {
         const draft = isLocal(n);
+        if (draft && local(n).lost) return lostHtml(n);
         const read = !draft && !holderOf(n) ? data.readState(n) : ({ k: 'ok' } as const);
         const decls = (holderOf(n) || browseLoad(n)).decls.filter((d) => pkgOf(d) === n);
         const mods = modulesOf(n);
@@ -106,7 +108,9 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             (draft ? contraLine(n) : '') +
             (read.k === 'ok' ? '' : `<p class="note bad">${unread(n)}</p>`) +
             `<div class="btn-row">${button('show-pkg', 'Show its theorems', 'primary')}` +
-            (draft && !session.open.includes(n) ? button('open-pkg', 'Open it') : '') +
+            (draft && !session.open.includes(n)
+                ? `<button type="button" class="ghost" data-act="open-draft" data-path="${esc(local(n).path)}">Open it</button>`
+                : '') +
             (draft
                 ? draftButtons(n)
                 : button(
@@ -142,6 +146,19 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             nodeLine()
         );
     }
+    /** A draft whose folder can't be read: why, and what there is to do. */
+    function lostHtml(n: string): string {
+        const { path, lost } = local(n);
+        return (
+            `<div class="side-head"><span class="badge root" style="--c:${colorOf(n)}">Draft</span><span class="grow"></span>` +
+            `<button type="button" class="x" data-act="pkg-close" aria-label="Close">×</button></div><h2>${esc(titleOf(n))}</h2>` +
+            `<p class="note bad">Its folder can't be read. ${esc(lost!)}</p>` +
+            `<p class="note">It was at <code>${esc(path)}</code>.</p>` +
+            `<div class="btn-row"><button type="button" class="primary" data-act="open-draft" data-path="${esc(path)}">Try again</button>` +
+            `<button type="button" class="ghost" data-act="close-ws" data-ws="${esc(n)}">Close the draft</button></div>` +
+            `<p class="status" id="o-status" role="status"></p>`
+        );
+    }
     /** What can be done with an open draft. */
     function draftButtons(n: string): string {
         const button = (act: string, text: string, title = '') =>
@@ -154,7 +171,11 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             ) +
             button('deps', 'Dependencies') +
             button('new-module', 'New module') +
-            button('close-ws', 'Close the draft')
+            button(
+                'close-ws',
+                'Close the draft',
+                'Takes it off the map. Its files stay as they are, and + Open or create brings it back',
+            )
         );
     }
     /** What a draft was packed as, or, for the package, from which draft: packing one goes to the other. */

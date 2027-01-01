@@ -219,7 +219,9 @@ export function createPackagesForms({ session, state, nav, packages: data }: App
         'new-pkg': (el) => openPackageForm(el.dataset.dep),
         'pick-area': () =>
             void picker.pickArea().then((chosen) => {
-                if (chosen && state.form?.mode === 'package') checkPackageForm();
+                if (!chosen) return;
+                if (state.form?.mode === 'package') checkPackageForm();
+                nav.findDrafts();
             }),
         pack: (el) => void packDraft(el.dataset.ws ?? '', el),
         deps: (el) => openDepsForm(el.dataset.ws ?? ''),

@@ -27,6 +27,8 @@ export interface Nav {
     askNode(draw?: boolean): Promise<void>;
     /** Puts away the form that is open, before something else is shown in its place. What was typed in it is kept. */
     putFormAway(): void;
+    /** Another drafts folder was chosen: its drafts are put on the map. */
+    findDrafts(): void;
 }
 
 /** What a button with `data-act` does, by that name. The names are the window's: no two parts use the same one. */

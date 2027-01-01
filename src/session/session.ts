@@ -36,8 +36,9 @@ export class NotSaved extends Error {}
 
 /** `banner` is told when the set being worked in stops checking (its first problem), and when it checks again. */
 export function createSession(host: Host, banner: (p: Unilog.Problem | undefined) => void) {
-    // Revival keeps nothing between runs. It starts with nothing open; what is opened lives here, in memory, until
-    // it is closed or Revival is.
+    // What is open lives here, in memory. A belief set is loaded when something first asks for its theorems: opening
+    // one only reads its files.
+    const none = nothing();
     const session = {
         packages: [] as Package[], // every published package there is: in the node, in an opened folder, or looked at
         // Package folders on this computer, each as it was last read from disk: the drafts Revival opens, each as a
@@ -50,7 +51,10 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         files: {} as Files, // the files of the package being worked in
         open: [] as string[], // the belief sets open side by side: each a root package
         loads: new Map<string, Load>(), // root -> its load as Revival shows it: each module as it last checked
-        loaded: nothing(), // that of the set being worked in, or nothing's while nothing is open
+        /** That of the set being worked in, or nothing's while nothing is open. */
+        get loaded(): Load {
+            return session.mine ? loadOf(session.mine) : none;
+        },
         browse: new Map<string, Load>(), // package name -> its load, for packages outside the tree
         node: null as NodeStatus | null, // the IPFS node, once asked
         link: null as NodeLink | null, // whether it answered when last checked: the footer
@@ -129,13 +133,13 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         const ms = modulesOf(name);
         return ms.length > most ? `${ms.slice(0, most - 1).join(', ')} + ${ms.length - most + 1} more` : ms.join(', ');
     };
-    /** Where a package comes in the order Revival gives colours: the first open folder, the published packages,
-     * then the other folders. */
+    /** Where a package comes in the order Revival gives colours: the first open folder has its own, the published
+     * packages go from the start, and the other folders from the end, so that no colour changes as more are found. */
     const colorIndex = (name: string): number =>
         name === session.first
             ? -1
             : isLocal(name)
-              ? number.size + [...session.locals.keys()].filter((n) => n !== session.first).indexOf(name)
+              ? PALETTE.length - 1 - ([...session.locals.keys()].indexOf(name) % PALETTE.length)
               : (number.get(name) ?? 0);
     const colorOf = (name: string): string =>
         name === session.first ? 'var(--accent)' : PALETTE[colorIndex(name) % PALETTE.length]!;
@@ -204,28 +208,38 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         if (!L) {
             session.loads.set(r, (L = shown(r)));
             lastShown.set(r, L);
+            if (r === session.mine) tell();
         }
         return L;
     }
-    const holderOf = (n: string) => session.open.map(loadOf).find((L) => L.names.includes(n));
+    /** What is known not to check in an open set: nothing until it has been loaded once. */
+    const problemsOf = (r: string) => (lastShown.has(r) ? onDisk(r).problems : []);
     /** The open set that holds a package: the one being worked in if it can, or else the first that does. */
-    const setHolding = (pkg: string) =>
-        session.loaded.names.includes(pkg) ? session.mine : session.open.find((r) => loadOf(r).names.includes(pkg));
+    const setHolding = (pkg: string) => [session.mine, ...session.open].find((r) => r && treeOf(r).includes(pkg));
+    const holderOf = (pkg: string): Load | undefined => {
+        const r = setHolding(pkg);
+        return r ? loadOf(r) : undefined;
+    };
 
-    /** Works in another belief set: opens it beside the others if it isn't open yet. False if it already was. */
-    function work(r: string): boolean {
+    /** The open drafts that can be written in: those whose folders could be read. */
+    const writable = () => session.open.filter((r) => isLocal(r) && !local(r).lost);
+
+    /**
+     * Works in another belief set: opens it beside the others if it isn't open yet. False if it already was. It is
+     * loaded, unless only its files are wanted `yet`.
+     */
+    function work(r: string, yet = false): boolean {
         if (!session.open.includes(r)) session.open.push(r);
         if (r === session.mine) return false;
         session.mine = r;
         session.files = filesOf(r);
-        session.loaded = loadOf(r);
-        tell();
+        if (session.loads.has(r)) tell();
+        else if (!yet) loadOf(r);
         return true;
     }
     /** Nothing is open any more. */
     function clear() {
         session.mine = '';
-        session.loaded = nothing();
         banner(undefined);
     }
 
@@ -274,7 +288,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         return name;
     }
     const same = (a: Folder, b: Folder) =>
-        JSON.stringify([a.deps, a.files, a.roots]) === JSON.stringify([b.deps, b.files, b.roots]);
+        JSON.stringify([a.deps, a.files, a.roots, a.lost]) === JSON.stringify([b.deps, b.files, b.roots, b.lost]);
     /** Whether a folder read again differs from what Revival has. */
     const changedOnDisk = (o: Opened) => {
         const was = [...session.locals.values()].find((f) => f.path === o.folder.path);
@@ -313,13 +327,13 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     }
     /** After a folder changed: every belief set is loaded again, as it is needed. */
     function refresh() {
+        const had = session.loads.has(session.mine);
         session.loads.clear();
         session.browse.clear();
         asRead.clear();
         if (!session.mine) return;
         session.files = filesOf(session.mine);
-        session.loaded = loadOf(session.mine);
-        tell();
+        if (had) loadOf(session.mine);
     }
 
     // ---------- The IPFS node ----------
@@ -397,8 +411,10 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         browseLoad,
         loadOf,
         onDisk,
+        problemsOf,
         holderOf,
         setHolding,
+        writable,
         work,
         clear,
         check,

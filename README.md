@@ -12,12 +12,13 @@ What version 1 does is in [the design](docs/design/revival-v1.md).
 
 Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser for now:
 
-- **The first screen.** With nothing open, Revival says what it is for and what there is to go on with: **New draft**,
-  **Open the samples**, the drafts in your drafts folder, and the packages your IPFS node keeps, or why it shows none.
+- **The first screen.** Only while there is nothing to put on the map, Revival says what it is for and what there is to
+  go on with: **New draft**, **Open the samples**, and what your IPFS node keeps, or why it shows nothing.
 - **The map.** Everything on one page: every package you look at is a box, with its modules as boxes inside it, and
   their theorems inside those. A closed box says how much it holds, and opens where it is. Lines show what depends on
-  what: between packages, modules and theorems, as far as they are open. It starts with the open drafts and what they
-  depend on; **Show all** brings every package your node has. **Cards** shows the same boxes as text to read, all of it
+  what: between packages, modules and theorems, as far as they are open. Revival
+  opens on it, with every draft it knows and every package your node has; **Show all** off leaves the drafts, and what
+  they depend on. **Cards** shows the same boxes as text to read, all of it
   or only the axioms or the inferences. On a phone, the list, the map and the cards are three tabs.
 - **The left column.** The open drafts, every module by name whichever packages hold it, and the packages, with one
   filter over all three. A module that several packages hold unfolds to them.
@@ -75,15 +76,18 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-Revival opens with nothing open, on its first screen. Everything there, and more, can also be opened or made from
+Revival opens on the map: every draft in your drafts folder or opened before, and every package your node keeps, each a
+closed box (one draft alone is opened). Opening it only reads. Anything else is opened or made from
 **+ Open or create**, in the left column: **Open a draft folder…** and choose one in the folder picker (draft
 folders are marked draft), press **Open the samples**, or make a **New draft**. Open as many folders as you like: each opens as a
 belief set, beside the others. You never type a path: every folder, the drafts folder too, is chosen in the
 folder picker, which starts in your home folder and can make a new folder.
 
-Revival has no settings file. Which folders are open lives in memory until you close them or Revival; the browser
-remembers two things, your drafts folder (where **New draft** and **Start a draft from it** make folders) and the
-nicknames you give packages. It keeps them for the address Revival is at, port included: at another, they aren't
+**Close the draft** takes a draft off the map, and it stays off until you open it again. Its files stay as they are.
+
+Revival has no settings file. The browser remembers your drafts folder (where **New draft** and **Start a draft from it**
+make folders), the drafts you opened, closed and used last, whether **Show all** is on, and the nicknames you give
+packages. It keeps them for the address Revival is at, port included: at another, they aren't
 there. The page asks the server it runs on to read and write folders, and to talk to your IPFS
 node, and to list drafts and the folders the folder picker shows, so it needs `npm run dev` (or `npm run build` then
 `npx vite preview`): in the desktop app, its main process will do this.

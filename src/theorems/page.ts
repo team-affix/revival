@@ -28,7 +28,7 @@ export function createTheoremsPage(app: App, data: TheoremsData) {
         'hide-form': forms.hideForm,
         mine: forms.useMine,
         delete: (el) => void forms.deleteTheorem(el),
-        'new-module': forms.openModuleForm,
+        'new-module': () => forms.openModuleForm(),
         'add-module': () => void forms.addModule(),
         'new-in': (el) => {
             const pkg = el.dataset.pkg;

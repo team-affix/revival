@@ -17,6 +17,7 @@ import type { Acts, App, Nav } from './page';
 import { createParts } from './parts';
 import { createPicker } from './picker';
 import { createPopups, phone } from './popups';
+import { setLastDraft } from './remembered';
 import { createResults } from './results';
 import { createStart } from './start-view';
 import { createState } from './state';
@@ -30,6 +31,7 @@ export function startApp(host: Host): void {
         redraw,
         activate(r) {
             if (r !== session.mine) nav.putFormAway(); // it writes to the set it was opened in
+            if (session.isLocal(r)) setLastDraft(session.local(r).path);
             if (!session.work(r)) return;
             state.sel = null;
             state.scope = { kind: 'all' };
@@ -37,6 +39,7 @@ export function startApp(host: Host): void {
         show: (names) => opening.show(names),
         askNode: (draw) => footer.askNode(draw),
         putFormAway: () => theorems.forms.putAway(),
+        findDrafts: () => void opening.find(),
     };
     const session = createSession(host, (p) => parts.banner(p));
     const packages = createPackagesData(host, session, state, nav);
@@ -61,8 +64,11 @@ export function startApp(host: Host): void {
     });
 
     const opening = createOpen(app, picker, theorems.forms.openNew);
-    const start = createStart(app, map.empty);
-    const results = createResults(app, data.writing, start.drafts, map.modules);
+    // Until it is known what there is, nothing says that there is nothing.
+    let settled = false;
+    const nothing = () => map.empty() && settled && opening.ready();
+    const start = createStart(app, nothing, opening.away);
+    const results = createResults(app, data.writing, opening.away, map.modules);
     const footer = createFooter(app, results);
     const { pops, shown } = createPopups(app, theorems.alsoPops, map);
     const acts: Acts = {
@@ -75,7 +81,7 @@ export function startApp(host: Host): void {
         ...map.acts,
         cancel: () => {
             theorems.forms.closeForm();
-            start.draw(); // a drafts folder may have been chosen in the form
+            nav.redraw(); // a drafts folder may have been chosen in the form
         },
     };
 
@@ -86,7 +92,7 @@ export function startApp(host: Host): void {
     }
     /** + New theorem. With nothing open it starts a draft to write in: on the package looked at, if there is one. */
     function newTheorem() {
-        if (session.open.length) return theorems.forms.openNew();
+        if (session.mine) return theorems.forms.openNew();
         if (state.form?.mode === 'package') return field('k-name').focus(); // what was typed stays
         const btn = $('new-btn');
         if (state.scope.kind === 'browse') btn.dataset.dep = state.scope.name;
@@ -94,9 +100,8 @@ export function startApp(host: Host): void {
         acts['new-pkg']!(btn);
     }
     function redraw(fit = false) {
-        if (state.form) return start.draw(); // it is under the form
-        // In a package's pop-up too (a rebase, a draft from a package): then only the map is drawn.
-        if (document.querySelector('#pside form')) map.drawUnder();
+        // A form stays as it is, in a package's pop-up too (a rebase, a draft from a package): only the map is drawn.
+        if (state.form || document.querySelector('#pside form')) map.drawUnder();
         else render(fit);
     }
 
@@ -204,7 +209,16 @@ export function startApp(host: Host): void {
         );
     });
     render();
-    void footer.watchNode();
+    const settle = () => {
+        settled = true;
+        start.draw();
+    };
+    // The drafts are on the map as soon as they are read, and the node's packages join them once it answers.
+    void opening.find().then(() => {
+        if (session.open.length) results.warm(nav.redraw);
+    });
+    void footer.watchNode().then(settle);
+    setTimeout(settle, 1000);
     // Ready to search. Not on a phone, where it would bring the keyboard up.
     if (!phone.matches) field('q').focus();
 }

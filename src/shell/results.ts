@@ -14,13 +14,13 @@ import type { StartDraft } from './start';
 const CID = /^(b[a-z2-7]{50,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
 
 /**
- * `writing`: whether a theorem is being written, when only what its proof can use is searched. `inFolder`: the drafts in
- * the drafts folder. `modules`: every module name there is.
+ * `writing`: whether a theorem is being written, when only what its proof can use is searched. `away`: the drafts that
+ * aren't on the map. `modules`: every module name there is.
  */
 export function createResults(
     { session, nav, parts, packages }: App,
     writing: () => boolean,
-    inFolder: () => StartDraft[],
+    away: () => StartDraft[],
     modules: () => ModuleEverywhere[],
 ) {
     const { isLocal, known, titleOf } = session;
@@ -101,18 +101,8 @@ export function createResults(
                       : !!called(n).nickname?.toLowerCase().includes(lower) ||
                         (lower.length > 3 && n.includes(lower.replace(/^…/, ''))),
               );
-        // Drafts that aren't open, by name: closed ones, and those in the drafts folder.
-        const paths = new Set([...session.locals.values()].map((f) => f.path));
-        const drafts = writing()
-            ? []
-            : [
-                  ...[...session.locals.values()]
-                      .filter((f) => !session.open.includes(f.name))
-                      .map((f) => ({ ...f, act: `data-act="open-pkg" data-pkg="${esc(f.name)}"` })),
-                  ...inFolder()
-                      .filter((d) => !paths.has(d.path))
-                      .map((d) => ({ ...d, act: `data-act="open-draft" data-path="${esc(d.path)}"` })),
-              ].filter((d) => d.name.toLowerCase().includes(lower));
+        // Drafts that aren't on the map, by name.
+        const drafts = writing() ? [] : away().filter((d) => d.name.toLowerCase().includes(lower));
         // A package's CID that Revival doesn't have: to get, and look at.
         const cid = !writing() && CID.test(q) && !known(q) ? q : '';
         const mods = writing() ? [] : modules().filter((m) => m.name.toLowerCase().includes(lower));
@@ -152,7 +142,7 @@ export function createResults(
                       .slice(0, most)
                       .map(
                           (d) =>
-                              `<button type="button" ${d.act}><span>${esc(d.name)}<small>${esc(d.path)}</small></span></button>`,
+                              `<button type="button" data-act="open-draft" data-path="${esc(d.path)}"><span>${esc(d.name)}<small>${esc(d.path)}</small></span></button>`,
                       )
                       .join('')
                 : '') +

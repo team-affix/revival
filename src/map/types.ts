@@ -106,6 +106,8 @@ export interface PackageBox {
     read: ReadState;
     /** A draft that doesn't check on disk: what is wrong, in a line. */
     problem?: string;
+    /** Why a draft's folder can't be read. Then nothing is in its box. */
+    lost?: string;
 }
 /** One module's name, wherever it is. */
 export interface ModuleEverywhere {
