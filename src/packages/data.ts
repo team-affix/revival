@@ -1,26 +1,29 @@
 // Packages, for whatever looks at one: what a package lacks and getting it, how packages
 // depend on each other, and what the host does with them (drafts, dependencies, packing, rebasing). No drawing.
-import type { Host, Package, RebaseEvent } from '../model/packages';
+import type { Got, Host, Package, RebaseEvent } from '../model/packages';
 import { problemText } from '../model/problems';
 import { clean, pkgOf, type Session } from '../session/session';
 import type { Nav } from '../shell/page';
 import type { UiState } from '../shell/state';
 
-/** Whether all of a package can be read, and if not, why: `needs` is what it depends on that isn't here. */
-export type ReadState =
-    | { k: 'ok' }
-    | { k: 'getting' | 'lost' | 'cancelled' | 'nonode'; needs: string[]; partly: boolean }
-    | { k: 'bad'; message: string; partly: boolean };
+/** Whether all of a package loaded, and if not, why: `needs` is what it depends on that isn't here. */
+export type Lacking =
+    | { k: 'getting'; needs: string[] }
+    /** `why`, by CID: what came of getting it. Left out for one that wasn't asked for, or that the user stopped. */
+    | { k: 'missing'; needs: string[]; why: Record<string, string> };
+export type ReadState = { k: 'ok' } | (Lacking & { partly: boolean }) | { k: 'bad'; message: string; partly: boolean };
 
+const NO_NODE = 'no IPFS node answers';
+const NOT_THERE = "IPFS node doesn't have it";
 const isAbort = (e: unknown) => (e as Error).name === 'AbortError';
 
 export function createPackagesData(host: Host, session: Session, state: UiState, nav: Nav) {
     const { addPackages, browseLoad, isLocal, known, local, onDisk, relFile, reread, takeIn, treeOf, wants } = session;
 
-    /** What a published package needs that Revival doesn't have: its modules that import from it can't be read. */
+    /** What a published package needs that Revival doesn't have: its modules that import from it don't load. */
     const lacking = (n: string) => [...new Set(treeOf(n).flatMap(wants))].filter((d) => !known(d));
     const getting = new Set<string>(); // packages being looked at, whose missing dependencies are being fetched
-    const notFound = new Map<string, string>(); // those whose dependencies couldn't all be had, and why
+    const notFound = new Map<string, Record<string, string>>(); // those whose dependencies couldn't all be had, and why, by CID
     const cancelled = new Set<string>(); // of those, the ones whose fetching the user stopped
     const pinning = new Set<string>(); // packages being pinned
     const stops = new Map<string, AbortController>(); // what is being fetched or pinned, by package: to cancel it
@@ -45,6 +48,9 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         for (const n of notFound.keys()) if (!cancelled.has(n)) notFound.delete(n);
     }
 
+    const whyOf = ({ missing, why }: Got): Record<string, string> =>
+        Object.fromEntries(missing.map((c) => [c, session.node?.error ? NO_NODE : (why?.[c] ?? NOT_THERE)]));
+
     /** Looking at a package gets what it lacks, once: through the IPFS node, as `dpm install` would. */
     async function getMissing(n: string) {
         if (isLocal(n) || getting.has(n) || notFound.has(n) || !lacking(n).length) return;
@@ -53,15 +59,12 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
             await stoppable(n, getting, async (signal) => {
                 const got = await host.get(n, signal);
                 addPackages(got.packages, true);
-                if (got.missing.length)
-                    notFound.set(
-                        n,
-                        session.node?.error ? 'no IPFS node answers' : 'nobody your IPFS node can reach has it',
-                    );
+                if (got.missing.length) notFound.set(n, whyOf(got));
             });
         } catch (e) {
             if (isAbort(e)) cancelled.add(n);
-            notFound.set(n, isAbort(e) ? 'you stopped it' : (e as Error).message);
+            const why = (e as Error).message;
+            notFound.set(n, isAbort(e) ? {} : Object.fromEntries(lacking(n).map((c) => [c, why])));
         }
         nav.redraw();
     }
@@ -74,12 +77,9 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         const n = cid.trim();
         if (known(n)) return;
         const got = await stoppable(n, getting, (signal) => host.get(n, signal));
-        if (!got.packages.some((p) => p.cid === n))
-            throw new Error(
-                session.node?.error ? 'No IPFS node answers.' : 'It is not a package that your IPFS node can find.',
-            );
+        if (!got.packages.some((p) => p.cid === n)) throw new Error(whyOf(got)[n] ?? NOT_THERE);
         addPackages(got.packages, true);
-        if (got.missing.length) notFound.set(n, 'nobody your IPFS node can reach has it');
+        if (got.missing.length) notFound.set(n, whyOf(got));
     }
 
     // ---------- What is pinned ----------
@@ -110,7 +110,18 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
             ...state.mapPkgs,
         ].filter((n) => !!n) as string[];
 
-    /** Whether all of a published package can be read, and if not, why. */
+    /** Why what a package needs isn't here. Nothing is loaded for it. */
+    function lackingState(n: string, needs = lacking(n)): Lacking {
+        if (getting.has(n)) return { k: 'getting', needs };
+        const found = cancelled.has(n) ? {} : notFound.get(n);
+        const silent = !found && session.node?.error ? NO_NODE : undefined;
+        const why = needs.flatMap((c) => {
+            const text = found?.[c] ?? silent;
+            return text ? [[c, text]] : [];
+        });
+        return { k: 'missing', needs, why: Object.fromEntries(why) as Record<string, string> };
+    }
+    /** Whether all of a published package loaded, and if not, why. */
     function readState(n: string): ReadState {
         const L = browseLoad(n);
         const read = new Set(L.decls.filter((d) => pkgOf(d) === n).map((d) => d.module));
@@ -118,8 +129,7 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         const partly = read.size > 0;
         const needs = lacking(n);
         if (!needs.length) return { k: 'bad', message: clean(L.problems[0]!.message), partly };
-        const k = getting.has(n) ? 'getting' : cancelled.has(n) ? 'cancelled' : session.node?.error ? 'nonode' : 'lost';
-        return { k, needs, partly };
+        return { ...lackingState(n, needs), partly };
     }
 
     // ---------- What the host does with them ----------
@@ -161,11 +171,12 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         unpin,
         onScreen,
         readState,
+        lackingState,
         /** Why the node, which answers, didn't list its pins. */
         get unlisted() {
             return session.node?.unlisted;
         },
-        /** The packages the node has that couldn't be read, and why. */
+        /** The packages the node has that didn't load, and why. */
         get unread() {
             return session.node?.unread ?? [];
         },

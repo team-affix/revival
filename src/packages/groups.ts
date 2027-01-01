@@ -8,14 +8,14 @@ export interface PackageFacts {
     cid: string;
     /** The names of the modules it holds itself. */
     modules: string[];
-    /** Its own theorems. Left out while they can't be read: what it depends on is missing, or it doesn't check. */
+    /** Its own theorems. Left out while they don't load: what it depends on is missing, or it doesn't check. */
     theorems?: { module: string; name: string; prop: string }[];
     /** What its dpm.json says it depends on. */
     deps: string[];
     /** Whether it is pinned in the IPFS node. Left out while no node says. */
     pinned?: boolean;
-    /** What the user calls it, on this computer only. */
-    nickname?: string;
+    /** Why its theorems are left out, when they are, as HTML. */
+    unread?: string;
 }
 
 /** An open draft, for saying which packages it uses. */
@@ -74,7 +74,7 @@ export const titleOfModules = (modules: string[], most = 3): string =>
 /**
  * Groups packages by the modules they hold. The order comes from the packages alone, not from when each was found:
  * groups by their modules' names; in a group, those with the fewest theorems first, then by CID, and those that
- * can't be read last.
+ * didn't load last.
  */
 export function groupPackages(packages: PackageFacts[], drafts: DraftFacts[] = []): PackageGroup[] {
     const byCid = new Map(packages.map((p) => [p.cid, p]));
@@ -138,7 +138,7 @@ function difference(members: Compared[], p: Compared): Difference {
     const homes = new Map<string, Set<string>>();
     for (const t of members.flatMap((m) => m.theorems ?? []))
         (homes.get(t.name) ?? homes.set(t.name, new Set()).get(t.name)!).add(t.module);
-    // Nothing is said of theorems when either package's can't be read.
+    // Nothing is said of theorems when either package's didn't load.
     const read = p.theorems && first.theorems;
     const props = (m: Compared) =>
         new Map(
@@ -167,21 +167,21 @@ function difference(members: Compared[], p: Compared): Difference {
 export interface HolderFacts {
     /** The package's CID, or the draft's name. */
     id: string;
-    /** The module's own theorems. Left out while they can't be read. */
+    /** The module's own theorems. Left out while they don't load. */
     theorems?: { name: string; prop: string }[];
     /** The packages it imports from: the same theorem can mean something else when these differ. */
     from?: string[];
 }
 export interface ComparedHolder extends HolderFacts {
-    /** How it differs from the first: nothing for the first itself. Says nothing of theorems if either can't be read. */
+    /** How it differs from the first: nothing for the first itself. Says nothing of theorems if either didn't load. */
     differs?: Difference;
-    /** Others it can't be told from by its theorems and what it imports from. Empty while it can't be read. */
+    /** Others it can't be told from by its theorems and what it imports from. Empty while it doesn't load. */
     sameAs: string[];
 }
 
 /**
- * The holders of one module name, each compared with the first. That is the first one of `first` that can be read
- * (what the user's drafts use), or else the one with the fewest theorems; those that can't be read come last. Sharing
+ * The holders of one module name, each compared with the first. That is the first one of `first` that loaded
+ * (what the user's drafts use), or else the one with the fewest theorems; those that didn't load come last. Sharing
  * a name doesn't prove that one was made from another: nothing here says so.
  */
 export function compareModule(name: string, holders: HolderFacts[], first: string[] = []): ComparedHolder[] {

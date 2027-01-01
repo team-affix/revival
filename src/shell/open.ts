@@ -1,14 +1,14 @@
-// Which drafts are on the map: those Revival knows, found as it starts; a folder, the samples;
-// and taking one off.
+// Which drafts are on the map: those Revival knows, found as it starts; a folder; and
+// the samples.
+import { type Draft, NoFolder } from '../model/packages';
 import { $, esc } from '../ui/html';
 import type { Acts, App } from './page';
 import { draftsArea, type Picker } from './picker';
 import { forgetDraft, rememberDraft, rememberedDrafts, lastDraft } from './remembered';
-import type { StartDraft } from './start';
 
 /** `write`: starts a theorem in the set being worked in. */
 export function createOpen({ host, session, state, nav }: App, picker: Picker, write: () => void) {
-    const { addPackages, isLocal, local, refresh, takeIn, writable } = session;
+    const { addPackages, local, refresh, takeIn, writable } = session;
     const paths = () => [...session.locals.values()].map((f) => f.path);
 
     /** Says how opening goes: in a pop-up, on the first screen, or under the search. */
@@ -27,39 +27,37 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
 
     // ---------- Finding them ----------
 
-    /** The drafts in the drafts folder, as last listed. */
-    let listed: StartDraft[] = [];
     /** Whether that is done, for the first time. */
     let ready = false;
     let asked = 0;
     /**
-     * Puts every draft Revival knows on the map: those in the drafts folder, and those opened before, but for those
-     * taken off it. It only reads. Called as Revival starts, and when another drafts folder is chosen.
+     * Puts every draft Revival knows on the map: those in the drafts folder, and those opened before. One
+     * whose folder is gone is left out, and is on the map again once the folder is back. It only reads. Called as Revival starts, and when another drafts folder is chosen.
      */
     async function find() {
         const ask = ++asked;
         const area = draftsArea();
         let noDrafts: string | undefined;
-        let inArea: StartDraft[] = [];
+        let inArea: Draft[] = [];
         try {
             if (area) inArea = await host.drafts(area);
         } catch (e) {
             noDrafts = (e as Error).message;
         }
         const remembered = rememberedDrafts();
-        const off = new Set([...remembered.filter((k) => k.off).map((k) => k.path), ...paths()]);
-        const all = [...new Set([...inArea, ...remembered].map((d) => d.path))].filter((p) => !off.has(p));
+        const has = new Set(paths());
+        const all = [...new Set([...inArea, ...remembered].map((d) => d.path))].filter((p) => !has.has(p));
         const read = await Promise.allSettled(all.map((path) => host.open(path)));
         if (ask !== asked) return; // another drafts folder was chosen meanwhile
-        listed = inArea;
         state.noDrafts = noDrafts;
         const here = new Set(paths()); // one may have been opened by hand meanwhile
         const names = read.flatMap((r, i) => {
             const path = all[i]!;
             if (here.has(path)) return [];
             if (r.status === 'fulfilled') return [takeIn(r.value)];
-            if (remembered.some((k) => k.path === path && k.sample)) {
-                forgetDraft(path); // a copy of a sample, cleared away with the other temporary files
+            if (r.reason instanceof NoFolder) {
+                // A copy of a sample is cleared away with the other temporary files, and won't be back.
+                if (remembered.some((k) => k.path === path && k.sample)) forgetDraft(path);
                 return [];
             }
             const why = (r.reason as Error).message;
@@ -75,26 +73,14 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
         ready = true;
         nav.redraw(true);
     }
-    /** The drafts Revival knows that aren't on the map: taken off it, or never there. */
-    function away(): StartDraft[] {
-        const on = new Set(session.open.filter(isLocal).map((n) => local(n).path));
-        const out = new Map<string, StartDraft>();
-        const add = (d: StartDraft) => !on.has(d.path) && !out.has(d.path) && out.set(d.path, d);
-        for (const f of session.locals.values())
-            add({ name: f.name, path: f.path, modules: session.modulesOf(f.name), error: f.lost });
-        listed.forEach(add);
-        for (const { path, off } of rememberedDrafts())
-            if (off) add({ name: path.split(/[\\/]/).pop() || path, path, modules: [] });
-        return [...out.values()];
-    }
 
-    // ---------- Opening and closing ----------
+    // ---------- Opening ----------
 
     /** Opens folders, each beside the others, and works in the first. */
     function show(names: string[], sample = false) {
         for (const n of names) {
             state.opened.add(n);
-            rememberDraft(local(n).path, { off: false, ...(sample ? { sample } : {}) });
+            rememberDraft(local(n).path, sample ? { sample } : {});
         }
         for (const n of names) if (!session.open.includes(n)) session.open.push(n);
         refresh();
@@ -135,30 +121,11 @@ export function createOpen({ host, session, state, nav }: App, picker: Picker, w
         const dir = await picker.pickDraft();
         if (dir) await openPath(dir);
     }
-    /** Takes a draft off the map, until it is opened again. Nothing on disk changes. */
-    function closeSet(r: string) {
-        nav.putFormAway();
-        rememberDraft(local(r).path, { off: true });
-        state.opened.delete(r);
-        session.open = session.open.filter((x) => x !== r);
-        const [next] = writable();
-        if (r === session.mine && next) nav.activate(next);
-        if (!next) {
-            // That was the last one to write in.
-            session.clear();
-            state.pkgSel = null;
-            state.sel = null;
-            state.modSel = null;
-            state.scope = { kind: 'all' };
-        }
-        nav.render(true);
-    }
 
     const acts: Acts = {
         'open-samples': () => void openSamples(),
         'open-draft': (el) => void openPath(el.dataset.path ?? ''),
         'pick-open': () => void pickAndOpen(),
-        'close-ws': (el) => closeSet(el.dataset.ws ?? ''),
     };
-    return { show, find, away, ready: () => ready, acts };
+    return { show, find, ready: () => ready, acts };
 }

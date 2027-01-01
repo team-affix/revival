@@ -1,20 +1,18 @@
 // A package's pop-up, or a draft's, or a rebase's, and what their buttons do. What is said of all of them: how they are
 // grouped, and what they are called.
-import { nicknames } from '../model/nicknames';
 import { pkgOf } from '../session/session';
 import type { Acts, App } from '../shell/page';
 import { more, wholeCid } from '../shell/parts';
-import { $, esc, field } from '../ui/html';
+import { $, esc } from '../ui/html';
 import { groupPackages, titleOfModules, type PackageGroup } from './groups';
 import { differsHtml } from './picker';
 import { rebaseLine, rebaseView, type RebaseRun } from './rebase-view';
-import { badgesOf } from './words';
+import { badgesOf, reasonHtml } from './words';
 
 export function createPackagesView({ session, state, nav, parts, packages: data }: App) {
-    const { browseLoad, cidOf, colorOf, depsOf, holderOf, holds, isLocal, known, loadOf, local, modulesOf } = session;
+    const { browseLoad, cidOf, colorOf, depsOf, holderOf, isLocal, known, loadOf, local, modulesOf } = session;
     const { titleOf, wants } = session;
     const { getMissing, notFound } = data;
-    const nicks = nicknames();
     const { nodeLine, pkgChip, unread } = parts;
 
     // A line about a rebase, in the left column: it goes on while other things are looked at.
@@ -25,26 +23,28 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
 
     /** Every package Revival has, grouped: what the list, the forms and the pop-ups say of them. */
     const groups = (of = session.packages): PackageGroup[] => {
-        const names = nicks.all();
         return groupPackages(
-            of.map((p) => ({
-                cid: p.cid,
-                modules: modulesOf(p.cid),
-                theorems:
-                    data.readState(p.cid).k === 'ok'
-                        ? (holderOf(p.cid) || browseLoad(p.cid)).decls
-                              .filter((d) => pkgOf(d) === p.cid)
-                              .map(({ module, name, prop }) => ({ module, name, prop }))
-                        : undefined,
-                deps: p.deps,
-                pinned: data.pinnedOf(p.cid),
-                nickname: names.get(p.cid),
-            })),
+            of.map((p) => {
+                const read = data.readState(p.cid);
+                return {
+                    cid: p.cid,
+                    modules: modulesOf(p.cid),
+                    ...(read.k === 'ok'
+                        ? {
+                              theorems: (holderOf(p.cid) || browseLoad(p.cid)).decls
+                                  .filter((d) => pkgOf(d) === p.cid)
+                                  .map(({ module, name, prop }) => ({ module, name, prop })),
+                          }
+                        : { unread: reasonHtml(read.k === 'bad' ? { ...read, k: 'broken' } : read) }),
+                    deps: p.deps,
+                    pinned: data.pinnedOf(p.cid),
+                };
+            }),
             [...session.locals.values()].filter((f) => session.open.includes(f.name)),
         );
     };
-    /** A package's name for people, as text: its nickname, or the modules it holds. */
-    const nameOf = (cid: string) => nicks.get(cid) ?? (known(cid) ? titleOfModules(modulesOf(cid)) : 'A package');
+    /** A package's name for people, as text: the modules it holds. */
+    const nameOf = (cid: string) => (known(cid) ? titleOfModules(modulesOf(cid)) : 'A package');
     const draftsUsing = (n: string) =>
         session.open.filter((r) => r !== n && isLocal(r) && session.treeOf(r).includes(n));
 
@@ -79,7 +79,6 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             ? []
             : groups(session.packages.filter((p) => [...modulesOf(p.cid)].sort().join('\n') === same));
         const self = group?.packages.find((p) => p.cid === n);
-        const nick = draft ? undefined : nicks.get(n);
         const ax = decls.filter((d) => d.kind === 'axiom').length;
         const pinned = draft ? undefined : data.pinnedOf(n);
         const badges = draft
@@ -99,7 +98,6 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             `<div class="side-head">${badges}<span class="grow"></span>` +
             `<button type="button" class="x" data-act="pkg-close" aria-label="Close">×</button></div>` +
             `<h2${draft ? '' : ' class="pkg-cid"'}>${esc(titleOf(n))}</h2>` +
-            (nick ? `<p class="pkg-nick">${esc(nick)}</p>` : '') +
             (mods.length ? `<p class="note">${esc(mods.join(', '))}</p>` : '') +
             (alike
                 ? `<p class="note pkg-alike">${group.packages.length - 1 === 1 ? 'Another package holds' : `${group.packages.length - 1} other packages hold`} the same modules${differs ? `. This one ${differs}` : ''}.</p>`
@@ -108,9 +106,6 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             (draft ? contraLine(n) : '') +
             (read.k === 'ok' ? '' : `<p class="note bad">${unread(n)}</p>`) +
             `<div class="btn-row">${button('show-pkg', 'Show its theorems', 'primary')}` +
-            (draft && !session.open.includes(n)
-                ? `<button type="button" class="ghost" data-act="open-draft" data-path="${esc(local(n).path)}">Open it</button>`
-                : '') +
             (draft
                 ? draftButtons(n)
                 : button(
@@ -132,7 +127,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             (failed?.cid === n ? `<p class="note bad" role="status">${esc(failed.text)}</p>` : '') +
             more(
                 'package',
-                `<dl class="facts">${draft ? `<dt>Folder</dt><dd><code>${esc(local(n).path)}</code></dd>` : `<dt>CID</dt><dd>${wholeCid(cidOf(n))} <button type="button" class="ghost small" data-copy="${esc(cidOf(n))}">Copy</button></dd><dt>Nickname</dt><dd>${nick ? `${esc(nick)} ` : ''}${button('nickname', nick ? 'Change' : 'Give it one', 'linkish')}</dd>`}` +
+                `<dl class="facts">${draft ? `<dt>Folder</dt><dd><code>${esc(local(n).path)}</code></dd>` : `<dt>CID</dt><dd>${wholeCid(cidOf(n))} <button type="button" class="ghost small" data-copy="${esc(cidOf(n))}">Copy</button></dd>`}` +
                     (count === null
                         ? ''
                         : `<dt>Axioms</dt><dd>${count}${ax}</dd><dt>Inferences</dt><dd>${count}${decls.length - ax}</dd>`) +
@@ -146,16 +141,15 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             nodeLine()
         );
     }
-    /** A draft whose folder can't be read: why, and what there is to do. */
+    /** A draft that didn't load: why, and what there is to do. */
     function lostHtml(n: string): string {
         const { path, lost } = local(n);
         return (
             `<div class="side-head"><span class="badge root" style="--c:${colorOf(n)}">Draft</span><span class="grow"></span>` +
             `<button type="button" class="x" data-act="pkg-close" aria-label="Close">×</button></div><h2>${esc(titleOf(n))}</h2>` +
-            `<p class="note bad">Its folder can't be read. ${esc(lost!)}</p>` +
-            `<p class="note">It was at <code>${esc(path)}</code>.</p>` +
-            `<div class="btn-row"><button type="button" class="primary" data-act="open-draft" data-path="${esc(path)}">Try again</button>` +
-            `<button type="button" class="ghost" data-act="close-ws" data-ws="${esc(n)}">Close the draft</button></div>` +
+            `<p class="note bad">${esc(lost!)}</p>` +
+            `<p class="note">Folder: <code>${esc(path)}</code></p>` +
+            `<div class="btn-row"><button type="button" class="primary" data-act="open-draft" data-path="${esc(path)}">Try again</button></div>` +
             `<p class="status" id="o-status" role="status"></p>`
         );
     }
@@ -170,12 +164,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
                 'dpm pack: its package goes into the IPFS node, where other drafts can depend on it',
             ) +
             button('deps', 'Dependencies') +
-            `<button type="button" class="ghost" data-act="create-module" data-pkg="${esc(n)}">Create module under this</button>` +
-            button(
-                'close-ws',
-                'Close the draft',
-                'Takes it off the map. Its files stay as they are, and Open a draft folder… brings it back',
-            )
+            `<button type="button" class="ghost" data-act="create-module" data-pkg="${esc(n)}">Create module under this</button>`
         );
     }
     /** What a draft was packed as, or, for the package, from which draft: packing one goes to the other. */
@@ -244,29 +233,6 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         nav.redraw();
     }
 
-    /** What the user calls a package: saved in this browser alone. */
-    function openNickname(n: string) {
-        $('pside').innerHTML = `<form id="nform" class="pform" autocomplete="off" spellcheck="false">
-      <div class="side-head"><h2>Nickname</h2><button type="button" class="x" data-act="pkg-of" data-pkg="${esc(n)}" aria-label="Close">×</button></div>
-      <label for="n-name">For ${esc(titleOf(n))} <span>${esc(holds(n))}</span></label>
-      <input id="n-name" maxlength="40" value="${esc(nicks.get(n) ?? '')}">
-      <p class="note">Only you see it: it stays in this browser. Leave it empty to have none.</p>
-      <p class="status" id="n-status" aria-live="polite"></p>
-      <div class="actions"><button type="submit" class="primary">Save</button></div>
-    </form>`;
-        $('nform').addEventListener('submit', (e) => {
-            e.preventDefault();
-            if (!nicks.set(n, field('n-name').value)) {
-                $('n-status').className = 'status bad';
-                $('n-status').textContent = "This browser can't save it.";
-                return;
-            }
-            $('pside').innerHTML = ''; // the form is done with
-            nav.render();
-        });
-        field('n-name').focus();
-    }
-
     /** Shows a package's pop-up, or puts it away. */
     function choose(n: string | null) {
         state.pkgSel = n;
@@ -309,7 +275,6 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
             unpinning = null;
             void changePin(n, data.unpin(n));
         },
-        nickname: (el) => openNickname(el.dataset.pkg ?? ''),
         'rebase-show': () => {
             // Its package is picked, and the pop-up says how the rebase goes.
             if (run) nav.go({ view: 'packages', pkg: run.root });

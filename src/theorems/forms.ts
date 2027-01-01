@@ -1,4 +1,5 @@
-// Writing: creating a theorem or a module under what was right-clicked, editing a theorem, and adding a refutation.
+// Writing: creating a theorem or a module under what was right-clicked, editing a theorem, and importing a
+// proof by contradiction.
 // Unilog checks each as it is typed, and nothing is written that doesn't check.
 import { refutation } from '../model/refutation';
 import {
@@ -252,9 +253,9 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         nav.render();
     }
 
-    // ---------- Adding a refutation ----------
+    // ---------- Importing as proof by contradiction ----------
 
-    /** Adds a refutation of the selected contradiction to draft t: opens the form there, filled in. */
+    /** Imports the selected contradiction as proof by contradiction to draft t: opens the form there, filled in. */
     function addRefutation(t: string) {
         const S = currentLoad(),
             src = session.mine;
@@ -275,7 +276,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         const desc = one
             ? `${hyp(first).key}, from ${pkgs[0]}, is false: on its own it proves false (${d.key}, in ${titleOf(src)}).`
             : `These ${R.hyps.length} beliefs can't all be true: together they prove false (${d.key}, in ${titleOf(src)}). They come from ${pkgs.join(', ')}.`;
-        openForm('new', { name, written: { prop: R.prop, proof: R.proof }, prop: R.prop, desc }, tm);
+        openForm('new', { name, written: { prop: R.prop, proof: R.proof }, prop: R.prop, desc, imports: true }, tm);
     }
 
     // ---------- Writing a theorem: new, or editing one ----------
@@ -294,12 +295,14 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         return 'at' in found ? found.at.name : undefined;
     }
 
-    /** What a new theorem starts from: a theorem to copy, or a refutation to add. */
+    /** What a new theorem starts from: a theorem to copy, or a contradiction to import. */
     interface Start {
         name: string;
         prop: string;
         desc: string;
         written: Parts | null;
+        /** It is imported as proof by contradiction, and the form says so. */
+        imports?: boolean;
     }
 
     /** `under`: it goes in that module, and no other can be chosen. */
@@ -324,7 +327,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         ].find((m): m is string => !!m && mods.includes(m));
         const curMod = d ? d.module : (prefer ?? mods[0] ?? '');
         $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
-      <div class="side-head"><h2>${mode === 'edit' ? 'Edit theorem' : `Create theorem ${under ? `under ${esc(curMod)}` : `in ${esc(titleOf(session.mine))}`}`}</h2><button type="button" class="x" data-act="hide-form" aria-label="Close">×</button></div>
+      <div class="side-head"><h2>${mode === 'edit' ? 'Edit theorem' : from?.imports ? `Import as proof by contradiction to ${esc(titleOf(session.mine))}` : `Create theorem ${under ? `under ${esc(curMod)}` : `in ${esc(titleOf(session.mine))}`}`}</h2><button type="button" class="x" data-act="hide-form" aria-label="Close">×</button></div>
       <label for="f-name">Name</label>
       <input id="f-name" placeholder="lying_harms_trust">
       <label for="f-prop">Proposition <span>what it claims. Given a proof, Unilog can work it out.</span></label>
@@ -344,7 +347,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
       <div class="form-foot"><p class="status" id="f-status" aria-live="polite"></p>
       <div class="actions">${mode === 'edit' ? '<button type="button" class="ghost danger" data-act="delete">Delete</button><span class="grow"></span>' : ''}
         <button type="button" class="ghost" data-act="cancel">Cancel</button>
-        <button type="submit" class="primary" id="f-add" disabled>${mode === 'new' ? 'Create theorem' : 'Save'}</button></div></div>
+        <button type="submit" class="primary" id="f-add" disabled>${mode === 'edit' ? 'Save' : from?.imports ? 'Import' : 'Create theorem'}</button></div></div>
     </form>`;
         if (d?.written) {
             field('f-name').value = d.name;

@@ -306,7 +306,9 @@ describe.runIf(hasKubo())('with a real node', () => {
         it("says which packages it couldn't read, but not what isn't a package", async () => {
             const file = path.join(home, 'picture');
             fs.writeFileSync(file, 'not a package');
-            real.ipfs('add', '-Q', file);
+            const other = real.ipfs('add', '-Q', '--cid-version=1', file).trim();
+            // Asked for by its CID, it is said to be something else, and not to be missing from the node.
+            expect(await getTree(other, new Map())).toMatchObject({ why: { [other]: 'not a Unilog package' } });
             const slow = await make({ 'Slow.ul': 's : good ex;\n' });
             between = (command, arg) =>
                 command === 'cat' && arg.startsWith(slow) ? 'context deadline exceeded' : undefined;

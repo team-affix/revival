@@ -11,6 +11,8 @@ export const plain = (html: string): string =>
         .replace(/<[^>]*>/g, '')
         .replace(/&lt;/g, '<')
         .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
         .replace(/&amp;/g, '&');
 
 /** An element of the page, by id. The page's elements are fixed (index.html) or built here, so it is there. */

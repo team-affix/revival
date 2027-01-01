@@ -3,12 +3,10 @@ import type { ModuleEverywhere } from '../map/types';
 import { shortCid } from '../model/packages';
 import type { Theorem } from '../model/source';
 import { createSearch, type Found } from '../session/search';
-import { namesNow } from '../packages/names';
 import { pkgOf } from '../session/session';
 import { $, esc, field } from '../ui/html';
 import { reading } from '../ui/words';
 import type { Acts, App } from './page';
-import type { StartDraft } from './start';
 
 /** A whole CID, as one is pasted. */
 const CID = /^(b[a-z2-7]{50,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
@@ -20,7 +18,6 @@ const CID = /^(b[a-z2-7]{50,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
 export function createResults(
     { session, nav, parts, packages }: App,
     writing: () => boolean,
-    away: () => StartDraft[],
     modules: () => ModuleEverywhere[],
 ) {
     const { isLocal, known, titleOf } = session;
@@ -84,25 +81,14 @@ export function createResults(
         const box = $('results');
         const lower = q.toLowerCase();
         const most = 12;
-        const called = namesNow(session);
-        /** A package, by its nickname if it has one, with its CID beside it. */
-        const nick = (p: string) => {
-            const { nickname, title } = called(p);
-            return nickname
-                ? `<em class="pk"><b>${esc(nickname)}</b><small>${esc(title)} · ${esc(session.holds(p, 2))}</small></em>`
-                : pkgName(p);
-        };
-        const from = (d: Theorem) => (pkgOf(d) === session.mine ? '' : ` · ${called(pkgOf(d)).name}`);
+        const from = (d: Theorem) => (pkgOf(d) === session.mine ? '' : ` · ${titleOf(pkgOf(d))}`);
         const pkgs = writing()
             ? []
             : [...session.open.filter(isLocal), ...session.packages.map((p) => p.cid)].filter((n) =>
                   isLocal(n)
                       ? n.toLowerCase().includes(lower)
-                      : !!called(n).nickname?.toLowerCase().includes(lower) ||
-                        (lower.length > 3 && n.includes(lower.replace(/^…/, ''))),
+                      : lower.length > 3 && n.includes(lower.replace(/^…/, '')),
               );
-        // Drafts that aren't on the map, by name.
-        const drafts = writing() ? [] : away().filter((d) => d.name.toLowerCase().includes(lower));
         // A package's CID that Revival doesn't have: to get, and look at.
         const cid = !writing() && CID.test(q) && !known(q) ? q : '';
         const mods = writing() ? [] : modules().filter((m) => m.name.toLowerCase().includes(lower));
@@ -136,23 +122,13 @@ export function createResults(
                             .join(''),
                 )
                 .join('') +
-            (drafts.length
-                ? heading('Drafts', drafts.length) +
-                  drafts
-                      .slice(0, most)
-                      .map(
-                          (d) =>
-                              `<button type="button" data-act="open-draft" data-path="${esc(d.path)}"><span>${esc(d.name)}<small>${esc(d.path)}</small></span></button>`,
-                      )
-                      .join('')
-                : '') +
             (pkgs.length
                 ? heading('Packages', pkgs.length) +
                   pkgs
                       .slice(0, most)
                       .map(
                           (p) =>
-                              `<button type="button" data-act="pkg-of" data-pkg="${esc(p)}">${dot(p)}${nick(p)}</button>`,
+                              `<button type="button" data-act="pkg-of" data-pkg="${esc(p)}">${dot(p)}${pkgName(p)}</button>`,
                       )
                       .join('')
                 : '') +
@@ -163,7 +139,7 @@ export function createResults(
                       .map(({ name, holders: [one, ...more] }) =>
                           more.length
                               ? `<button type="button" data-act="everywhere" data-module="${esc(name)}"><span>${esc(name)}<small>in ${more.length + 1} packages</small></span></button>`
-                              : `<button type="button" data-act="box-go" data-box="${esc(one!.key)}">${dot(one!.pkg)}<span>${esc(name)}<small>${esc(one!.nickname ?? one!.title)}</small></span></button>`,
+                              : `<button type="button" data-act="box-go" data-box="${esc(one!.key)}">${dot(one!.pkg)}<span>${esc(name)}<small>${esc(one!.title)}</small></span></button>`,
                       )
                       .join('')
                 : '') +
@@ -171,7 +147,7 @@ export function createResults(
                 ? heading('A package', 1) +
                   `<button type="button" data-act="get-cid" data-pkg="${esc(cid)}"><span>Get <code>${esc(shortCid(cid))}</code><small>Looks for it through your IPFS node</small></span></button>`
                 : '') +
-            (groups.length || mods.length || pkgs.length || drafts.length || cid
+            (groups.length || mods.length || pkgs.length || cid
                 ? ''
                 : !done
                   ? '<p>Searching…</p>'

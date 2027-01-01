@@ -1,5 +1,5 @@
 // Small pieces of the window drawn the same way everywhere: a package's colour and name, More, a line about the
-// IPFS node, and why some of a package can't be read.
+// IPFS node, and why some of a package isn't shown.
 import { CID_END, shortCid } from '../model/packages';
 import type { PackagesData } from '../packages/data';
 import { readLine } from '../packages/words';
@@ -37,9 +37,9 @@ export function createParts(session: Session, data: PackagesData) {
     /** A package to click, in a side panel: its short CID (or folder name), and the modules it holds. */
     const pkgChip = (n: string) =>
         !known(n)
-            ? `<span class="chip missing" title="${esc(n)}: not on this computer, so modules that import from it can't be read">${esc(shortCid(n))} (missing)</span>`
+            ? `<span class="chip missing" title="${esc(n)}">${esc(shortCid(n))} (missing)</span>`
             : `<button type="button" class="chip" data-act="pkg-of" data-pkg="${esc(n)}" title="${esc(isLocal(n) ? n : cidOf(n))}: ${esc(holds(n, 99))}">${dot(n)}${esc(titleOf(n))}</button>`;
-    /** Why some of a published package isn't shown, if so: what it depends on is missing, or it doesn't check. */
+    /** Why some of a published package isn't shown, if so. */
     const unread = (n: string): string => readLine(data.readState(n), n);
     /** The IPFS node, in a line: shown only when it doesn't answer, since then packing and rebasing can't work. */
     function nodeLine(): string {

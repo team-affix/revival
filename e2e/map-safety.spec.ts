@@ -5,7 +5,7 @@ import type { NodeStatus, Package } from '../src/model/packages';
 import { clickInTree, clickTheorem, expect, fresh, inHome, menu, openFolder, sampleInHome, setPanel } from './fixtures';
 
 // What Revival promises whatever goes wrong: nothing written is lost, one bad file or package spoils nothing else,
-// and what couldn't be read is never passed off as empty.
+// and what didn't load is never passed off as empty.
 
 // ---------- What stands in for the disk and the node ----------
 
@@ -117,7 +117,7 @@ for (const [what, leave] of LEAVING)
 
 // ---------- One bad file or package spoils nothing else ----------
 
-fresh("a stray file that can't be read is named, and stops no theorem in another module", async ({ page }) => {
+fresh("a stray file that doesn't check is named, and stops no theorem in another module", async ({ page }) => {
     const dir = await openBeliefs(page);
     fs.writeFileSync(path.join(dir, 'Stray.ul'), 'Shopping list: eggs, milk\n');
     await expect(page.locator('#banner')).toBeVisible();
@@ -249,7 +249,7 @@ fresh("says what a module needs when that can't be had, and tries again", async 
     await nodeWith(page, [uses]);
     await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
-    await expect(side).toContainText("Can't be read yet");
+    await expect(side).toContainText('Missing dependency');
     await expect(side).toContainText(ONE.slice(-8));
     await expect(side).not.toHaveText(noCount);
     there = true;

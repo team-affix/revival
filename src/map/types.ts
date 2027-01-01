@@ -83,7 +83,7 @@ export interface ModuleBox {
     /** The modules it imports, as far as they are found, in any package: drawn or not. */
     imports: Key[];
     open: boolean;
-    /** Only while it and all it is in are open: none when they can't be read, and then the package's `read` says why. */
+    /** Only while it and all it is in are open: none when they don't load, and then the package's `read` says why. */
     theorems: TheoremBox[];
 }
 export interface PackageBox {
@@ -92,7 +92,6 @@ export interface PackageBox {
     pkg: string;
     /** The draft's name or the short CID. */
     title: string;
-    nickname?: string;
     /** A CSS colour. */
     color: string;
     draft: boolean;
@@ -110,14 +109,14 @@ export interface PackageBox {
     read: ReadState;
     /** A draft that doesn't check on disk: what is wrong, in a line. */
     problem?: string;
-    /** Why a draft's folder can't be read. Then nothing is in its box. */
+    /** Why a draft didn't load. Then nothing is in its box. */
     lost?: string;
 }
 /** One module's name, wherever it is. */
 export interface ModuleEverywhere {
     name: string;
     /** The packages with a module of that name: open drafts first. */
-    holders: { key: Key; pkg: string; title: string; nickname?: string; color: string; draft: boolean }[];
+    holders: { key: Key; pkg: string; title: string; color: string; draft: boolean }[];
 }
 
 /** data.ts: what there is to draw. Plain data, and nothing is fetched by asking. */

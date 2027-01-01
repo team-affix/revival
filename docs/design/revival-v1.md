@@ -202,7 +202,7 @@ the bottom of the screen. Its ×, Escape, or a click on the map's background put
 same pop-up, beside the button that opened them (or where the pop-up was, for **Edit**), and stay where they
 opened while you write. **The tree is for viewing only:** under the logo, a filter, then every draft and
 package, the modules in each and the theorems in those, each opened and closed where it is. The filter matches packages
-(by nickname or CID), modules and theorems, and shows what matches with what it is in opened. **Right-click** a place, in the tree or on the map, for what can be done there: **Create theorem under this** and
+(by CID), modules and theorems, and shows what matches with what it is in opened. **Right-click** a place, in the tree or on the map, for what can be done there: **Create theorem under this** and
 **Create module under this** on a draft's module, and the second on a draft, as a theorem needs a module. What is packed
 can't be changed, so it has neither. A long press, the Menu key and Shift+F10 do the same. There are no hints under the map. A thin footer says one thing: whether the IPFS node the `dpm` command
 talks to answers, and where it is, checked every few seconds. The sketch above is older, and fuller than this.
@@ -392,7 +392,7 @@ something about yours.
   that two sets both depend on is drawn once, with a line from each, and its theorems with it.
 - **You work in one set at a time.** Creating under a draft or its modules moves the work there. So does clicking a draft,
   a theorem in it, or a theorem that only another set holds.
-  While you write a theorem, clicking one puts its name in the proof only if your set holds it too: otherwise the panel says so, and **Edit a copy** is the way
+  While you write a theorem, clicking one puts its name in the proof only if your set holds it too: otherwise the panel says so, and **Copy to draft** is the way
   to bring it over.
 - **Open a draft folder…** opens another package folder (chosen in the folder picker), and **New draft** makes one in
   your drafts folder: a name and what it depends on (below). Opening a set makes it a dependency
@@ -400,7 +400,7 @@ something about yours.
 - The map shows every open set together, so shared dependencies are visible as shared.
 
 
-### Adding a refutation
+### Importing as proof by contradiction
 
 This is how one shows that someone's beliefs are wrong. Step into their set, and derive a contradiction there
 with **inferences**: an inference makes explicit what the set already holds, so it adds nothing to what it
@@ -411,8 +411,7 @@ A theorem that proves `false` is a contradiction, drawn red with ⊥. It means t
 be true together. Another set can record that without believing any of them, and without depending on the
 package they come from.
 
-On a contradiction, the panel lists the axioms it rests on, under *These can't all be true*, and offers **Add
-the refutation to** each other open draft. Revival builds one theorem from the contradiction's proof, mechanically:
+On a contradiction, the panel lists the axioms it rests on, under *These can't all be true*, and offers **Import as proof by contradiction to** each other draft. Revival builds one theorem from the contradiction's proof, mechanically:
 
 - each axiom the contradiction rests on becomes a premise, an assumption of the proof;
 - each inference it goes through is written out in full, down to those axioms.
@@ -470,7 +469,7 @@ depends on. Selecting a module shows its package (with its full CID), its file, 
 it imports and what imports it, each a link, and **Open it**, which shows its theorems.
 
 - **What isn't here.** Looking at a module gets what it needs and this computer lacks, through your IPFS node. Until
-  then Revival says that it can't be read yet, and what it needs, never that it has no theorems.
+  then Revival says what is missing and why (`Missing dependency …keg7v3mu: IPFS node doesn't have it`), never that it has no theorems.
 - **Deleting.** A draft's module can be deleted, with its file and the theorems in it, once Revival is told twice, unless
   another module imports it.
 - **Where the `unilog` command looks.** Revival finds a draft's modules from its top folder, as anything that depends on
@@ -498,8 +497,6 @@ Each package is on the map and in the tree, which both have every one of them.
 - **Pin** pins a package in your IPFS node, with everything it depends on. **Unpin**, clicked twice, unpins that
   package alone: what it depends on stays pinned, since something else may need it. A package says whether it is **Pinned**
   or **Not pinned**: the node may delete one that isn't, when it collects garbage.
-- **Nicknames.** A package can be given a nickname, to tell it from others wherever it is shown. It is yours alone: it stays in
-  this browser, and is never in the package, in the node or on disk.
 - **Actions,** the rest of them, not all built: **Browse** (its statements, without believing them), **Adopt** (drag it into your tree, or the
   button: shows what it would add, then installs it with DPM), **Drop** (with the offer to keep the rest of
   what it says), **Open in Revival** (make it the root), and **Copy CID**.
@@ -509,10 +506,11 @@ Each package is on the map and in the tree, which both have every one of them.
 Revival opens on the map, with every draft it knows (those in your drafts folder, and those opened before) and every
 package pinned in your IPFS node, each a closed box. One draft alone is opened. The drafts show as soon as they are read, and
 the packages join them, moving nothing, when the node answers. Starting only reads: nothing is fetched, pinned or
-written. A draft whose folder is missing or can't be read is there too, saying why.
+written. A draft whose folder is there but doesn't load is on the map too, saying why. One whose folder is
+gone isn't, and is there again at the next start once the folder is back.
 
 Every draft on the map can be used at once. **Create theorem under this**, on one of its modules, is all it takes.
-**Close the draft** takes one off the map, until it is opened again; its files stay as they are.
+Nothing takes a draft off the map: to be rid of one, delete or move its folder.
 
 With nothing at all to put on the map, there is a first screen instead: one sentence on what Revival is for, **New draft**, **Open a draft folder…** and **Open the samples**, and the packages pinned in your IPFS node, or why none show.
 A right-click where there is nothing, in the tree or on the map, offers these at any time:
@@ -535,7 +533,7 @@ Since the package is the whole state, moving to another computer means opening i
 (a USB stick or git work fine), or its CID, once published.
 
 Revival stores nothing of its own on disk, not even a settings file. Everything that lasts is in the package folders, and
-in your IPFS node. The browser remembers your drafts folder, which drafts you opened, closed and used last, and the nicknames you give packages. It remembers them for the address Revival is at, port included.
+in your IPFS node. The browser remembers your drafts folder, which drafts you opened, and the one you used last. It remembers them for the address Revival is at, port included.
 
 ### Drafts, and packages made from packages
 
@@ -552,7 +550,7 @@ which has no CID until it is packed. Every open set has one, drawn as a box on t
   working in, and its panel says what it was packed as until it changes.
 - **Looking at a package** (its panel, or its theorems) gets what it depends on and this computer lacks, through your
   IPFS node, as `dpm install` would: `dpm pack` pins a package, not what it depends on. Nothing is pinned. If something
-  can't be had, Revival says which modules can't be read, and what is missing.
+  can't be had, Revival says which dependency is missing, and why.
 - **Unpack**, on any package (the tree has those pinned in your node, even with no drafts), makes a new folder in your drafts folder with the package's files (`dpm unpack <cid>`, in the
   empty folder, then `dpm install`). Change it and pack it: a new package, made from the old one, which stays as
   it is. This is how a package is "edited": nothing published ever changes.

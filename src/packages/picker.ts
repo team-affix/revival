@@ -110,9 +110,8 @@ const groupsHtml = (o: PackageList, groups: PackageGroup[]) =>
 function row(o: PackageList, g: PackageGroup, p: GroupedPackage): string {
     const alone = g.packages.length === 1;
     const names = (p.theorems ?? []).map((t) => t.name);
-    const find = [p.cid, p.nickname ?? '', ...p.modules].join('\n').toLowerCase();
-    const name = p.nickname ? `<b class="pkg-nick">${esc(p.nickname)}</b>` : '';
-    const main = `${name}${alone ? `<span class="pkg-title" title="${esc(g.modules.join(', '))}">${esc(g.title)}</span>` : ''}${cidHtml(p.cid)}`;
+    const find = [p.cid, ...p.modules].join('\n').toLowerCase();
+    const main = `${alone ? `<span class="pkg-title" title="${esc(g.modules.join(', '))}">${esc(g.title)}</span>` : ''}${cidHtml(p.cid)}`;
     const marks = badges(p);
     const what = `<span class="pkg-main">${main}${marks}</span><span class="pkg-more">${facts(p).join(' · ')}</span><small class="pkg-hit" hidden></small>`;
     const on = o.chosen?.includes(p.cid) ?? false;
@@ -134,7 +133,7 @@ const badges = (p: GroupedPackage) =>
 /** What is said of a package under its name, each as HTML. */
 function facts(p: GroupedPackage): string[] {
     const out: string[] = [];
-    if (!p.theorems) out.push("can't be read yet");
+    if (!p.theorems) out.push(p.unread ?? "Doesn't check");
     else out.push(`${p.theorems.length} theorem${p.theorems.length === 1 ? '' : 's'}`);
     const differs = p.differs ? differsHtml(p.differs) : '';
     if (differs) out.push(differs);
@@ -154,7 +153,7 @@ export const chosenIn = (list: Element): string[] =>
     Array.from(list.querySelectorAll<HTMLInputElement>('.pkg-pick input:checked')).map((i) => i.value);
 
 /**
- * Whether a package matches a filter: every word of it is in its CID, nickname or modules, or in one theorem's name.
+ * Whether a package matches a filter: every word of it is in its CID or modules, or in one theorem's name.
  * Gives the theorem's name when only that explains the match, and null when it doesn't match.
  */
 export function matches(find: string, theorems: string[], filter: string): { theorem?: string } | null {

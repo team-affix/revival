@@ -5,7 +5,7 @@ import { esc } from '../ui/html';
 import type { PackageGroup } from './groups';
 import { chosenIn, cidHtml, listActions, packageList, wirePackageList, type PackageList } from './picker';
 
-/** A package's name for people: its nickname, or the modules it holds. As text, not HTML. */
+/** A package's name for people: the modules it holds. As text, not HTML. */
 export type TitleOf = (cid: string) => string;
 
 const named = (cid: string, title: TitleOf) => `<b>${esc(title(cid))}</b> ${cidHtml(cid)}`;

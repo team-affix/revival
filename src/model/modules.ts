@@ -1,5 +1,5 @@
 // The modules in a tree (a package and everything it depends on), as Unilog sees them: what each file's
-// module is called, which package an import comes from, and why a module couldn't be read. Unilog looks for a module
+// module is called, which package an import comes from, and why a module didn't load. Unilog looks for a module
 // in the whole tree at once, so the same module can read differently in two trees: every answer here is for one tree.
 import { UnilogError } from '@team-affix/unilog/dist/errors.js';
 import { parse } from '@team-affix/unilog/dist/parser.js';

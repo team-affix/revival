@@ -2,10 +2,9 @@
 // What it says is in start.ts; here it is given what there is, and drawn again as more is found.
 import { $ } from '../ui/html';
 import type { App } from './page';
-import { startScreen, type StartDraft } from './start';
+import { startScreen } from './start';
 
-/** `drafts`: those Revival knows that aren't on the map. */
-export function createStart({ session, state }: App, showing: () => boolean, drafts: () => StartDraft[]) {
+export function createStart({ session, state }: App, showing: () => boolean) {
     let drawn = '';
 
     /** Shows it, or puts it away. */
@@ -20,7 +19,6 @@ export function createStart({ session, state }: App, showing: () => boolean, dra
         const el = $('start');
         const { node } = session;
         const html = startScreen({
-            drafts: drafts(),
             draftsError: state.noDrafts,
             node: !node ? 'asking' : 'unlisted' in node && node.unlisted ? 'unlisted' : node.error ? 'silent' : 'ok',
             api: node?.api,

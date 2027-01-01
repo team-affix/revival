@@ -6,6 +6,7 @@ import {
     type Got,
     type Host,
     type NodeLink,
+    NoFolder,
     type NodeStatus,
     type Opened,
     type Package,
@@ -28,10 +29,11 @@ async function ask<T>(what: string, body: unknown, signal?: AbortSignal): Promis
         throw new Error("Revival can't reach the disk: start it with npm run dev.");
     }
     const data = (await res.json().catch(() => null)) as
-        (T & { error?: string; conflict?: { file: string; now: string | null } }) | null;
+        (T & { error?: string; gone?: boolean; conflict?: { file: string; now: string | null } }) | null;
     signal?.throwIfAborted();
     if (!data) throw new Error("This Revival can't read folders from disk: start it with npm run dev.");
     if (data.conflict) throw new WriteConflict(data.conflict.file, data.conflict.now);
+    if (data.gone) throw new NoFolder(data.error);
     if (!res.ok) throw new Error(data.error ?? `The disk didn't answer (${res.status}).`);
     return data;
 }

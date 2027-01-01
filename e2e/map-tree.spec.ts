@@ -82,22 +82,6 @@ fresh('works with the keys alone: filter, move, unfold, fold', async ({ page }) 
     await expect(page.locator('#maplist .ml-go').first()).toHaveAttribute('data-box', 'p:my-beliefs');
 });
 
-fresh('names a package by its nickname, and finds it by that and by its CID', async ({ page }) => {
-    await openMap(page);
-    const filter = page.locator('#maplist .ml-filter');
-    await filter.fill(short(6));
-    await page.locator('#maplist .ml-p > .ml-go').click();
-    await expect(page.locator(`${side} h2`)).toHaveText(short(6));
-    await expect(page.locator(`${side} .badge`)).toHaveText('Pinned');
-    await page.locator(`${side} summary`).click();
-    await page.locator(`${side} [data-act="nickname"]`).click();
-    await page.fill('#n-name', 'core, corrected');
-    await page.keyboard.press('Enter');
-    await expect(page.locator(`${side} .pkg-nick`)).toHaveText('core, corrected');
-    await filter.fill('corrected');
-    await expect(page.locator('#maplist .ml-p > .ml-go')).toContainText('core, corrected');
-});
-
 fresh("a draft's pop-up on the map has all that can be done with a draft", async ({ page }) => {
     await openMap(page);
     const draft = page.locator('#maplist .ml-row.cur > .ml-go');
@@ -116,10 +100,6 @@ fresh("a draft's pop-up on the map has all that can be done with a draft", async
     await expect(page.locator('#m-name')).toBeVisible();
     await expect(pop).toBeHidden();
     await page.locator('#side [data-act="cancel"]').first().click();
-
-    await draft.click();
-    await pop.locator('[data-act="close-ws"]').click();
-    await expect(page.locator('#maplist .ml-go', { hasText: 'my-beliefs' })).toHaveCount(0);
 });
 
 test('a finger held on a row opens its menu, and lifting it clicks nothing', async ({ page }) => {

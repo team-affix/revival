@@ -68,8 +68,8 @@ export function startApp(host: Host): void {
     // Until it is known what there is, nothing says that there is nothing.
     let settled = false;
     const nothing = () => map.empty() && settled && opening.ready();
-    const start = createStart(app, nothing, opening.away);
-    const results = createResults(app, data.writing, opening.away, map.modules);
+    const start = createStart(app, nothing);
+    const results = createResults(app, data.writing, map.modules);
     const footer = createFooter(app, results);
     const { pops, shown } = createPopups(app, theorems.alsoPops, map);
     const acts: Acts = {

@@ -9,7 +9,7 @@ export interface Found {
     all: Theorem[];
     /** Those it found, by how they match. */
     groups: [string, Theorem[]][];
-    /** What it couldn't look through: packages and drafts with modules that can't be read. */
+    /** What it couldn't look through: packages and drafts with modules that don't load. */
     unread: Unread[];
     /** Whether it has looked through everything there is. */
     done: boolean;
@@ -20,7 +20,7 @@ export interface Unread {
     modules: string[];
     /** The CIDs of what it depends on, directly or not, that isn't on this computer. */
     missing: string[];
-    /** Why the first of those modules can't be read, as Unilog says it. */
+    /** Why the first of those modules didn't load, as Unilog says it. */
     problem: Unilog.Problem;
 }
 
