@@ -2,12 +2,14 @@
 // for looking: a click goes where the same click on the map does. What it says is read from files and what the node
 // said alone: no theorem is loaded for it.
 import { shortCid } from '../model/packages';
-import { badgesOf, reasonText } from '../packages/words';
+import { badgesOf, hereText, reasonText, unavailableText } from '../packages/words';
 import { clean } from '../session/session';
 import { $, esc } from '../ui/html';
+import { rowExpanded } from './state';
 import {
     type Key,
     type MapContext,
+    type MapState,
     type ModuleBox,
     type PackageBox,
     parseKey,
@@ -17,16 +19,15 @@ import {
 } from './types';
 
 /** A draft or a package, as the tree shows it. */
-export interface TreePackage extends Pick<PackageBox, 'key' | 'title' | 'color' | 'draft' | 'current' | 'count'> {
+export interface TreePackage extends Pick<
+    PackageBox,
+    'key' | 'title' | 'color' | 'draft' | 'current' | 'pinned' | 'here' | 'count'
+> {
     modules: Pick<ModuleBox, 'key' | 'name' | 'parent' | 'count' | 'names'>[];
     /** What its tooltip says. */
     tip?: string;
     /** Why it, or part of it, doesn't load, in a few words. */
     trouble?: string;
-    /** The node says it isn't pinned. */
-    unpinned?: boolean;
-    /** It isn't here: it is being fetched, or it can't be had, and `why`. Then nothing is in it. */
-    absent?: { k: 'fetching' } | { k: 'unavailable'; why: string };
 }
 
 interface Item {
@@ -49,8 +50,8 @@ const mark = (cls: string, color = '') => `<i class="ml-mark is-${cls}"${color &
 /** The mark of a package: as in the graph, one that isn't pinned has a halo, and one that isn't here is hollow. */
 function packageMark(p: TreePackage): string {
     if (p.draft) return mark('draft', p.color);
-    if (p.absent) return `<i class="ml-mark is-${p.absent.k}">${p.absent.k === 'fetching' ? '…' : '?'}</i>`;
-    if (!p.unpinned) return mark('pkg', p.color);
+    if (p.here.k !== 'ok') return `<i class="ml-mark is-${p.here.k}">${p.here.k === 'fetching' ? '…' : '?'}</i>`;
+    if (p.pinned !== false) return mark('pkg', p.color);
     return `<i class="ml-mark is-pkg unpinned" role="img" aria-label="Not pinned" title="Not pinned" style="--c:${p.color}"></i>`;
 }
 const countHtml = (n: number) => `<small class="ml-count">${n}</small>`;
@@ -84,7 +85,6 @@ function itemOf(p: TreePackage): Item {
             });
     // Folded, a package says which modules it holds: a CID alone says nothing.
     const more = p.draft ? '' : esc(p.modules.map((m) => m.name).join(', '));
-    const absent = p.absent && (p.absent.k === 'fetching' ? 'Fetching' : `Unavailable: ${esc(p.absent.why)}`);
     const trouble = p.trouble
         ? `<span class="ml-bad" role="img" aria-label="${esc(p.trouble)}" title="${esc(p.trouble)}">!</span>`
         : '';
@@ -95,9 +95,9 @@ function itemOf(p: TreePackage): Item {
         full: names,
         html:
             `${packageMark(p)}<span class="ml-name">${p.draft ? esc(p.title) : cidHtml(p.title)}` +
-            (absent
-                ? ` <small class="is-${p.absent!.k}">${absent}</small></span>`
-                : ` <small>${more}</small></span>${trouble}${countHtml(p.count)}`),
+            (p.here.k === 'ok'
+                ? ` <small>${more}</small></span>${trouble}${countHtml(p.count)}`
+                : ` <small class="is-${p.here.k}">${esc(hereText(p.here))}</small></span>`),
         tip: p.tip ?? '',
         current: p.current,
         under: inside(undefined),
@@ -119,10 +119,8 @@ function theoremItem(pkg: string, module: string, t: { name: string; axiom: bool
 
 export interface TreeView {
     packages: readonly TreePackage[];
-    /** What is expanded, here and in the graph. */
-    open: ReadonlySet<Key>;
-    /** While something is typed: what the user expanded (true) and collapsed (false) in what matches. */
-    typed?: ReadonlyMap<Key, boolean>;
+    /** What is expanded, and what is typed in the filter. */
+    state: Pick<MapState, 'open' | 'filter'>;
     /** What is picked: its row is marked. One module everywhere is several. */
     picked: ReadonlySet<Key>;
     /** The row that Tab goes to: the first, if it isn't shown. */
@@ -136,7 +134,8 @@ const itemFor = (p: TreePackage) => worked.get(p) ?? worked.set(p, itemOf(p)).ge
  * The rows: all of them, or those that match what is typed, in what they are in. Something matches when every word is
  * in its name or in those of what it is in, and one at least is in its own.
  */
-export function treeHtml(v: TreeView, typed = ''): string {
+export function treeHtml(v: TreeView): string {
+    const typed = v.state.filter.text;
     const words = typed.toLowerCase().replaceAll('…', ' ').split(/\s+/).filter(Boolean);
     /** What matches, and what that is in. */
     const found = new Set<Item>();
@@ -155,7 +154,7 @@ export function treeHtml(v: TreeView, typed = ''): string {
         // Under something that matches, when nothing in it does, is all that is in it: collapsed, until it is expanded.
         const hits = i.under.filter((u) => found.has(u));
         const under = hits.length ? hits : i.under;
-        const open = under.length > 0 && (words.length ? (v.typed?.get(i.key) ?? hits.length > 0) : v.open.has(i.key));
+        const open = under.length > 0 && rowExpanded(v.state, i.key, hits.length > 0);
         const on = v.picked.has(i.key);
         const cls = ['ml-row', `ml-${i.k}`, on && 'on', i.current && 'cur', open && 'open'].filter(Boolean).join(' ');
         const fold = under.length
@@ -181,10 +180,8 @@ const HOLD = 500;
  * Keeps the tree drawn in `el`. What is typed in the filter, where it is scrolled to and what has the keyboard all stay when it
  * is drawn again. What is expanded and picked is the page's (MapState), and the graph shows the same.
  */
-function createColumn(el: HTMLElement, { menu, toggle }: Pick<MapContext['act'], 'menu' | 'toggle'>) {
-    /** While something is typed, what matches is expanded: an arrow then is for that alone, and the graph stays. */
-    let typedFolds = new Map<Key, boolean>();
-    let shown: (Pick<TreeView, 'packages' | 'open' | 'picked'> & { notes: string }) | undefined;
+function createColumn(el: HTMLElement, act: MapContext['act']) {
+    let shown: (Pick<TreeView, 'packages' | 'state' | 'picked'> & { notes: string }) | undefined;
     let at: Key | undefined;
     let drawn = '';
     el.innerHTML = `<div class="ml-top"><input type="search" class="ml-filter" autocomplete="off" spellcheck="false" placeholder="Filter" aria-label="Filter packages, modules and theorems">${COLLAPSE_ALL}</div><div class="ml-rows"></div>`;
@@ -198,34 +195,30 @@ function createColumn(el: HTMLElement, { menu, toggle }: Pick<MapContext['act'],
 
     function draw() {
         if (!shown) return;
-        collapse.disabled = !shown.open.size;
-        const html = treeHtml({ ...shown, typed: typedFolds, at }, filter.value) + shown.notes;
+        const html = treeHtml({ ...shown, at }) + shown.notes;
         if (html === drawn) return;
         drawn = html;
         const top = el.scrollTop;
         const had = rows.contains(document.activeElement);
         rows.innerHTML = html;
+        collapse.disabled = !rows.querySelector('.open');
         el.scrollTop = top;
         const row = rowOf(at) ?? rows.querySelector<HTMLButtonElement>('.ml-go');
         if (row) row.tabIndex = 0;
         if (had) row?.focus({ preventScroll: true });
     }
-    function fold(key: Key, open: boolean) {
-        if (!filter.value.trim()) return toggle(key, open);
-        typedFolds.set(key, open);
-        draw();
-    }
-    filter.addEventListener('input', () => {
-        typedFolds = new Map();
+    /** Filters by what is typed now, from the top. */
+    function typed() {
         el.scrollTop = 0;
-        draw();
-    });
+        act.filter(filter.value);
+    }
+    filter.addEventListener('input', typed);
     el.addEventListener('click', (e) => {
         const target = e.target as Element;
         const chevron = target.closest<HTMLElement>('.ml-fold[data-fold]');
         if (chevron) {
             e.stopPropagation(); // the page has nothing to do for it
-            fold(chevron.dataset.fold as Key, !chevron.parentElement!.classList.contains('open'));
+            act.toggleRow(chevron.dataset.fold as Key, !chevron.parentElement!.classList.contains('open'));
             return;
         }
         const go = target.closest<HTMLElement>('.ml-go');
@@ -250,7 +243,7 @@ function createColumn(el: HTMLElement, { menu, toggle }: Pick<MapContext['act'],
                 e.preventDefault();
                 e.stopPropagation(); // clears the filter, and only that
                 filter.value = '';
-                draw();
+                typed();
             } else if (e.key === 'ArrowDown' || e.key === 'Enter') go(items()[0]);
             return;
         }
@@ -266,7 +259,7 @@ function createColumn(el: HTMLElement, { menu, toggle }: Pick<MapContext['act'],
         else {
             e.preventDefault();
             const right = e.key === 'ArrowRight';
-            if (open === String(!right)) fold(keyOf(on), right);
+            if (open === String(!right)) act.toggleRow(keyOf(on), right);
             else if (!right) go(on.closest('ul')!.closest('.ml-row')?.querySelector<HTMLElement>('.ml-go'));
             else if (open) go(all[i + 1]);
         }
@@ -276,7 +269,7 @@ function createColumn(el: HTMLElement, { menu, toggle }: Pick<MapContext['act'],
 
     const openMenu = (target: Element, x: number, y: number) => {
         const go = target.closest('.ml-row')?.querySelector<HTMLElement>(':scope > .ml-go');
-        menu(go ? keyOf(go) : null, { x, y }, go ?? el);
+        act.menu(go ? keyOf(go) : null, { x, y }, go ?? el);
     };
     let held = 0;
     el.addEventListener('contextmenu', (e) => {
@@ -339,15 +332,14 @@ export function createMapTree({ app, state, data, act }: MapContext): Part {
         const of = (p: PackageBox): TreePackage => {
             if (p.draft) {
                 const wrong = p.problem && reasonText({ k: 'broken', message: clean(p.problem) });
-                return { ...p, tip: 'Draft', trouble: p.lost ?? wrong };
+                return { ...p, tip: 'Draft', trouble: p.lost ?? (unavailableText(p.unavailable.map((k) => shortCid(parseKey(k).pkg))) || wrong) };
             }
-            const needs = packages.lacking(p.pkg);
             const usedBy = trees.flatMap(([id, tree]) => (tree.has(p.pkg) ? [id] : []));
-            const badges = badgesOf(packages.pinnedOf(p.pkg), usedBy);
+            const tip = badgesOf(p.pinned, usedBy).map((b) => b.text);
             return {
                 ...p,
-                tip: badges.map((b) => b.text).join(', '),
-                trouble: needs.length ? reasonText(packages.lackingState(p.pkg, needs)) : undefined,
+                tip: [...(p.here.k === 'ok' ? [] : [hereText(p.here)]), ...tip].join(', '),
+                trouble: unavailableText(p.unavailable.map((k) => shortCid(parseKey(k).pkg))),
             };
         };
         // Drafts first.
@@ -379,6 +371,6 @@ export function createMapTree({ app, state, data, act }: MapContext): Part {
         return new Set(all?.holders.map((h) => h.key));
     }
     return {
-        draw: () => column.render({ packages: shownPackages(), open: state.open, picked: picked(), notes: notes() }),
+        draw: () => column.render({ packages: shownPackages(), state, picked: picked(), notes: notes() }),
     };
 }
