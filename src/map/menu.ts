@@ -59,7 +59,7 @@ export function createMenu({ app, state, data, act }: MapContext, unfinished: Un
             const open = state.open.has(key);
             const holders = data.modules().find((m) => m.name === to.name)?.holders.length ?? 0;
             return [
-                { act: 'box-toggle', text: open ? 'Close it' : 'Open it', of: { box: key } },
+                { act: 'box-toggle', text: open ? 'Collapse' : 'Expand', of: { box: key } },
                 ...(holders > 1
                     ? [{ act: 'everywhere', text: `Compare it in ${holders} packages`, of: { module: to.name } }]
                     : []),
