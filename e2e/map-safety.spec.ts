@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus, Package } from '../src/model/packages';
-import { clickTheorem, expect, fresh, inHome, openFolder, sampleInHome, setPanel } from './map-fixtures';
+import { clickTheorem, expect, fresh, inHome, openFolder, sampleInHome, setPanel } from './fixtures';
 
 // What Revival promises whatever goes wrong: nothing written is lost, one bad file or package spoils nothing else,
 // and what couldn't be read is never passed off as empty.
@@ -149,7 +149,7 @@ fresh('a package with an oversized proposition empties neither the search nor th
     await expect(page.locator('#results button', { hasText: 'small_one' })).toHaveCount(1);
 });
 
-// ---------- Packing: these need an IPFS node, as in drafts.spec.ts ----------
+// ---------- Packing: these need an IPFS node, as in map-actions.spec.ts ----------
 
 async function theNode(page: Page): Promise<NodeStatus> {
     const node = (await (await page.request.post('/@revival/node', { data: {} })).json()) as NodeStatus;

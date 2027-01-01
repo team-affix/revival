@@ -6,7 +6,7 @@ const test = base.extend({
     page: async ({ page }, use) => {
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.goto('/?map');
+        await page.goto('/');
         await expect(page.locator('#map .map-world')).toBeAttached();
         // The samples, whichever part of the page has the button for them.
         await act(page, { act: 'open-samples' });

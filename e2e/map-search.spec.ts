@@ -1,4 +1,4 @@
-import { expect, fresh, openSamples, test } from './map-fixtures';
+import { expect, fresh, openSamples, test } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const api = 'http://127.0.0.1:5001';

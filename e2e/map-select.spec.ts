@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, theorem } from './map-fixtures';
+import { expect, test, theorem } from './fixtures';
 
 const nodeOf = (page: Page, name: string) => theorem(page, name);
 /**

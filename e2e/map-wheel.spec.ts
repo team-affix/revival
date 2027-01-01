@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { clickTheorem, expect, more, test, theorem } from './map-fixtures';
+import { clickTheorem, expect, more, test, theorem } from './fixtures';
 
 /** How far the map is zoomed in: its scale. */
 const zoomOf = async (page: Page) =>

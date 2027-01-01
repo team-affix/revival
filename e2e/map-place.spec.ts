@@ -17,7 +17,7 @@ const test = fresh.extend({
         ];
         await page.route('**/@revival/ping', (r) => r.fulfill({ json: node }));
         await page.route('**/@revival/node', (r) => r.fulfill({ json: { ...node, packages } }));
-        await page.goto('/?map');
+        await page.goto('/');
         await expect(page.locator('#maplist [data-act="open-ws"]')).toBeVisible();
         await use(page);
     },

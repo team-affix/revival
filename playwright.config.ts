@@ -11,21 +11,21 @@ export default defineConfig({
     use: {
         baseURL: `http://localhost:${port}`,
         trace: 'off',
-        // Reduced motion: the graph settles at once, so a test sees where things end up.
+        // Reduced motion: the map settles at once, so a test sees where things end up.
         contextOptions: { reducedMotion: 'reduce' },
     },
     projects: [
         {
             name: 'desktop',
             use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
-            testIgnore: /(drafts|map-actions)\.spec\.ts/,
+            testIgnore: /map-actions\.spec\.ts/,
         },
         // Packing and rebasing add packages to the test's IPFS node, which every page lists: these run once the
         // others are done, so that what the others count stays the same.
         {
             name: 'node',
             use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
-            testMatch: /(drafts|map-actions)\.spec\.ts/,
+            testMatch: /map-actions\.spec\.ts/,
             dependencies: ['desktop'],
         },
         { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /(layout|footer)\.spec\.ts/ },

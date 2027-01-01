@@ -25,7 +25,7 @@ async function openMap(page: Page) {
     const api = 'http://127.0.0.1:5001';
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages: PACKAGES } }));
-    await page.goto('/?map');
+    await page.goto('/');
     await page.locator('#maplist [data-act="open-ws"]').click();
     await page.locator('#side [data-act="open-samples"]').click();
     await expect(page.locator('#maplist .ml-row.cur')).toBeVisible();

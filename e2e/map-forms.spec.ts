@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { clickTheorem, expect, fresh, openFolder, sampleInHome } from './map-fixtures';
+import { clickTheorem, expect, fresh, openFolder, sampleInHome } from './fixtures';
 
 // What is typed in a form for a theorem or a module: put away and found again, and saved to a file that changed.
 

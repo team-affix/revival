@@ -8,7 +8,7 @@ import { expect, fresh, pick, sampleInHome } from './fixtures';
 /** The map, with nothing open. */
 const test = fresh.extend({
     page: async ({ page }, use) => {
-        await page.goto('/?map');
+        await page.goto('/');
         await expect(page.locator('#maplist [data-act="open-ws"]')).toBeVisible();
         await use(page);
     },

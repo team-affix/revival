@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { clickTheorem, expect, phone, showList, test, theorem } from './map-fixtures';
+import { clickTheorem, expect, phone, showList, test, theorem } from './fixtures';
 
 test('fits the window without scrolling sideways', async ({ page }) => {
     const width = await page.evaluate(() => document.documentElement.scrollWidth);

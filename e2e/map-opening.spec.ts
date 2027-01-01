@@ -12,7 +12,7 @@ import {
     sampleInHome,
     setPanel,
     fresh as test,
-} from './map-fixtures';
+} from './fixtures';
 
 test('starts with nothing open, saying what Revival is for and what there is to go on with', async ({ page }) => {
     await expect(page.locator('#mapview')).toBeVisible();

@@ -17,10 +17,6 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     const nicks = nicknames();
     const { nodeLine, pkgChip, unread } = parts;
 
-    // The packages the node has that can't be shown are said, not left out in silence.
-    const unreadLine = document.createElement('p');
-    unreadLine.id = 'punread';
-    $('maphead').after(unreadLine);
     // A line about a rebase, in the left column: it goes on while other things are looked at.
     const line = document.createElement('div');
     line.id = 'rebase-line';
@@ -51,13 +47,6 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     const nameOf = (cid: string) => nicks.get(cid) ?? (known(cid) ? titleOfModules(modulesOf(cid)) : 'A package');
     const draftsUsing = (n: string) => session.open.filter((r) => r !== n && isLocal(r) && loadOf(r).names.includes(n));
 
-    function renderUnread() {
-        const bad = data.unread;
-        unreadLine.innerHTML = bad.length
-            ? `<span title="${esc(bad.map((u) => `${u.cid}: ${u.error}`).join('\n'))}">${bad.length} package${bad.length === 1 ? '' : 's'} in your node couldn't be read.</span> <button type="button" class="linkish" data-act="node">Try again</button>`
-            : '';
-    }
-
     // ---------- The pop-up ----------
 
     // A rebase goes on while other things are looked at, so it is kept here, not in its pop-up.
@@ -67,7 +56,6 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     let failed: { cid: string; text: string } | null = null; // what couldn't be kept, or let go, and why
 
     function renderPkgSide() {
-        renderUnread();
         line.innerHTML = run && !showsRun ? rebaseLine(run, nameOf) : '';
         if (showsRun && run) return void ($('pside').innerHTML = rebaseView(run, nameOf));
         const n = state.pkgSel;

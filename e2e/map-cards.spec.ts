@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 
 const test = fresh.extend({
     page: async ({ page }, use) => {
-        await page.goto('/?map');
+        await page.goto('/');
         await page.locator('#start [data-act="open-samples"]').click();
         await expect(page.locator('#start')).toBeHidden();
         await use(page);
