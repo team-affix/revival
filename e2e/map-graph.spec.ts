@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test';
+// @ts-expect-error a script, without types
 import { hasKubo } from '../scripts/kubo.mjs';
 import { openDrafts, ownRevival } from './fixtures';
 
@@ -342,3 +343,36 @@ base(
         }
     },
 );
+
+base('what is opened leaves every name in the window, while there is room for the whole map', async ({ page }) => {
+    base.skip(!hasKubo(), 'needs Kubo');
+    const own = await ownRevival();
+    try {
+        const axioms = (n: number, of: string) =>
+            Array.from({ length: n }, (_, i) => `a${i} : ${of} x${i};\n`).join('');
+        const core = await own.pack({ 'Ethics/Core.ul': axioms(6, 'core') }, [], false);
+        const duty = await own.pack({ 'Ethics/Duty.ul': axioms(13, 'duty') }, [core]);
+        const logic = await own.pack({ 'Logic.ul': axioms(24, 'logic') }, [duty], false);
+        await own.pack({ 'Mill.ul': axioms(12, 'mill') }, [logic, duty]);
+        await own.pack({ 'Numbers.ul': axioms(17, 'numbers') }, [logic]);
+        own.remove(core); // "could not be located" is wider than its name
+        await page.goto(own.url);
+        await expect(page.locator('#map .a-package')).toHaveCount(5);
+        await expect(face(page, `p:${core}`)).toContainText('could not be located');
+        await toggle(page, `p:${logic}`).click();
+        await expect(box(page, `p:${logic}`)).toHaveClass(/\bopen\b/);
+        const cut = () =>
+            page.locator('#map').evaluate((map) => {
+                const w = map.getBoundingClientRect();
+                return Array.from(map.querySelectorAll('.a-package > .map-head .map-who > *'))
+                    .filter((e) => {
+                        const r = e.getBoundingClientRect();
+                        return r.left < w.left || r.right > w.right || r.top < w.top || r.bottom > w.bottom;
+                    })
+                    .map((e) => e.textContent);
+            });
+        await expect.poll(cut).toEqual([]);
+    } finally {
+        await own.stop();
+    }
+});

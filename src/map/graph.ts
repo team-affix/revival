@@ -198,9 +198,9 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         goal = null;
         look();
     }
-    /** Whether there is room for all of it, large enough to read. */
-    function fits(key: Key): boolean {
-        const all = boundsOf([key])!;
+    /** Whether there is room for all of these, with their names, large enough to read. */
+    function fits(...keys: Key[]): boolean {
+        const all = boundsOf(keys)!;
         return all.w * READABLE <= clearWidth() - 10 && all.h * READABLE <= clearHeight() - 10;
     }
     /** How much of the map is above the pop-up: on a phone, that is over its lower part. */
@@ -489,8 +489,11 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             back.push({ open: was!, cam: { ...(goal ?? cam) }, framed });
             framed = false;
             const top = opened.find((p) => !p.up || !opened.some((q) => q.key === p.up))!;
-            // With a module, all of its package, if there is room.
-            frame([top.up && fits(top.up) ? top.up : top.key], READABLE, {
+            // With it, the whole map if there is room, so that no name beside it is cut. If not, with a module,
+            // all of its package.
+            const packages = allPackages();
+            const all = whole && fits(...packages);
+            frame(all ? packages : [top.up && fits(top.up) ? top.up : top.key], READABLE, {
                 gently: true,
                 whole,
             });

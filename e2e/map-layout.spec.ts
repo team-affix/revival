@@ -139,7 +139,15 @@ test('Escape puts the pop-up away, and so does a click on the background', async
     await expect(page.locator('#side')).toBeHidden();
     await clickTheorem(page, 'lie_is_wrong');
     await expect(page.locator('#side')).toBeVisible();
-    await page.locator('#map').click({ position: { x: 5, y: 5 } });
+    // Somewhere with nothing of the map: on a phone, a package can be in any corner.
+    const nothing = await page.locator('#map').evaluate((map) => {
+        const { left, top, width } = map.getBoundingClientRect();
+        for (let y = 5; y < 200; y += 10)
+            for (let x = 5; x < width; x += 10)
+                if (document.elementFromPoint(left + x, top + y) === map) return { x, y };
+        return null;
+    });
+    await page.locator('#map').click({ position: nothing! });
     await expect(page.locator('#side')).toBeHidden();
 });
 
@@ -200,8 +208,9 @@ test('the pop-up covers less of what a theorem rests on, given room on both side
     test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.locator('#map').dblclick({ position: { x: 5, y: 5 } });
-    await settled(page, 'lie_is_permitted');
-    await clickTheorem(page, 'lie_is_permitted');
+    // One with things lit on some sides of it and not on others.
+    await settled(page, 'Clash.lie_is_wrong');
+    await clickTheorem(page, 'Clash.lie_is_wrong');
     await expect(page.locator('#side')).toBeVisible();
     // How many of the things lit with it are under the pop-up, and how many would be in each place next to the theorem.
     const [covered, others] = await page.evaluate(() => {
