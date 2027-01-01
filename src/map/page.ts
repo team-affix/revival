@@ -1,4 +1,4 @@
-// The map and what is beside it, put together: what is open and picked on the map, the actions that change it, and
+// The map and what is beside it, put together: the actions that change what is expanded and selected (state.ts), and
 // which pop-up shows. What its parts are, and who draws what, is in types.ts.
 //
 // The pop-ups and forms are in src/theorems/, src/modules/ and src/packages/, and they say what they are about in
@@ -8,24 +8,14 @@ import type { Acts, App, Target } from '../shell/page';
 import { pkgOf } from '../session/session';
 import type { TheoremsData } from '../theorems/data';
 import { $ } from '../ui/html';
-import { modulesAbove } from '../model/modules';
 import { createCompare } from './compare';
 import { createMapData } from './data';
 import { createMapGraph } from './graph';
 import { createMenu } from './menu';
+import { createMapState } from './state';
 import { drawTabs } from './tabs';
 import { createMapTree } from './tree';
-import {
-    type Key,
-    type MapActions,
-    type MapState,
-    modKey,
-    parseKey,
-    type Picked,
-    pkgKey,
-    type Tab,
-    thmKey,
-} from './types';
+import { type Key, type MapActions, modKey, parseKey, type Picked, pkgKey, type Tab, thmKey } from './types';
 
 /** The pop-ups and forms, as the map uses them. */
 interface Popups {
@@ -52,70 +42,67 @@ const OPEN_MOST = 300;
 export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) {
     const { session, state, nav, packages } = app;
     const { currentLoad, writing } = theorems;
-    const open = new Set<Key>();
-    state.boxes = open;
-    const at: { -readonly [K in keyof MapState]: MapState[K] } = {
-        tab: 'map',
-        open,
-        picked: null,
-        also: [],
-    };
+    const shared = createMapState((pkg) => (session.known(pkg) ? session.modulesOf(pkg) : []));
+    const { at, expand } = shared;
+    state.boxes = at.open;
     const data = createMapData(session, packages, at);
 
-    const act: MapActions = { toggle, closeAll, pick, pickAlso, go, setTab, menu: (...of) => menu(...of) };
+    const act: MapActions = {
+        toggle,
+        toggleRow,
+        collapseAll,
+        filter,
+        pick,
+        pickAlso,
+        go,
+        setTab,
+        menu: (...of) => menu(...of),
+    };
     const context = { app, state: at, data, act };
     const graph = createMapGraph(context);
     const tree = createMapTree(context);
     const compare = createCompare(context);
     const menu = createMenu(context, popups.unfinished);
 
-    // ---------- What is open ----------
+    // ---------- What is expanded ----------
 
-    function toggle(key: Key, want = !open.has(key)) {
-        if (want) openBox(key);
-        else open.delete(key);
-        // What was picked in it is out of sight.
-        if (!want && at.picked?.k === 'one' && at.picked.key !== key && within(at.picked.key, key)) choose(null);
-        else redrawPopup(); // it says whether its box is open
+    function toggle(key: Key, expanded = !at.open.has(key)) {
+        if (expanded) {
+            expand(key);
+            redrawPopup(); // it says whether its box is open
+        } else selectNow(shared.collapse(key));
         draw();
     }
-    /** Opens a box, and the modules and the package it is in. A package with one module opens that with it. */
-    function openBox(key: Key) {
-        const { k, pkg } = parseKey(key);
-        if (k === 't') return;
-        open.add(key).add(pkgKey(pkg));
-        if (k === 'm') for (const m of above(key)) open.add(m);
-        if (!session.isLocal(pkg)) void packages.getMissing(pkg); // once: and it is drawn again when it has come
-        const only = k === 'p' ? session.modulesOf(pkg) : [];
-        if (only.length === 1) open.add(modKey(pkg, only[0]!));
+    function toggleRow(key: Key, expanded: boolean) {
+        if (!at.filter.text.trim()) return toggle(key, expanded);
+        shared.setRow(key, expanded);
+        tree.draw();
     }
-    /** The modules a module is nested in. */
-    function above(module: Key): Key[] {
-        const { pkg, ...m } = parseKey(module);
-        const names = new Set(session.known(pkg) ? session.modulesOf(pkg) : []);
-        return 'name' in m ? modulesAbove(m.name, names).map((n) => modKey(pkg, n)) : [];
-    }
-    const moduleOf = (theorem: string) => theorem.slice(0, theorem.lastIndexOf('.'));
-    function within(key: Key, box: Key): boolean {
-        const [a, b] = [parseKey(key), parseKey(box)];
-        if (a.pkg !== b.pkg || a.k === 'p') return false;
-        if (b.k !== 'm') return b.k === 'p';
-        const module = modKey(a.pkg, a.k === 't' ? moduleOf(a.name) : a.name);
-        return (a.k === 't' && module === box) || above(module).includes(box);
-    }
-    function closeAll() {
-        open.clear();
-        if (at.picked?.k === 'one' && !at.picked.key.startsWith('p:')) choose(null);
+    function collapseAll() {
+        selectNow(shared.collapseAll());
         draw();
         graph.refit();
     }
+    /** After something was collapsed: selects what is to be selected now. */
+    function selectNow(what: Picked | null) {
+        if (what !== at.picked) return choose(what);
+        state.also = at.also.map(nameOf);
+        redrawPopup();
+    }
+    function filter(text: string) {
+        shared.filter(text);
+        tree.draw();
+    }
     function setTab(tab: Tab) {
-        at.tab = tab;
+        shared.setTab(tab);
         draw();
         if (at.picked && tab === 'map') reveal(at.picked);
     }
 
-    // ---------- What is picked ----------
+    // ---------- What is selected ----------
+
+    /** A theorem's or a module's name, in state.ts of src/shell/. */
+    const nameOf = (key: Key) => (parseKey(key) as { name: string }).name;
 
     /** Whether a click picks nothing now: a form is open. While a proof is written, a theorem's name goes in it. */
     function busy(what: Picked | null): boolean {
@@ -134,23 +121,20 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function pick(what: Picked | null) {
         if (busy(what)) return;
         choose(what);
-        // What it needs and isn't here is got, once: looking at it is asking for it.
-        const pkg = what?.k === 'one' ? parseKey(what.key).pkg : null;
-        if (pkg && !session.isLocal(pkg)) void packages.getMissing(pkg);
         draw();
     }
     /** Makes it what is picked, and has its pop-up say what it says: nothing is drawn but that. */
-    function choose(what: Picked | null) {
-        at.picked = what;
-        at.also = [];
+    function choose(what: Picked | null, also: Key[] = []) {
+        shared.select(what, also);
         const to = what?.k === 'one' ? parseKey(what.key) : null;
         $('tip').hidden = true;
         state.sel = null;
-        state.also = [];
         if (to?.k === 't') {
             lookIn(to.pkg, to.name);
             state.sel = to.name;
         }
+        state.also = also.map(nameOf);
+        state.alsoFor = state.sel;
         if (to?.k === 'p' && session.writable().includes(to.pkg) && to.pkg !== session.mine) nav.activate(to.pkg);
         data.stale();
         if (!state.form) popups.theorem();
@@ -199,12 +183,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     /** Picks these theorems together: the last is the one clicked last. */
     function chooseAll(keys: Key[]) {
         const last = keys.at(-1);
-        choose(last ? { k: 'one', key: last } : null);
-        at.also = keys.slice(0, -1);
-        state.also = at.also.map((k) => (parseKey(k) as { name: string }).name);
-        state.alsoFor = state.sel;
-        data.stale();
-        popups.theorem();
+        choose(last ? { k: 'one', key: last } : null, keys.slice(0, -1));
     }
     /** Of several picked, makes this theorem the one clicked last: a button in its own pop-up is about it. */
     function pickLast(theorem: string) {
@@ -220,13 +199,8 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         const theorem = what.k === 'one' && what.key.startsWith('t:');
         if (theorem && writing() && busy(what)) return;
         nav.putFormAway();
-        if (what.k === 'one') {
-            const to = parseKey(what.key);
-            if (to.k === 't') openBox(modKey(to.pkg, moduleOf(to.name)));
-            else if (to.k === 'm') openBox(above(what.key)[0] ?? pkgKey(to.pkg));
-        }
         choose(what);
-        at.tab = 'map';
+        shared.setTab('map');
         draw();
         reveal(what);
     }
@@ -246,7 +220,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         if (to.view === 'packages') return to.pkg ? go({ k: 'one', key: pkgKey(to.pkg) }) : pick(null);
         if (to.key !== undefined) return go({ k: 'one', key: thmKey(to.pkg, to.key) });
         const key = to.module === undefined ? pkgKey(to.pkg) : modKey(to.pkg, to.module);
-        openBox(key);
+        expand(key);
         go({ k: 'one', key });
     }
 
@@ -256,7 +230,6 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         const added = session.open.filter((d) => state.opened.has(d));
         state.opened.clear();
         for (const d of added) openDraft(d);
-        for (const k of open) if (!session.known(parseKey(k).pkg)) open.delete(k);
         data.stale();
         const found = catchUp();
         if (!found) redrawPopup();
@@ -268,9 +241,9 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         else if (fit || added.length) graph.refit();
     }
     function openDraft(pkg: string) {
-        openBox(pkgKey(pkg));
+        expand(pkgKey(pkg));
         const boxes = data.sizes(pkg);
-        if (boxes.reduce((n, [, count]) => n + count, 0) <= OPEN_MOST) for (const [key] of boxes) open.add(key);
+        if (boxes.reduce((n, [, count]) => n + count, 0) <= OPEN_MOST) for (const [key] of boxes) expand(key);
     }
     /**
      * Takes over what something else picked: a form that added a theorem or a package, or a draft that was closed. What
@@ -284,11 +257,9 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         const module = state.modSel ? (`m:${state.modSel}` as Key) : undefined;
         const now = [theorem, pkg, module].find((k) => k && k !== was);
         if (now) {
-            const to = parseKey(now);
-            if (to.k === 't') openBox(modKey(to.pkg, moduleOf(to.name)));
             const what: Picked = { k: 'one', key: now };
             choose(what);
-            at.tab = 'map'; // on a phone, its pop-up is only there
+            shared.setTab('map'); // on a phone, its pop-up is only there
             return what;
         }
         if (was && was !== theorem && was !== pkg && was !== module) choose(null);
@@ -299,17 +270,11 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function draw() {
         data.stale();
         state.mapPkgs = data.looked();
-        drawHead();
         document.body.dataset.tab = at.tab; // on a phone, one of the two is there at a time
         drawTabs(at.tab);
         tree.draw();
         popups.start(); // first: what is hidden has no size to be drawn to
         graph.draw();
-    }
-    let head = '';
-    function drawHead() {
-        const html = `<button type="button" class="ghost small" data-act="close-all"${open.size ? '' : ' disabled'}>Close all</button>`;
-        if (html !== head) $('maphead').innerHTML = head = html;
     }
 
     // ---------- What buttons do ----------
@@ -323,10 +288,10 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         everywhere: (el) => go({ k: 'everywhere', module: el.dataset.module ?? '' }),
         'open-everywhere': (el) => {
             const module = el.dataset.module ?? '';
-            for (const h of data.modules().find((m) => m.name === module)?.holders ?? []) openBox(h.key);
+            for (const h of data.modules().find((m) => m.name === module)?.holders ?? []) expand(h.key);
             go({ k: 'everywhere', module });
         },
-        'close-all': closeAll,
+        'collapse-all': collapseAll,
         'map-tab': (el) => setTab(el.dataset.tab as Tab),
         close: () => pick(null),
         'mod-close': () => pick(null),

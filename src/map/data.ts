@@ -141,6 +141,8 @@ export function createMapData(
             current: pkg === session.mine,
             depth,
             deps: depsOf(pkg).map(pkgKey),
+            here: { k: 'ok' },
+            unavailable: [],
             count: modules.reduce((n, m) => n + m.count, 0),
             open,
             modules,

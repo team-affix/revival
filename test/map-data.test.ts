@@ -25,7 +25,13 @@ function app(drafts: Record<string, Files>, first: Partial<MapState> = {}) {
     for (const [name, files] of Object.entries(drafts))
         session.work(session.takeIn({ folder: { name, path: `/${name}`, deps: [KANT], files }, packages: [] }));
     if (drafts.mine) session.work('mine');
-    const state = { tab: 'map' as const, open: new Set<Key>(), picked: null as Picked | null, also: [] };
+    const state = {
+        tab: 'map' as const,
+        open: new Set<Key>(),
+        picked: null as Picked | null,
+        also: [],
+        filter: { text: '', rows: new Map(), collapsed: false },
+    };
     Object.assign(state, first);
     const data = createMapData(session, createPackagesData(host, session, {} as UiState, {} as Nav), state);
     return { session, state, data };
