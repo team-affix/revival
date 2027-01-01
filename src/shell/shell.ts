@@ -84,7 +84,7 @@ export function startApp(host: Host): void {
 
     const opening = createOpen(app, picker, theorems.forms.openNew);
     const start = createStart(app, map && (() => map.empty()));
-    const results = createResults(app, data.writing, start.drafts);
+    const results = createResults(app, data.writing, start.drafts, map?.modules);
     const footer = createFooter(app, results);
     const graphs = { tgraph: theorems.view.tgraph, pgraph: packagesPage.pgraph, mgraph: modules.mgraph };
     const { pops, shown } = createPopups(app, data, theorems.alsoPops, graphs, map);
@@ -135,7 +135,7 @@ export function startApp(host: Host): void {
     function moveToMap() {
         for (const id of ['scopes', 'beliefs', 'modules', 'packages']) $(id).hidden = true;
         document.querySelector<HTMLElement>('.views')!.hidden = true;
-        for (const id of ['mapview', 'maplist']) $(id).hidden = false;
+        for (const id of ['mapview', 'maplist', 'tabs']) $(id).hidden = false;
         $('mapcanvas').prepend($('start'), $('unread'));
         $('mapview').append($('side'), $('pside'), $('mside'));
     }
@@ -215,7 +215,11 @@ export function startApp(host: Host): void {
         const of = t.closest<HTMLElement>('.also-pop')?.dataset.key;
         if (of && dataset.act && dataset.act !== 'unchoose')
             theorems.view.setChosen([...data.chosen().filter((k) => k !== of), of]);
-        if (dataset.act) return acts[dataset.act]?.(t);
+        if (dataset.act) {
+            acts[dataset.act]?.(t);
+            if (dataset.act === 'box-pick' && e.detail === 0) enterPop(t);
+            return;
+        }
         if (map?.click(t)) return;
         // The left column, from another page: a module is found in the modules' own graph; the rest is on Theorems.
         if (state.view !== 'beliefs' && t.closest('#scopes') && (dataset.ws || dataset.scope)) {
@@ -233,7 +237,7 @@ export function startApp(host: Host): void {
     // gives it back.
     let cameFrom: { el: Element; id?: string } | null = null;
     function enterPop(from: Element) {
-        const id = from.closest<SVGElement>('.node')?.dataset.id;
+        const id = from.closest<SVGElement>('.node')?.dataset.id ?? (from as HTMLElement).dataset.box;
         // The pop-up shows itself once it has something in it, just after this, and takes the keyboard before anything
         // else is pressed: any later, it would take it from what was gone to since.
         queueMicrotask(() => {
@@ -250,7 +254,10 @@ export function startApp(host: Host): void {
         // The graph may have been drawn again since.
         const back = el.isConnected
             ? el
-            : id && document.querySelector(`.view:not([hidden]) .node[data-id="${CSS.escape(id)}"]`);
+            : id &&
+              document.querySelector(
+                  `.view:not([hidden]) :is(.node[data-id="${CSS.escape(id)}"], [data-act="box-pick"][data-box="${CSS.escape(id)}"])`,
+              );
         if (back instanceof HTMLElement || back instanceof SVGElement) back.focus();
     }
     for (const pop of pops) pop.tabIndex = -1;

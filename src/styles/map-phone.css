@@ -1,0 +1,100 @@
+/* The one page on a narrow window. body[data-tab] is there only on the one page. */
+#tabs {
+    display: none;
+}
+@media (min-width: 721px) and (max-width: 860px) {
+    /* There is still room for the left column, and the map needs it. */
+    body[data-tab] #app {
+        display: grid;
+    }
+    body[data-tab] :is(#rail, #main) {
+        display: flex;
+    }
+    body[data-tab] .rail-head {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 14px;
+        padding: 17px 10px 4px;
+    }
+    body[data-tab] #new-btn {
+        margin-left: 0;
+    }
+}
+@media (max-width: 720px) {
+    /* A phone: the search, three tabs, and what the tab says, filling the window. Nothing but that scrolls. */
+    body[data-tab] {
+        height: 100dvh;
+        overflow: hidden;
+    }
+    body[data-tab] .top {
+        order: 0;
+        padding: 8px 10px;
+    }
+    body[data-tab] #banner {
+        order: 1;
+        max-height: 20vh;
+        overflow: auto;
+    }
+    body[data-tab] #tabs {
+        order: 2;
+        display: flex;
+        gap: 6px;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+    }
+    #tabs button {
+        flex: 1;
+        min-height: 44px;
+        border: 1px solid var(--line);
+        border-radius: 99px;
+        background: none;
+    }
+    #tabs button[aria-pressed='true'] {
+        background: var(--ink);
+        color: var(--bg);
+    }
+    body[data-tab] #rail {
+        order: 3;
+        flex: 1;
+        display: flex;
+        min-height: 0;
+        border: 0;
+    }
+    body[data-tab] .rail-head {
+        padding: 10px 10px 4px;
+    }
+    body[data-tab] .rail-head .brand {
+        display: none;
+    }
+    body[data-tab] #new-btn {
+        width: 100%;
+        min-height: 44px;
+        margin: 0;
+    }
+    body[data-tab] #maplist {
+        flex: 1;
+        min-height: 0;
+    }
+    body[data-tab] #mapview {
+        order: 4;
+        flex: 1;
+        display: grid;
+        min-height: 0;
+    }
+    body[data-tab='list'] #mapview,
+    body[data-tab]:not([data-tab='list']) #rail {
+        display: none;
+    }
+    /* The tabs have these two. */
+    #maphead .filters {
+        display: none;
+    }
+    body[data-tab] #maphead {
+        padding: 8px 10px;
+    }
+    /* The pop-up leaves what it is about in sight above it. */
+    body[data-tab] :is(#side, #pside, #mside, #mapside):not(:has(form)) {
+        max-height: 46dvh;
+    }
+}
