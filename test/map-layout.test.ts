@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowsOf, MapLayout, type Place } from '../src/map/layout';
+import { arrowsOf, bendClear, MapLayout, onCurve, type Place } from '../src/map/layout';
 import { modKey, parseKey, pkgKey, thmKey, type Key, type PackageBox } from '../src/map/types';
 
 const NONE: ReadonlySet<Key> = new Set<Key>();
@@ -70,6 +70,25 @@ describe('the map', () => {
             const moved = boxes(open).filter((p) => p.x !== shut.get(p.key)!.x || p.y !== shut.get(p.key)!.y);
             expect(moved.length).toBeLessThan(40);
             expect(spots(place(layout, many()))).toEqual(spots(shut));
+        }
+    });
+
+    it('takes no arrow through something open that it has nothing to do with', () => {
+        const all = [box('a', 0, [3]), box('o', 0, [12, 4]), box('b', null, [2])];
+        all[0]!.deps = [all[2]!.key];
+        const layout = new MapLayout([
+            [pkgKey('a'), { x: -160, y: 0 }],
+            [pkgKey('o'), { x: 0, y: 0 }],
+            [pkgKey('b'), { x: 160, y: 0 }],
+        ]);
+        const at = place(layout, all, new Set(allOf('o')));
+        const arrows = arrowsOf(at);
+        bendClear(arrows, at);
+        const [a, o, b] = ['a', 'o', 'b'].map((id) => at.get(pkgKey(id))!) as [Place, Place, Place];
+        const { bend } = arrows.find((l) => l.from === a.key)!;
+        for (let t = 0; t <= 1; t += 0.01) {
+            const { x, y } = onCurve(a, b, bend, t);
+            expect(Math.hypot(x - o.x, y - o.y)).toBeGreaterThan(o.r);
         }
     });
 

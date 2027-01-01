@@ -250,8 +250,16 @@ test('shift and a drag draws a box, and selects the theorems in it', async ({ pa
     await boxAround('harm_is_wrong');
     await expect(page.locator('#map .map-select:visible')).toHaveCount(0);
     await expect.poll(names(page)).toEqual(['harm_is_wrong']);
-    await boxAround('lie_is_wrong');
-    await expect.poll(names(page)).toEqual(['harm_is_wrong', 'lie_is_wrong']);
+    // Another one of the same module, that the pop-up isn't over.
+    let other = '';
+    for (const name of ['lie_is_wrong', 'honesty_matters', 'lie_harms']) {
+        const b = (await nodeOf(page, name).locator('i').boundingBox())!;
+        const at = [b.x + b.width / 2, b.y + b.height / 2] as const;
+        if (await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#map'), at)) other ||= name;
+    }
+    expect(other, 'the pop-up is over every other theorem').not.toBe('');
+    await boxAround(other);
+    await expect.poll(names(page)).toEqual(['harm_is_wrong', other].sort());
     await expect(popups(page)).toHaveCount(2);
     // Drawing a box doesn't pan the graph.
     expect(await page.locator('#map .map-world').getAttribute('style')).toBe(before);

@@ -66,6 +66,25 @@ test('a box opens and closes where it is, and nothing is ever over anything', as
     }
 });
 
+test('what is opened comes near enough to read, and the view goes back once it is closed', async ({ page }) => {
+    await closeAll(page);
+    // From as far off as the view goes.
+    const r = (await page.locator('#map').boundingBox())!;
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 200);
+    const world = page.locator('#map .map-world');
+    const was = (await world.getAttribute('style'))!;
+    const name = theorem(page, 'Trolley.killing_is_wrong').locator('span');
+    for (const key of ['p:my-beliefs', 'm:my-beliefs::Trolley'])
+        await toggle(page, key).evaluate((b: HTMLElement) => b.click());
+    await expect(name).toBeInViewport({ ratio: 1 });
+    // Its letters are 11 pixels or more.
+    const scale = await name.evaluate((e: HTMLElement) => e.getBoundingClientRect().width / e.offsetWidth);
+    expect(scale * 11.5).toBeGreaterThanOrEqual(11);
+    await toggle(page, 'p:my-beliefs').click();
+    await expect(world).toHaveAttribute('style', was);
+});
+
 test('what is picked stands out with what it rests on, until nothing is picked', async ({ page }) => {
     await theorem(page, 'Beliefs.lie_harms').click();
     await expect(theorem(page, 'Beliefs.lie_harms')).toHaveClass(/\bsel\b/);

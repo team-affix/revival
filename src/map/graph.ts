@@ -28,9 +28,10 @@ const MOVE = 380;
 const SETTLE = 1100;
 /** Of a large module, the theorems drawn at once, and then in each frame: none keeps the window waiting. */
 const AT_ONCE = 400;
-/** Below this zoom names can't be read. */
-const READABLE = 0.5;
-const least = () => (narrow.matches ? 0.62 : READABLE);
+/** Below this zoom names are smaller than 11 pixels. Only to show the whole map does the view go further off. */
+const READABLE = 0.96;
+/** For several packages: their names are drawn larger from far off. */
+const SEVERAL = 0.55;
 const ease = (f: number) => 1 - (1 - Math.min(1, Math.max(0, f))) ** 3;
 const plural = (n: number) => `${n} theorem${n === 1 ? '' : 's'}`;
 
@@ -47,14 +48,18 @@ interface Drawing {
     blob?: SVGCircleElement;
 }
 
-/** Where the packages were, for the next time Revival is opened: it is this browser that remembers. */
+/** Where the packages were, and which of them somebody put there, for the next time Revival is opened: it is this browser that remembers. */
 const PLACES = 'revival.places';
-function remembered(): [Key, Spot][] {
+function remembered(): MapLayout {
     try {
-        const at = JSON.parse(localStorage.getItem(PLACES) ?? '{}') as Record<Key, [number, number]>;
-        return Object.entries(at).map(([k, [x, y]]) => [k as Key, { x, y }]);
+        const at = JSON.parse(localStorage.getItem(PLACES) ?? '{}') as Record<Key, [number, number, 1?]>;
+        const all = Object.entries(at) as [Key, [number, number, 1?]][];
+        return new MapLayout(
+            all.map(([k, [x, y]]) => [k, { x, y }]),
+            all.filter(([, [, , put]]) => put).map(([k]) => k),
+        );
     } catch {
-        return [];
+        return new MapLayout();
     }
 }
 
@@ -76,7 +81,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     const band = map.querySelector<HTMLElement>('.map-select')!;
     const paths = [...map.querySelectorAll('path')].filter((p) => p.parentElement!.matches('.map-lines'));
 
-    const layout = new MapLayout(remembered());
+    const layout = remembered();
     /** Where everything is going, and where what isn't a theorem is now: `f` is how far open. */
     let places = new Map<Key, Place>();
     let now = new Map<Key, Spot & { f: number }>();
@@ -91,6 +96,10 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     // ---------- The view ----------
 
     const cam = { x: 0, y: 0, s: 1 };
+    /** Where the view is going, while it is. */
+    let goal: typeof cam | null = null;
+    /** Where the view was before it went to what was opened, and what was open then: until somebody moves it. */
+    let back: { open: string; cam: typeof cam; framed: boolean }[] = [];
     /** Nobody moved the view since it was framed: then it is framed again when the window changes. */
     let framed = true;
     /** The size it was framed for: the window can change while the cards are shown. */
@@ -121,6 +130,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     };
     function glide(to: typeof cam) {
         cancelAnimationFrame(gliding);
+        goal = to;
         const from = { ...cam };
         const start = performance.now();
         const step = (t: number) => {
@@ -128,6 +138,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             for (const k of ['x', 'y', 's'] as const) cam[k] = from[k] + (to[k] - from[k]) * f;
             look();
             if (f < 1) gliding = requestAnimationFrame(step);
+            else goal = null;
         };
         step(start);
     }
@@ -141,21 +152,26 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         return { x, y, w, h };
     }
     /**
-     * Shows all of these, no larger than `most`; if they'd be smaller than `least`, from their top left.
+     * Shows all of these, no larger than `most`; if they'd be smaller than `least`, from their top left. `gently`: no
+     * further than it takes to see them; with `whole`, it may also go further off for that.
      */
-    function frame(keys: Key[], least: number, { most = 1, gently = false, now: atOnce = false, high = false } = {}) {
+    function frame(
+        keys: Key[],
+        least: number,
+        { most = 1, gently = false, whole = false, now: atOnce = false, high = false } = {},
+    ) {
         const all = boundsOf(keys);
         if (!all || !size.w) return;
         const { x, y, w, h } = all;
         const H = clearHeight();
         const W = clearWidth();
-        if (gently && cam.s >= Math.min(least, READABLE)) {
+        if (gently && cam.s >= least) {
             const [left, top] = [x * cam.s + cam.x, y * cam.s + cam.y];
             const [wide, tall] = [w * cam.s, h * cam.s];
             if (left >= 0 && top >= 0 && left + wide <= W && top + tall <= H) return;
             // Of what is partly in view, no further than it takes to see the rest.
             const seen = left < size.w && top < size.h && left + wide > 0 && top + tall > 0;
-            if (seen && wide <= W - 32 && tall <= H - 32) {
+            if (!whole && seen && wide <= W - 32 && tall <= H - 32) {
                 const into = (at: number, long: number, room: number) =>
                     Math.max(16 - at, 0) + Math.min(room - 16 - at - long, 0);
                 return glide({ s: cam.s, x: cam.x + into(left, wide, W), y: cam.y + into(top, tall, H) });
@@ -163,13 +179,20 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         }
         const fit = Math.min((W - 56) / w, (H - 56) / h);
         const s = Math.max(least, Math.min(most, fit));
-        const at = (room: number, long: number, from: number) =>
-            (long * s <= room - 32 ? (room - long * s) / 2 : 20) - from * s;
-        const to = { s, x: at(W, w, x), y: at(high ? H * 0.6 : H, h, y) };
+        const at = (room: number, long: number, from: number, middle = false) =>
+            (middle || long * s <= room - 10 ? (room - long * s) / 2 : 20) - from * s;
+        // Of one thing too large, its name, which is in the middle at the top.
+        const to = { s, x: at(W, w, x, keys.length === 1), y: at(high ? H * 0.6 : H, h, y) };
         if (!atOnce) return glide(to);
         cancelAnimationFrame(gliding);
         Object.assign(cam, to);
+        goal = null;
         look();
+    }
+    /** Whether there is room for all of it, large enough to read. */
+    function fits(key: Key): boolean {
+        const all = boundsOf([key])!;
+        return all.w * READABLE <= clearWidth() - 10 && all.h * READABLE <= clearHeight() - 10;
     }
     /** How much of the map is above the pop-up: on a phone, that is over its lower part. */
     function clearHeight(): number {
@@ -200,10 +223,15 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         // phone that is where no pop-up covers it.
         const all = boundsOf(allPackages());
         // To see all of it, theorems may be a little smaller than reading them takes: packages' names stay large.
-        const low = narrow.matches ? least() : 0.42;
+        const low = narrow.matches ? 0.62 : 0.42;
         const draft = allPackages().find((k) => places.get(k)!.pkg.current);
         if (all && draft && Math.min((size.w - 56) / all.w, (size.h - 56) / all.h) < low)
-            return frame([draft], least(), { now, gently, most: least(), high: narrow.matches });
+            return frame([draft], narrow.matches ? low : READABLE, {
+                now,
+                gently,
+                most: narrow.matches ? low : READABLE,
+                high: narrow.matches,
+            });
         // Few things are shown larger: the window is theirs. Until the node answers, its packages may still come.
         frame(allPackages(), low, { now, gently, most: app.session.node ? 1.35 : 1 });
     }
@@ -211,6 +239,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     function taken() {
         cancelAnimationFrame(gliding);
         framed = false;
+        back = [];
+        goal = null;
     }
     let resting = 0;
     /** While the view moves it is only moved, and drawn sharp again once it rests. */
@@ -403,13 +433,36 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         many = allPackages().length;
         if (first) fitAll(true);
         else if (more && framed) fitAll(false, true);
+        const opened = first ? [] : [...places.values()].filter((p) => p.open && now.has(p.key) && !openNow.has(p.key));
+        const [was, is] = [openNow, openOf(places.values())].map((ks) => [...ks].sort().join(' '));
         settle(first ? SETTLE : MOVE, first);
+        // What was opened comes near enough to read. Once it is closed, if nobody moved the view, it is as it was.
+        if (opened.length) {
+            // Nobody chose how near it is: then it may go further off, to show all of it.
+            const whole = framed || back.length > 0;
+            back.push({ open: was!, cam: { ...(goal ?? cam) }, framed });
+            framed = false;
+            const top = opened.find((p) => !p.up || !opened.some((q) => q.key === p.up))!;
+            // With a module, all of its package, if there is room.
+            frame([top.up && fits(top.up) ? top.up : top.key], READABLE, {
+                gently: true,
+                whole,
+            });
+        } else if (was !== is) {
+            const at = back.findIndex((b) => b.open === is);
+            const [then] = at < 0 ? [] : back.splice(at);
+            if (then) {
+                framed = then.framed;
+                glide(then.cam);
+            }
+        }
         // On a phone, what was picked comes out from under its pop-up.
         const key = state.picked?.k === 'one' ? state.picked.key : null;
         if (narrow.matches && key && key !== looked) later ??= [key];
         looked = key;
         if (later) {
-            reveal(later);
+            // What was clicked can be seen: the view comes no nearer for it.
+            reveal(later, later.length === 1 && later[0] === key ? Math.min(cam.s, READABLE) : READABLE);
             later = null;
         }
     }
@@ -427,7 +480,12 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     let kept = '';
     function remember() {
         const at = JSON.stringify(
-            Object.fromEntries([...layout.base].map(([k, { x, y }]) => [k, [Math.round(x), Math.round(y)]])),
+            Object.fromEntries(
+                [...layout.base].map(([k, { x, y }]) => [
+                    k,
+                    [Math.round(x), Math.round(y), ...(layout.put.has(k) ? [1] : [])],
+                ]),
+            ),
         );
         if (at === kept) return;
         kept = at;
@@ -491,7 +549,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
                     : { x: p.x * spread, y: p.y * spread });
             from.set(p.key, { x: start.x, y: start.y, f });
         }
-        openNow = new Set(boxes.filter((p) => p.open).map((p) => p.key));
+        openNow = openOf(boxes);
         const at = (p: Place, f: number) => {
             const a = from.get(p.key)!;
             return { x: a.x + (p.x - a.x) * f, y: a.y + (p.y - a.y) * f, f: a.f + (1 - a.f) * f };
@@ -520,6 +578,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     }
     /** What was open when it was last drawn. */
     let openNow = new Set<Key>();
+    const openOf = (ps: Iterable<Place>) => new Set([...ps].filter((p) => p.open).map((p) => p.key));
 
     // ---------- Arrows ----------
 
@@ -714,7 +773,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             at = inWorld(from);
         const was = new Map([...places.values()].filter((q) => !q.up).map((q) => [q.key, { x: q.x, y: q.y }]));
         pulled = { key, off: { x: at.x - p.x, y: at.y - p.y }, was };
-        framed = false;
+        taken();
     }
     /** What is dragged goes with the pointer, and what is linked to it some of the way. */
     function tug(pointer: Spot) {
@@ -907,7 +966,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         if (!p) return null;
         return p.theorem ? drawTheorem(p).el : (drawn.get(key)?.face ?? null);
     }
-    function reveal(keys: Key[]) {
+    function reveal(keys: Key[], near = READABLE) {
         if (stale) {
             later = keys;
             return;
@@ -917,7 +976,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         // One module in several packages: with the names of the packages.
         if (ks.length > 1) ks = [...new Set(ks.map((k) => places.get(k)?.up ?? k))];
         framed = false;
-        const to = () => frame(ks, ks.length > 1 ? least() : narrow.matches ? 0.62 : 0.8, { gently: true });
+        const to = () => frame(ks, ks.length > 1 ? SEVERAL : near, { gently: true });
         // What comes up over the map is there only after this: on a phone any pop-up, elsewhere the panel at the right.
         if (narrow.matches || document.querySelector('#mapside')?.childElementCount) requestAnimationFrame(to);
         else to();
