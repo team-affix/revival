@@ -64,6 +64,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     const cam = { x: 0, y: 0, s: 1 };
     /** Nobody moved the view since it was framed: then it is framed again when the window changes. */
     let framed = true;
+    /** The size it was framed for: the window can change while the cards are shown. */
+    let fitted = { w: 0, h: 0 };
     /** There was no room to draw in: a hidden map is drawn once it shows. */
     let stale = true;
     /** What reveal() asked for while there was no room. */
@@ -137,6 +139,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     const allPackages = () => [...places.values()].filter((p) => !p.up).map((p) => p.key);
     function fitAll(now = false) {
         framed = true;
+        fitted = size;
         frame(allPackages(), least(), { now });
     }
     /** Somebody moved the view: it stays as they left it. */
@@ -685,11 +688,10 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         size = { w: map.clientWidth, h: map.clientHeight };
     }
     new ResizeObserver(() => {
-        const was = size;
         measure();
         if (!size.w || !size.h) return hideTip();
         if (stale) draw();
-        else if (framed && (was.w !== size.w || was.h !== size.h)) fitAll(true);
+        else if (framed && (fitted.w !== size.w || fitted.h !== size.h)) fitAll(true);
     }).observe(map);
 
     function elementOf(key: Key | undefined): HTMLElement | null {
