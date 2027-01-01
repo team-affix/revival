@@ -61,9 +61,10 @@ export function startApp(host: Host): void {
         intoProof: theorems.forms.intoProof,
         start: () => start.draw(),
         formDrawn: theorems.forms.drawn,
+        unfinished: theorems.forms.unfinished,
     });
 
-    const opening = createOpen(app, picker, theorems.forms.openNew);
+    const opening = createOpen(app, picker, () => theorems.forms.createModule(session.mine));
     // Until it is known what there is, nothing says that there is nothing.
     let settled = false;
     const nothing = () => map.empty() && settled && opening.ready();
@@ -87,17 +88,7 @@ export function startApp(host: Host): void {
 
     function render(fit = false) {
         document.body.classList.toggle('nothing-open', !session.mine);
-        $('new-btn').title = session.mine ? '' : 'Theorems are written in a draft: this starts one';
         map.render(fit);
-    }
-    /** + New theorem. With nothing open it starts a draft to write in: on the package looked at, if there is one. */
-    function newTheorem() {
-        if (session.mine) return theorems.forms.openNew();
-        if (state.form?.mode === 'package') return field('k-name').focus(); // what was typed stays
-        const btn = $('new-btn');
-        if (state.scope.kind === 'browse') btn.dataset.dep = state.scope.name;
-        else delete btn.dataset.dep;
-        acts['new-pkg']!(btn);
     }
     function redraw(fit = false) {
         // A form stays as it is, in a package's pop-up too (a rebase, a draft from a package): only the map is drawn.
@@ -195,7 +186,6 @@ export function startApp(host: Host): void {
         }
     });
 
-    $('new-btn').addEventListener('click', newTheorem);
     field('q').addEventListener('input', (e) => results.search((e.target as HTMLInputElement).value));
     field('q').addEventListener('focus', (e) => results.search((e.target as HTMLInputElement).value));
 

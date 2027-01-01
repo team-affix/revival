@@ -398,9 +398,3 @@
 .form-foot .actions {
     margin-top: 10px;
 }
-/* + New theorem, while one that was put away waits behind it. */
-#new-btn small {
-    display: block;
-    font-size: 12px;
-    font-weight: 400;
-}

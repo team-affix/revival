@@ -21,7 +21,7 @@ export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>,
         (e) => {
             const t = e.target instanceof Element ? e.target.closest('button') : null;
             if (!t || t.closest('#side, .also-pop, #pside, #mside, #mapside, svg, #results, #picker')) return;
-            opener = t;
+            opener = t.closest('#menu') ? $('menu-at') : t;
             freshOpener = true;
         },
         true,

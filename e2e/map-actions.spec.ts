@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus } from '../src/model/packages';
-import { chooseArea, expect, fresh, inHome, pick, sampleInHome, setPanel } from './fixtures';
+import { chooseArea, expect, fresh, inHome, menu, pick, sampleInHome, setPanel } from './fixtures';
 
 const ETHICS_CORE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
 const ETHICS_CASES = 'bafybeidmeilt7ubb2u24rrm4zfqsq6uxc4vx43y7rjwnyadiexkeg7v3mu';
@@ -17,7 +17,7 @@ const short = (cid: string) => `…${cid.slice(-8)}`;
 const test = fresh.extend({
     page: async ({ page }, use) => {
         await page.goto('/');
-        await expect(page.locator('#maplist [data-act="open-ws"]')).toBeVisible();
+        await expect(page.locator('#maplist')).toBeVisible();
         await use(page);
     },
 });
@@ -53,8 +53,7 @@ async function pack(page: Page): Promise<string> {
     return (await pop(page).locator('[data-copy]').first().getAttribute('data-copy'))!;
 }
 async function newDraft(page: Page, name: string): Promise<string> {
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="new-pkg"]').click();
+    await menu(page, null, 'new-pkg');
     await page.fill('#k-name', name);
     const area = inHome('drafts');
     await chooseArea(page, area);
@@ -64,8 +63,7 @@ async function newDraft(page: Page, name: string): Promise<string> {
 /** Opens a copy of the sample draft my-beliefs: its folder. */
 async function openSample(page: Page): Promise<string> {
     const dir = sampleInHome('my-beliefs');
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await pick(page, dir);
     await expect(current(page)).toContainText('my-beliefs');
     return dir;
@@ -76,21 +74,22 @@ const checkOf = (dir: string) => (JSON.parse(read(dir, 'unilog.json')) as { chec
 
 // ---------- Files ----------
 
-test('a new draft has no modules: its first theorem makes one, which unilog.json then lists', async ({ page }) => {
+test('a new draft has no modules: its first is asked for, and unilog.json then lists it', async ({ page }) => {
     const dir = await newDraft(page, 'notes');
     await page.locator('#k-add').click();
     await expect(current(page)).toContainText('notes');
     expect(fs.readdirSync(dir).filter((f) => f.endsWith('.ul'))).toEqual([]);
     expect(checkOf(dir)).toEqual([]);
-    await expect(page.locator('#form h2')).toHaveText('New theorem in notes');
-    await expect(page.locator('#f-module')).toHaveValue('Notes');
+    await expect(page.locator('#form h2')).toHaveText('Create module under notes');
+    await page.fill('#m-name', 'Ethics..Stances');
+    await expect(page.locator('#m-add')).toBeDisabled();
+    await page.fill('#m-name', 'Ethics.Stances');
+    await page.locator('#m-add').click();
+    await menu(page, 'm:notes::Ethics.Stances', 'create-theorem');
+    await expect(page.locator('#form h2')).toHaveText('Create theorem under Ethics.Stances');
     await page.fill('#f-name', 'harm_is_wrong');
     await page.fill('#f-prop', '\\X. harms X => wrong X');
-    await page.fill('#f-module', 'Ethics..Stances');
-    await expect(page.locator('#f-add')).toBeDisabled();
-    await page.fill('#f-module', 'Ethics.Stances');
     await page.locator('#f-add').click();
-    await expect(page.locator('#maplist')).toContainText('Ethics.Stances');
     await expect(box(page, 't:notes::Ethics.Stances.harm_is_wrong')).toBeVisible();
     expect(read(dir, 'Ethics', 'Stances.ul')).toContain('harm_is_wrong');
     expect(checkOf(dir)).toEqual(['Ethics/Stances.ul']);
@@ -99,7 +98,7 @@ test('a new draft has no modules: its first theorem makes one, which unilog.json
 test("adds a module from the draft's pop-up, as a file with its description", async ({ page }) => {
     const dir = await openSample(page);
     await current(page).click();
-    await pop(page).locator('[data-act="new-module"]').click();
+    await pop(page).locator('[data-act="create-module"]').click();
     await page.fill('#m-name', 'Beliefs');
     await expect(page.locator('#m-add')).toBeDisabled(); // there is one
     await page.fill('#m-name', 'Ethics.Stances');
@@ -133,12 +132,12 @@ test('the left column goes where it says while a theorem is being written, and w
     page,
 }) => {
     await openSample(page);
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'half_written');
     await page.locator('#maplist .ml-go', { hasText: 'Trolley' }).first().click();
     await expect(page.locator('#mside h2')).toContainText('Trolley');
     await expect(page.locator('#form')).toBeHidden();
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await expect(page.locator('#f-name')).toHaveValue('half_written');
 });
 
@@ -244,8 +243,7 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
     test.setTimeout(90_000);
     await needsNode(page);
     // The root: the kant-vs-mill draft, packed. Its Debate.Clash uses wrong_excludes_permitted, from Ethics.Core.
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-samples"]').click();
+    await menu(page, null, 'open-samples');
     await page.locator('#maplist .ml-go', { hasText: 'kant-vs-mill' }).click();
     await expect(current(page)).toContainText('kant-vs-mill');
     const root = await pack(page);

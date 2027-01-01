@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus, Package } from '../src/model/packages';
-import { clickTheorem, expect, fresh, inHome, openFolder, sampleInHome, setPanel } from './fixtures';
+import { clickTheorem, expect, fresh, inHome, menu, openFolder, sampleInHome, setPanel } from './fixtures';
 
 // What Revival promises whatever goes wrong: nothing written is lost, one bad file or package spoils nothing else,
 // and what couldn't be read is never passed off as empty.
@@ -51,8 +51,7 @@ const OUTSIDE = 'edited_outside : kept everything;';
 
 fresh('adding a theorem keeps what another editor just wrote to the file', async ({ page }) => {
     const dir = await openBeliefs(page);
-    await page.locator('#new-btn').click();
-    await page.locator('#f-module').selectOption('Beliefs');
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'added_here');
     await page.fill('#f-prop', 'kept too');
     await expect(page.locator('#f-status')).toHaveClass(/ok/);
@@ -84,7 +83,7 @@ fresh('saving an edit keeps what another editor wrote above it, and changes the 
 
 fresh('adding a module never writes over a file of that name made meanwhile', async ({ page }) => {
     const dir = await openBeliefs(page);
-    await page.locator('[data-act="new-module"]').click();
+    await menu(page, 'p:my-beliefs', 'create-module');
     await page.fill('#m-name', 'Stances');
     await expect(page.locator('#m-status')).toHaveText('Ready.');
     fs.writeFileSync(path.join(dir, 'Stances.ul'), `${OUTSIDE}\n`);
@@ -96,21 +95,21 @@ fresh('adding a module never writes over a file of that name made meanwhile', as
 
 // ---------- A half-written theorem survives ----------
 
-for (const [what, button] of [
-    ['+ New theorem', '#new-btn'],
-    ['+ New module', '#maplist [data-act="new-module"]'],
-    ['+ Open or create', '#maplist [data-act="open-ws"]'],
-    ['×', '#side .x'],
-] as const)
+const LEAVING: [string, (page: Page) => Promise<void>][] = [
+    ['Create theorem under this, elsewhere', (page) => menu(page, 'm:my-beliefs::Trolley', 'create-theorem')],
+    ['Create module under this', (page) => menu(page, 'p:my-beliefs', 'create-module')],
+    ['New draft', (page) => menu(page, null, 'new-pkg')],
+    ['×', (page) => page.locator('#side .x').click()],
+];
+for (const [what, leave] of LEAVING)
     fresh(`a half-written theorem isn't lost to ${what}`, async ({ page }) => {
         await openBeliefs(page);
-        await page.locator('#new-btn').click();
+        await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
         await page.fill('#f-name', 'half_written');
         await page.fill('#f-prop', 'wrong ');
         await page.fill('#f-desc', 'A thought I had not finished.');
-        await page.locator(button).click();
-        // Still there, or back when + New theorem is next pressed.
-        if (!(await page.locator('#f-name').isVisible())) await page.locator('#new-btn').click();
+        await leave(page);
+        await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
         await expect(page.locator('#f-name')).toHaveValue('half_written');
         await expect(page.locator('#f-prop')).toHaveValue('wrong ');
         await expect(page.locator('#f-desc')).toHaveValue('A thought I had not finished.');
@@ -123,8 +122,7 @@ fresh("a stray file that can't be read is named, and stops no theorem in another
     fs.writeFileSync(path.join(dir, 'Stray.ul'), 'Shopping list: eggs, milk\n');
     await expect(page.locator('#banner')).toBeVisible();
     await expect(page.locator('#banner')).toContainText('Stray.ul');
-    await page.locator('#new-btn').click();
-    await page.locator('#f-module').selectOption('Beliefs');
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'added_anyway');
     await page.fill('#f-prop', 'kept too');
     await expect(page.locator('#f-status')).toHaveClass(/ok/);

@@ -1,4 +1,4 @@
-// Writing: New theorem and Edit, New module, and keeping a refutation. Unilog checks each as it is typed, and nothing
+// Writing: creating a theorem or a module under what was right-clicked, editing a theorem, and refuting a contradiction. Unilog checks each as it is typed, and nothing
 // is written that doesn't check.
 import { refutation } from '../model/refutation';
 import {
@@ -24,7 +24,7 @@ import type { TheoremsData } from './data';
 import type { TheoremsPopup } from './popup';
 
 export function createTheoremsForms({ session, state, nav }: App, data: TheoremsData, { renderSide }: TheoremsPopup) {
-    const { check, cidOf, editable, fileOfModule, isLocal, modulesOf, onDisk, save, titleOf } = session;
+    const { check, cidOf, fileOfModule, isLocal, modulesOf, onDisk, save, titleOf } = session;
     const { currentLoad, knownAtoms, wantedImports, writing } = data;
 
     // ---------- The form that is open, and those put away ----------
@@ -56,28 +56,6 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     const drop = (w: Writing) => {
         if (aside.includes(w)) aside.splice(aside.indexOf(w), 1);
     };
-    /** Which draft a new theorem or module goes in, when there are several to choose from. */
-    const draftField = () => {
-        const all = session.writable();
-        return all.length < 2
-            ? ''
-            : `<label for="f-draft">Draft</label><select id="f-draft">${all.map((r) => `<option${r === session.mine ? ' selected' : ''}>${esc(titleOf(r))}</option>`).join('')}</select>`;
-    };
-    /** Has the form that is open write to the draft chosen in it. What was typed stays. */
-    function moveForm(again: () => void) {
-        const r = field('f-draft').value;
-        const was = [...$('form').querySelectorAll<HTMLInputElement>('input, textarea')].map((i) => [i.id, i.value]);
-        end(); // what it says goes in the new one: it isn't put away
-        nav.activate(r);
-        again();
-        for (const [id, value] of was) {
-            const el = document.getElementById(id!);
-            if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)
-                if (id !== 'f-module') el.value = value!;
-        }
-        recheck();
-        field('f-draft').focus();
-    }
     /** The form just drawn is the one that is open. */
     function begin(editing: Editing | null = null) {
         const el = $('form');
@@ -100,7 +78,6 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         moduleDraft = null;
         state.form = null;
         document.body.classList.remove('composing');
-        showWaiting();
     }
     /** Puts away the form that is open, whichever it is: something else is about to be shown in its place. */
     function putAway() {
@@ -111,7 +88,6 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     function bringBack(w: Writing) {
         putAway();
         drop(w);
-        showWaiting();
         state.form = w.form;
         nav.render();
         $('side').replaceChildren(w.el);
@@ -122,15 +98,27 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     }
     /** The last form put away, of those for the draft being worked in that `which` says. */
     const waiting = (which: (w: Writing) => boolean) => aside.findLast((w) => w.root === session.mine && which(w));
-    /** What + New theorem brings back: one put away; or changes to a theorem that has gone, which can be added again. */
-    const waitingNew = () => waiting((w) => w.form.mode === 'new' || (!!w.editing && !nameNow(w.editing)));
-    /** + New theorem says so while it would bring back one that was put away. */
-    function showWaiting() {
-        const btn = $('new-btn');
-        const sign = btn.querySelector('small');
-        if (!waitingNew()) sign?.remove();
-        else if (!sign) btn.insertAdjacentHTML('beforeend', '<small>one is unfinished</small>');
-    }
+    /** The module a form for a theorem writes in. */
+    const moduleIn = (w: Writing) => valueOf(w.el.querySelector<HTMLElement>('#f-module')!);
+    /**
+     * The form that creating a theorem under a module brings back: one put away there, or changes to a theorem that has
+     * gone, which can be added again. If its module has gone too, it is brought back under any other.
+     */
+    const waitingIn = (module: string) =>
+        waiting(
+            (w) =>
+                (w.form.mode === 'new' || (!!w.editing && !nameNow(w.editing))) &&
+                (moduleIn(w) === module || !fileOfModule(moduleIn(w))),
+        );
+    /** Whether creating a theorem, or a module, under this brings back a form that was put away. */
+    const unfinished = (what: 'theorem' | 'module', pkg: string, under = '') =>
+        aside.some(
+            (w) =>
+                w.root === pkg &&
+                (what === 'module'
+                    ? w.form.mode === 'module' && w.el.dataset.under === under
+                    : w.form.mode === 'new' && moduleIn(w) === under),
+        );
     /** Checks what is written again: the file it goes in may have changed. */
     function recheck() {
         if (!open) return;
@@ -141,7 +129,6 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     /** After the window was drawn again: the form stays, but is checked again if the draft changed on disk. */
     const drawn = () => {
         if (open && open.seen !== session.files) recheck();
-        showWaiting();
     };
     /** Writes what the form that is open says. True once it is on disk and the form is gone; else it says why not. */
     async function write(file: string, change: Change, status: string): Promise<boolean> {
@@ -167,42 +154,44 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         if (aside.length || (open && unsaved(open))) e.preventDefault(); // the browser asks before leaving
     });
 
-    // ---------- New module ----------
+    // ---------- Creating a module ----------
 
-    /** Adding a module to this package: a new file, named by its module name, with an optional description. */
-    function openModuleForm(again = false) {
-        // One moved here from another draft is that one still, whatever waits here.
-        const back = !again && waiting((w) => w.form.mode === 'module');
+    /** Works in this draft, where something is to be created. */
+    function workIn(pkg: string) {
+        if (pkg === session.mine) return;
+        nav.activate(pkg);
+        nav.render();
+    }
+    /** Creates a module in a draft, under its module `under` or right in the package: a new file, named by its name. */
+    function createModule(pkg: string, under = '') {
+        workIn(pkg);
+        if (open?.form.mode === 'module' && open.el.dataset.under === under) return field('m-name').focus();
+        const back = waiting((w) => w.form.mode === 'module' && w.el.dataset.under === under);
         if (back) return bringBack(back);
-        if (state.form?.mode === 'module') return field('m-name').focus();
         putAway();
         state.form = { mode: 'module' };
         nav.render();
         const none = !Object.keys(session.files).length;
-        $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
-      <div class="side-head"><h2>New module in ${esc(titleOf(session.mine))}</h2><button type="button" class="x" data-act="hide-form" aria-label="Close">×</button></div>
-      ${none ? '<p class="reading">Theorems are written in modules. This package has none yet.</p>' : ''}
-      ${draftField()}
+        $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false" data-under="${esc(under)}">
+      <div class="side-head"><h2>Create module under ${esc(under || titleOf(pkg))}</h2><button type="button" class="x" data-act="hide-form" aria-label="Close">×</button></div>
+      ${none ? '<p class="reading">Theorems are written in modules. This draft has none yet.</p>' : ''}
       <label for="m-name">Name</label>
-      <input id="m-name" placeholder="Stances">
+      ${under ? `<div class="under"><code>${esc(under)}.</code><input id="m-name" placeholder="Stances"></div>` : '<input id="m-name" placeholder="Stances">'}
       <p class="reading" id="m-file"></p>
-      <label for="m-desc">Description <span>optional, kept as a comment at the top of the file</span></label>
+      <label for="m-desc">Description <span>optional, a comment at the top of the file</span></label>
       <textarea id="m-desc" rows="3" placeholder="What this module is for"></textarea>
       <div class="form-foot"><p class="status" id="m-status" aria-live="polite"></p>
       <div class="actions"><button type="button" class="ghost" data-act="cancel">Cancel</button>
-        <button type="submit" class="primary" id="m-add" disabled>Add module</button></div></div>
+        <button type="submit" class="primary" id="m-add" disabled>Create module</button></div></div>
     </form>`;
         $('form').addEventListener('input', checkModuleForm);
-        document.getElementById('f-draft')?.addEventListener('change', () => moveForm(() => openModuleForm(true)));
         $('form').addEventListener('submit', (e) => {
             e.preventDefault();
             void addModule();
         });
         begin();
         checkModuleForm();
-        const i = field('m-name');
-        i.focus();
-        i.selectionStart = i.selectionEnd = i.value.length;
+        field('m-name').focus();
     }
 
     /** Why a module can't be called that, if so. */
@@ -216,7 +205,9 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     }
     let moduleDraft: { name: string; file: string; change: Change } | null = null;
     function checkModuleForm() {
-        const name = field('m-name').value.trim();
+        const own = field('m-name').value.trim();
+        const { under } = $('form').dataset;
+        const name = under && own ? `${under}.${own}` : own;
         const st = $('m-status');
         const set = (cls: string, text: string) => {
             st.className = `status ${cls}`;
@@ -261,10 +252,10 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         nav.render();
     }
 
-    // ---------- Keeping a refutation ----------
+    // ---------- Refuting a contradiction ----------
 
-    /** Keeps a refutation of the selected contradiction in belief set t: opens New theorem there, filled in. */
-    function keepRefutation(t: string) {
+    /** Creates a theorem in draft t that refutes the contradiction picked: opens the form there, filled in. */
+    function createRefutation(t: string) {
         const S = currentLoad(),
             src = session.mine;
         const d = state.sel ? S.byKey.get(state.sel) : undefined;
@@ -289,22 +280,13 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
 
     // ---------- Writing a theorem: new, or editing one ----------
 
-    /** New theorem, in the set being worked in (or, when browsing outside every set, in the first open one). */
-    function openNew() {
-        if (!session.mine) return; // nothing to write in: + Open or create first
-        if (open && state.form?.mode === 'new') {
-            nav.render();
-            return field('f-name').focus();
-        }
-        if (!editable()) {
-            const [t] = session.writable();
-            if (!t) return;
-            nav.activate(t);
-            nav.render();
-        }
-        const back = waitingNew();
+    /** Creates a theorem in a draft, under this module of it. */
+    function createTheorem(pkg: string, module: string) {
+        workIn(pkg);
+        if (open?.form.mode === 'new' && moduleIn(open) === module) return field('f-name').focus();
+        const back = waitingIn(module);
         if (back) bringBack(back);
-        else openForm('new');
+        else openForm('new', undefined, module, true);
     }
     /** What the theorem being changed is called now, if it is still in the file. */
     function nameNow({ before, place, file }: Editing): string | undefined {
@@ -320,7 +302,8 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         written: Parts | null;
     }
 
-    function openForm(mode: 'new' | 'edit', from?: Start, inModule?: string) {
+    /** `under`: it goes in that module, and no other can be chosen. */
+    function openForm(mode: 'new' | 'edit', from?: Start, inModule?: string, under = false) {
         const d = mode === 'edit' && state.sel ? session.loaded.byKey.get(state.sel) : undefined;
         if (mode === 'edit') {
             if (!d?.written) return;
@@ -339,9 +322,9 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
             selMod,
             state.lastModule,
         ].find((m): m is string => !!m && mods.includes(m));
-        const curMod = d ? d.module : prefer || mods[0];
+        const curMod = d ? d.module : (prefer ?? mods[0] ?? '');
         $('side').innerHTML = `<form id="form" autocomplete="off" spellcheck="false">
-      <div class="side-head"><h2>${mode === 'new' ? `New theorem in ${esc(titleOf(session.mine))}` : 'Edit theorem'}</h2><button type="button" class="x" data-act="hide-form" aria-label="Close">×</button></div>
+      <div class="side-head"><h2>${mode === 'edit' ? 'Edit theorem' : `Create theorem ${under ? `under ${esc(curMod)}` : `in ${esc(titleOf(session.mine))}`}`}</h2><button type="button" class="x" data-act="hide-form" aria-label="Close">×</button></div>
       <label for="f-name">Name</label>
       <input id="f-name" placeholder="lying_harms_trust">
       <label for="f-prop">Proposition <span>what it claims. Given a proof, Unilog can work it out.</span></label>
@@ -352,17 +335,16 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
       <label for="f-proof">Proof <span>leave empty for an axiom</span></label>
       <textarea id="f-proof" rows="2" placeholder="Empty: an axiom"></textarea>
       <div id="f-imports"></div>
-      <label for="f-desc">Description <span>optional, kept as a comment above it</span></label>
+      <label for="f-desc">Description <span>optional, a comment above it</span></label>
       <textarea id="f-desc" rows="2" placeholder="What it means, in your words"></textarea>
-      ${mode === 'new' ? draftField() : ''}
       <label for="f-module">Module</label>
-      ${!d && !mods.length ? `<input id="f-module" value="${esc(firstModule())}">` : d ? `<p class="fixed" id="f-module" data-value="${esc(d.module)}">${esc(d.module)} <span>${esc(localPath(d.file))}</span></p>` : `<select id="f-module">${mods.map((m) => `<option${m === curMod ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`}
+      ${!d && !mods.length ? `<input id="f-module" value="${esc(firstModule())}">` : d || under ? `<p class="fixed" id="f-module" data-value="${esc(curMod)}">${esc(curMod)} <span>${esc(d ? localPath(d.file) : (fileOfModule(curMod) ?? ''))}</span></p>` : `<select id="f-module">${mods.map((m) => `<option${m === curMod ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`}
       <div id="f-symbols"></div>
       <details class="gen"><summary>Source Revival will write</summary><pre class="src" id="f-src"></pre></details>
       <div class="form-foot"><p class="status" id="f-status" aria-live="polite"></p>
       <div class="actions">${mode === 'edit' ? '<button type="button" class="ghost danger" data-act="delete">Delete</button><span class="grow"></span>' : ''}
         <button type="button" class="ghost" data-act="cancel">Cancel</button>
-        <button type="submit" class="primary" id="f-add" disabled>${mode === 'new' ? 'Add theorem' : 'Save'}</button></div></div>
+        <button type="submit" class="primary" id="f-add" disabled>${mode === 'new' ? 'Create theorem' : 'Save'}</button></div></div>
     </form>`;
         if (d?.written) {
             field('f-name').value = d.name;
@@ -380,7 +362,6 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
             field('f-desc').value = from.desc;
         }
         $('form').addEventListener('input', checkForm);
-        document.getElementById('f-draft')?.addEventListener('change', () => moveForm(() => openForm('new')));
         $('form').addEventListener('submit', (e) => {
             e.preventDefault();
             void saveForm();
@@ -409,11 +390,12 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         renderSide();
     }
 
-    const formModule = (): string => {
-        const el = $('f-module');
+    /** What a form's Module says: typed, chosen, or there already. */
+    const valueOf = (el: HTMLElement): string => {
         if (el instanceof HTMLInputElement) return el.value.trim();
         return el instanceof HTMLSelectElement ? el.value : (el.dataset.value ?? '');
     };
+    const formModule = () => valueOf($('f-module'));
     /** A draft with no modules: a theorem needs one to go in, so adding the first theorem makes one, named here. */
     const makesModule = () => $('f-module') instanceof HTMLInputElement;
     /** A name to start from for a draft's first module: the draft's own, as in first-thoughts and FirstThoughts. */
@@ -540,9 +522,9 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         } else {
             open.editing = null;
             open.form.mode = 'new';
-            open.el.querySelector('h2')!.textContent = `New theorem in ${titleOf(session.mine)}`;
+            open.el.querySelector('h2')!.textContent = `Create theorem in ${titleOf(session.mine)}`;
             open.el.querySelector('[data-act="delete"]')?.remove();
-            $('f-add').textContent = 'Add theorem';
+            $('f-add').textContent = 'Create theorem';
         }
         checkForm();
     }
@@ -671,10 +653,11 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     }
 
     return {
-        openModuleForm,
+        createModule,
         addModule,
-        keepRefutation,
-        openNew,
+        createRefutation,
+        createTheorem,
+        unfinished,
         openForm,
         closeForm,
         hideForm,

@@ -3,24 +3,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodePackage, NodeStatus } from '../src/model/packages';
-import { expect, fresh, pick, sampleInHome } from './fixtures';
+import { expect, fresh, menu, pick, sampleInHome } from './fixtures';
 
 /** The map, with nothing open. */
 const test = fresh.extend({
     page: async ({ page }, use) => {
         await page.goto('/');
-        await expect(page.locator('#maplist [data-act="open-ws"]')).toBeVisible();
+        await expect(page.locator('#maplist')).toBeVisible();
         await use(page);
     },
 });
 async function openSamples(page: Page) {
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-samples"]').click();
+    await menu(page, null, 'open-samples');
     await expect(box(page, 'p:my-beliefs')).toBeVisible();
 }
 async function openFolder(page: Page, dir: string) {
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await pick(page, dir);
     await expect(box(page, `p:${path.basename(dir)}`)).toBeVisible();
 }
@@ -135,7 +133,7 @@ test('edits a theorem, and a copy of one in another package, in the draft asked 
 test('writes a new theorem, taking names for its proof from the map', async ({ page }) => {
     await openSamples(page);
     await page.locator('#maplist .ml-go', { hasText: 'Ethics.Kant' }).click();
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'kant_says_lie_is_wrong');
     await page.locator('#f-proof').focus();
     await page.locator('#map [data-box$="::Ethics.Kant.lying_is_wrong"]').first().dispatchEvent('click');
@@ -195,9 +193,9 @@ test('opens and closes a module from its pop-up, and adds a theorem to it in its
     await expect(alone).toHaveCount(0);
     await side.getByRole('button', { name: 'Open it' }).click();
     await expect(alone).toBeVisible();
-    await side.getByRole('button', { name: '+ New theorem here' }).click();
-    await expect(page.locator('#side h2')).toHaveText('New theorem in kant-vs-mill');
-    await expect(page.locator('#f-module')).toHaveValue('Alone');
+    await side.getByRole('button', { name: 'Create theorem under this' }).click();
+    await expect(page.locator('#side h2')).toHaveText('Create theorem under Alone');
+    await expect(page.locator('#f-module')).toContainText('Alone.ul');
 });
 
 test('what a module lacks leads to choosing what its draft depends on', async ({ page }) => {

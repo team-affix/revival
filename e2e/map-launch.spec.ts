@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Page, test } from '@playwright/test';
-import { chooseArea, drafts, expect, inHome, sampleInHome, showList } from './fixtures';
+import { chooseArea, drafts, expect, inHome, menu, openFolder, rightClick, sampleInHome, showList } from './fixtures';
 
 /** Starts Revival with this drafts folder, chosen before, and these drafts opened before. */
 async function launch(page: Page, area: string, before: string[] = []) {
@@ -47,22 +47,6 @@ test('one draft alone is opened', async ({ page }) => {
     await expect(page.locator('#map .map-th').first()).toBeVisible();
 });
 
-test('+ New theorem asks which draft, starting from the last one used, and keeps what was typed', async ({ page }) => {
-    await launch(page, area('my-beliefs', 'kant-vs-mill'));
-    await showList(page);
-    await drafts(page).filter({ hasText: 'my-beliefs' }).locator('.ml-go').click();
-    await page.reload();
-    await expect(box(page, 'my-beliefs')).toHaveClass(/current/);
-    await page.locator('#new-btn').click();
-    await expect(page.locator('#f-draft')).toHaveValue('my-beliefs');
-    await page.fill('#f-name', 'notes');
-    await page.fill('#f-desc', 'Written before choosing.');
-    await page.locator('#f-draft').selectOption('kant-vs-mill');
-    await expect(page.locator('#form h2')).toHaveText('New theorem in kant-vs-mill');
-    await expect(page.locator('#f-name')).toHaveValue('notes');
-    await expect(page.locator('#f-desc')).toHaveValue('Written before choosing.');
-});
-
 test('a closed draft stays off the map after a restart, with its files, and can come back', async ({ page }) => {
     const dir = area('my-beliefs', 'kant-vs-mill');
     await launch(page, dir);
@@ -74,9 +58,7 @@ test('a closed draft stays off the map after a restart, with its files, and can 
     await expect(box(page, 'kant-vs-mill')).toBeVisible();
     await expect(box(page, 'my-beliefs')).toHaveCount(0);
     expect(fs.existsSync(path.join(dir, 'my-beliefs', 'dpm.json'))).toBe(true);
-    await showList(page);
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-draft"]', { hasText: 'my-beliefs' }).click();
+    await openFolder(page, path.join(dir, 'my-beliefs'));
     await expect(box(page, 'my-beliefs')).toHaveCount(1);
     await page.reload();
     await expect(box(page, 'my-beliefs')).toBeVisible();
@@ -90,12 +72,10 @@ test('a draft whose folder is missing says so, and the rest works', async ({ pag
     await box(page, 'moved-away').locator('.map-face').first().click();
     await expect(page.locator('#pside')).toContainText(gone);
     await expect(page.locator('#pside [data-act="pack"]')).toHaveCount(0);
-    // Nothing is written there: the other draft is the only one to write in.
-    await page.locator('#pside [data-act="pkg-close"]').click();
-    await page.locator('#new-btn').click();
-    await expect(page.locator('#form h2')).toHaveText('New theorem in my-beliefs');
-    await expect(page.locator('#f-draft')).toHaveCount(0);
-    await page.locator('#form [data-act="cancel"]').first().click();
+    // Nothing is created there.
+    await rightClick(page, 'p:moved-away');
+    await expect(page.locator('#menu button')).toHaveText(['Try again', 'Close the draft']);
+    await page.keyboard.press('Escape');
     // Once the folder is back, it opens.
     fs.cpSync(path.resolve('samples/sets/kant-vs-mill'), gone, { recursive: true });
     await box(page, 'moved-away').locator('.map-face').first().click();
@@ -123,8 +103,7 @@ test('the drafts show with no node, and do not move when its packages join', asy
 test('choosing a drafts folder puts its drafts on the map', async ({ page }) => {
     await launch(page, area('my-beliefs'));
     await showList(page);
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="new-pkg"]').click();
+    await menu(page, null, 'new-pkg');
     await chooseArea(page, area('kant-vs-mill'));
     await expect(page.locator('#map .a-package.draft')).toHaveCount(2);
 });

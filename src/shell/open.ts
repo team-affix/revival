@@ -1,4 +1,4 @@
-// Which drafts are on the map: those Revival knows, found as it starts; the Open or create panel, a folder, the samples;
+// Which drafts are on the map: those Revival knows, found as it starts; a folder, the samples;
 // and taking one off.
 import { $, esc } from '../ui/html';
 import type { Acts, App } from './page';
@@ -7,12 +7,11 @@ import { forgetDraft, keepDraft, keptDrafts, lastDraft } from './remembered';
 import type { StartDraft } from './start';
 
 /** `write`: starts a theorem in the set being worked in. */
-export function createOpen({ host, session, state, nav, parts }: App, picker: Picker, write: () => void) {
+export function createOpen({ host, session, state, nav }: App, picker: Picker, write: () => void) {
     const { addPackages, isLocal, local, refresh, takeIn, writable } = session;
-    const { nodeLine } = parts;
     const paths = () => [...session.locals.values()].map((f) => f.path);
 
-    /** Says how opening goes: in the Open or create panel, on the first screen, or under the search. */
+    /** Says how opening goes: in a pop-up, on the first screen, or under the search. */
     const openStatus = (text: string, bad = false) => {
         const panel = document.getElementById('o-status');
         const el = panel ?? document.getElementById('start-status');
@@ -132,22 +131,6 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
             openStatus((e as Error).message, true);
         }
     }
-    const awayRow = (d: StartDraft) =>
-        `<li><button type="button" data-act="open-draft" data-path="${esc(d.path)}"><span>${esc(d.name)}<small>${esc(d.path)}</small></span></button></li>`;
-    function openOpenPanel() {
-        nav.putFormAway();
-        state.form = { mode: 'open' };
-        nav.render();
-        const off = away();
-        $('side').innerHTML = `<div id="form" class="open-panel">
-      <div class="side-head"><h2>Open or create</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
-      <div class="btn-row"><button type="button" class="primary" data-act="pick-open">Open a draft folder…</button><button type="button" class="ghost" data-act="new-pkg">+ New draft</button><button type="button" class="ghost" data-act="open-samples">Open the samples</button></div>
-      <p class="status" id="o-status" aria-live="polite"></p>
-      ${off.length ? `<h3>Not on the map</h3><ul class="links">${off.map(awayRow).join('')}</ul>` : ''}
-      ${nodeLine()}</div>`;
-        document.querySelector<HTMLElement>('[data-act="pick-open"]')?.focus();
-    }
-
     async function pickAndOpen() {
         const dir = await picker.pickDraft();
         if (dir) await openPath(dir);
@@ -172,7 +155,6 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
     }
 
     const acts: Acts = {
-        'open-ws': openOpenPanel,
         'open-samples': () => void openSamples(),
         'open-draft': (el) => void openPath(el.dataset.path ?? ''),
         'pick-open': () => void pickAndOpen(),

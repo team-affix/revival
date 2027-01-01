@@ -201,11 +201,6 @@
     color: var(--soft);
     padding: 30px 0;
 }
-/* Nothing open: the window is the same, with nothing in it, and nothing to write in */
-#new-btn:disabled {
-    opacity: 0.45;
-    cursor: default;
-}
 /* The footer: whether the IPFS node answers. */
 #foot {
     flex: none;
@@ -264,9 +259,6 @@
     }
     .search input {
         padding-right: 14px;
-    }
-    #new-btn {
-        margin-left: auto;
     }
 }
 @media (max-width: 720px) {

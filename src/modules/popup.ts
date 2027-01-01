@@ -172,12 +172,14 @@ function deleting(m: ModuleView): string {
 export function modulePopup(m: ModuleView): string {
     const theorems = m.theorems ?? [];
     const empty = m.reading.k === 'read' && !m.reading.axioms && !m.reading.inferences;
+    const create = (what: 'theorem' | 'module', cls: string) =>
+        `<button type="button" class="${cls}" data-act="create-${what}" data-pkg="${esc(m.pkg.id)}" data-module="${esc(m.name)}">Create ${what} under this</button>`;
     const actions =
         (empty || m.reading.k !== 'read'
             ? ''
             : `<button type="button" class="${m.open ? 'ghost' : 'primary'}" data-act="box-toggle" data-box="m:${esc(m.id)}">${m.open ? 'Close it' : 'Open it'}</button>`) +
         (m.draft && m.reading.k !== 'misnamed'
-            ? `<button type="button" class="${empty ? 'primary' : 'ghost'}" data-act="new-in" data-pkg="${esc(m.pkg.id)}" data-name="${esc(m.name)}">+ New theorem here</button>`
+            ? create('theorem', empty ? 'primary' : 'ghost') + create('module', 'ghost')
             : '');
     return (
         `<div class="side-head"><span class="badge mod">Module</span><span class="grow"></span>` +

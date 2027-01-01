@@ -120,15 +120,13 @@ test('the pop-up follows what it is about when the graph moves', async ({ page }
         .toBe(true);
 });
 
-test('opens a form beside the button that opened it', async ({ page }) => {
+test('opens a form beside what was right-clicked', async ({ page }) => {
     test.skip(phone(page), 'On a phone the pop-up is a sheet along the bottom.');
-    const button = page.locator('#maplist [data-act="open-ws"]');
-    await button.click();
-    // The button is in the left column, and is as wide as what it says: beside it is beside the column.
-    const b = (await page.locator('#maplist').boundingBox())!;
+    await page.locator('#maplist [data-box="p:my-beliefs"]').first().click({ button: 'right' });
+    const at = (await page.locator('#menu').boundingBox())!;
+    await page.locator('#menu [data-act="create-module"]').click();
     const p = (await page.locator('#side').boundingBox())!;
-    expect(p.x).toBeGreaterThan(b.x + b.width);
-    expect(p.x - (b.x + b.width)).toBeLessThan(40);
+    expect(Math.abs(p.x - at.x)).toBeLessThan(40);
 });
 
 test('Escape puts the pop-up away, and so does a click on the background', async ({ page }) => {

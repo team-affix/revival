@@ -1,7 +1,7 @@
 // Where things go on the map: the panel about a module in every package stays clear of its boxes, a draft opened beside
 // others is gone to, and the search goes by nicknames too.
 import type { Page } from '@playwright/test';
-import { expect, fresh, pick, sampleInHome } from './fixtures';
+import { expect, fresh, menu, pick, sampleInHome } from './fixtures';
 
 // Of no real package: the samples need the real ones.
 const ONE = `bafybei${'a'.repeat(44)}sharedb1`;
@@ -18,13 +18,12 @@ const test = fresh.extend({
         await page.route('**/@revival/ping', (r) => r.fulfill({ json: node }));
         await page.route('**/@revival/node', (r) => r.fulfill({ json: { ...node, packages } }));
         await page.goto('/');
-        await expect(page.locator('#maplist [data-act="open-ws"]')).toBeVisible();
+        await expect(page.locator('#maplist')).toBeVisible();
         await use(page);
     },
 });
 async function openFolder(page: Page, dir: string) {
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await pick(page, dir);
 }
 const face = (page: Page, key: string) => page.locator(`#map [data-act="box-pick"][data-box="${key}"]`);

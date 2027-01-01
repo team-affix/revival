@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, fresh } from './fixtures';
+import { expect, fresh, menu } from './fixtures';
 
 // The left column of the map, and a package's or a draft's pop-up there.
 const names = [
@@ -26,8 +26,7 @@ async function openMap(page: Page) {
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api, version: '1.2.3' } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: { api, version: '1.2.3', packages: PACKAGES } }));
     await page.goto('/');
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-samples"]').click();
+    await menu(page, null, 'open-samples');
     await expect(page.locator('#maplist .ml-row.cur')).toBeVisible();
 }
 /** The row of a module, by its name. */
@@ -111,7 +110,7 @@ fresh("a draft's pop-up on the map has all that can be done with a draft", async
     await page.locator('#side [data-act="cancel"]').first().click();
 
     await draft.click();
-    await pop.locator('[data-act="new-module"]').click();
+    await pop.locator('[data-act="create-module"]').click();
     await expect(page.locator('#m-name')).toBeVisible();
     await expect(pop).toBeHidden();
     await page.locator('#side [data-act="cancel"]').first().click();

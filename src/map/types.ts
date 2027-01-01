@@ -6,6 +6,7 @@
 //   graph.ts    createMapGraph    the map, in #map                                Graph
 //   cards.ts    createMapCards    the same boxes, as cards, in #mapcards          Drawn
 //   list.ts     createMapList     the left column, in #maplist                    Part
+//   menu.ts     createMenu        what a right-click shows, in #menu
 //   compare.ts  createCompare     what a pick of one module everywhere says,      Pop
 //                                 in #mapside
 //
@@ -141,6 +142,11 @@ export interface MapActions {
     /** Goes to it from anywhere: opens the boxes it is in, picks it, and brings it into view. */
     go(what: Picked): void;
     setTab(tab: Tab): void;
+    /**
+     * Shows what can be done with this, at a point in the window: it was right-clicked, or pressed long, or the Menu key
+     * or Shift+F10 was pressed on it. Null is empty space. `from` is its element, which the keyboard goes back to.
+     */
+    menu(key: Key | null, at: { x: number; y: number }, from: HTMLElement): void;
 }
 
 // ---------- The parts ----------

@@ -13,6 +13,7 @@ import { createCompare } from './compare';
 import { createMapData } from './data';
 import { createMapGraph } from './graph';
 import { createMapList } from './list';
+import { createMenu } from './menu';
 import { drawTabs } from './tabs';
 import {
     type Key,
@@ -41,6 +42,8 @@ interface Popups {
     start(): void;
     /** After anything is drawn: the form that is open says what it must. */
     formDrawn(): void;
+    /** Whether creating a theorem, or a module, under this brings back a form that was put away. */
+    unfinished(what: 'theorem' | 'module', pkg: string, under?: string): boolean;
 }
 
 /** A draft's modules open with it while they hold no more theorems than this, in all. */
@@ -59,12 +62,13 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     };
     const data = createMapData(session, packages, at);
 
-    const act: MapActions = { toggle, closeAll, pick, pickAlso, go, setTab };
+    const act: MapActions = { toggle, closeAll, pick, pickAlso, go, setTab, menu: (...of) => menu(...of) };
     const context = { app, state: at, data, act };
     const graph = createMapGraph(context);
     const cards = createMapCards(context);
     const list = createMapList(context);
     const compare = createCompare(context);
+    const menu = createMenu(context, popups.unfinished);
 
     // ---------- What is open ----------
 

@@ -20,11 +20,22 @@ export const phone = (page: Page) => page.viewportSize()!.width <= 720;
 export async function showList(page: Page) {
     if (phone(page)) await page.locator('#tabs [data-tab="list"]').click();
 }
+/**
+ * Right-clicks a package, a module or a theorem, by its key, in the left column or else on the map: or empty space (null).
+ * Sent straight to it: a pop-up may be over it, or on a phone the other tab.
+ */
+export const rightClick = (page: Page, key: string | null) =>
+    page
+        .locator(key ? `:is(#maplist, #map) [data-box="${key}"]` : '#maplist')
+        .first()
+        .dispatchEvent('contextmenu');
+/** Does what the menu of it says. */
+export async function menu(page: Page, key: string | null, act: string) {
+    await rightClick(page, key);
+    await page.locator(`#menu [data-act="${act}"]`).click();
+}
 export async function openSamples(page: Page) {
-    await showList(page);
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-samples"]').click();
-    if (phone(page)) await page.locator('#tabs [data-tab="map"]').click();
+    await menu(page, null, 'open-samples');
     await expect(page.locator('#map .map-th').first()).toBeVisible();
 }
 /** Each test starts with the samples open, and nothing else. */
@@ -70,11 +81,9 @@ export async function pick(page: Page, dir: string) {
     await page.locator('#picker [data-pick="choose"]').click();
     await expect(page.locator('#picker')).toHaveCount(0);
 }
-/** Opens a package folder the one way there is: + Open or create, Open a draft folder…, and the folder picker. */
+/** Opens a package folder the one way there is: a right-click on empty space, Open a draft folder…, and the folder picker. */
 export async function openFolder(page: Page, dir: string) {
-    if (!(await page.locator('#side [data-act="pick-open"]').isVisible()))
-        await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="pick-open"]').click();
+    await menu(page, null, 'pick-open');
     await pick(page, dir);
 }
 /** Chooses the drafts folder, in a form that asks for it. */

@@ -1,8 +1,8 @@
 import os from 'node:os';
-import { expect, more, setPanel, test, theorem } from './fixtures';
+import { expect, menu, more, setPanel, test, theorem } from './fixtures';
 
 test('a theorem is checked as it is typed, and its proposition filled in from its proof', async ({ page }) => {
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'kant_says_lie_is_wrong');
     await page.fill('#f-proof', 'lying_is_wro');
     await expect(page.locator('#f-status')).toHaveClass(/bad/);

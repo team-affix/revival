@@ -21,7 +21,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     const line = document.createElement('div');
     line.id = 'rebase-line';
     line.setAttribute('role', 'status');
-    $('new-btn').after(line);
+    document.querySelector('.rail-head')!.after(line);
 
     /** Every package Revival has, grouped: what the list, the forms and the pop-ups say of them. */
     const groups = (of = session.packages): PackageGroup[] => {
@@ -170,11 +170,11 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
                 'dpm pack: its package goes into the IPFS node, where other drafts can depend on it',
             ) +
             button('deps', 'Dependencies') +
-            button('new-module', 'New module') +
+            `<button type="button" class="ghost" data-act="create-module" data-pkg="${esc(n)}">Create module under this</button>` +
             button(
                 'close-ws',
                 'Close the draft',
-                'Takes it off the map. Its files stay as they are, and + Open or create brings it back',
+                'Takes it off the map. Its files stay as they are, and Open a draft folder… brings it back',
             )
         );
     }

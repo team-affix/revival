@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { clickTheorem, expect, fresh, openFolder, sampleInHome } from './fixtures';
+import { clickTheorem, expect, fresh, menu, openFolder, rightClick, sampleInHome } from './fixtures';
 
 // What is typed in a form for a theorem or a module: put away and found again, and saved to a file that changed.
 
@@ -24,26 +24,27 @@ const change = (file: string, from: string, to: string) => {
 
 fresh('only Cancel throws away what was typed', async ({ page }) => {
     await openBeliefs(page);
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'half_written');
-    await expect(page.locator('#new-btn small')).toHaveCount(0);
     await page.locator('#side .x').click();
-    await expect(page.locator('#new-btn')).toContainText('one is unfinished');
+    await rightClick(page, 'm:my-beliefs::Beliefs');
+    await expect(page.locator('#menu [data-act="create-theorem"]')).toContainText('one is unfinished');
+    await expect(page.locator('#menu [data-act="create-module"]')).not.toContainText('unfinished');
+    await page.keyboard.press('Escape');
     // Other forms in between, and an edit of its own.
     await edit(page);
     await page.fill('#f-desc', 'Half an edit.');
-    await page.locator('#maplist [data-act="new-module"]').click();
+    await menu(page, 'p:my-beliefs', 'create-module');
     await page.fill('#m-name', 'Half');
     await page.locator('#side .x').click();
     await page.locator('#side [data-act="edit"]').click(); // it is still selected
     await expect(page.locator('#f-desc')).toHaveValue('Half an edit.');
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await expect(page.locator('#f-name')).toHaveValue('half_written');
-    await expect(page.locator('#new-btn small')).toHaveCount(0);
     await page.locator('#side .actions [data-act="cancel"]').click();
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await expect(page.locator('#f-name')).toHaveValue('');
-    await page.locator('#maplist [data-act="new-module"]').click();
+    await menu(page, 'p:my-beliefs', 'create-module');
     await expect(page.locator('#m-name')).toHaveValue('Half');
 });
 
@@ -69,7 +70,7 @@ fresh('an edit of a theorem that has gone can be added as a new one', async ({ p
     const left = fs.readFileSync(file, 'utf8').split('\n');
     fs.writeFileSync(file, left.filter((l) => !l.includes('honesty_matters')).join('\n')); // and what uses it
     await expect(page.locator('#maplist .ml-row.cur')).toHaveText(/my-beliefs\s*4/);
-    await page.locator('#new-btn').click();
+    await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await expect(page.locator('#f-status')).toContainText('no longer in the file');
     await page.locator('#side [data-act="mine"]').click();
     await page.locator('#f-add').click();
@@ -83,8 +84,7 @@ fresh("a form's message and buttons are always in the window", async ({ page }) 
         { width: 390, height: 700 },
     ]) {
         await page.setViewportSize(size);
-        if (size.width < 720) await page.locator('#tabs [data-tab="list"]').click();
-        await page.locator('#new-btn').click();
+        await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
         await page.fill('#f-name', 'x');
         await page.fill('#f-prop', 'nothing_of (');
         await expect(page.locator('#f-status')).not.toBeEmpty();
