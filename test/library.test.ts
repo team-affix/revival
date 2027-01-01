@@ -2,16 +2,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readFolder, readPinned } from '../host/disk';
+import { readFolder } from '../host/disk';
 import { holding, library } from './load';
 
 describe('reading package folders from disk', () => {
     it('opens a folder with what its dpm.json depends on, and knows where it is', () => {
         expect(library.folders.map((f) => f.name)).toEqual(['my-beliefs', 'kant-vs-mill']);
         const mine = library.folders.find((f) => f.name === 'my-beliefs')!;
-        expect(mine.path).toBe(path.resolve('samples/sets/my-beliefs'));
+        expect(mine.path).toBe(path.resolve('test/fixtures/drafts/my-beliefs'));
         expect(Object.keys(mine.files).sort()).toEqual(['Beliefs.ul', 'Trolley.ul']);
-        const deps = JSON.parse(fs.readFileSync('samples/sets/my-beliefs/dpm.json', 'utf8')) as { deps: string[] };
+        const deps = JSON.parse(fs.readFileSync('test/fixtures/drafts/my-beliefs/dpm.json', 'utf8')) as {
+            deps: string[];
+        };
         expect(mine.deps).toEqual(deps.deps);
         expect(mine.roots).toEqual(['.', 'deps/*']); // from its unilog.json
         expect([...mine.deps].sort()).toEqual(
@@ -19,7 +21,7 @@ describe('reading package folders from disk', () => {
         );
     });
 
-    it('finds every package installed in deps/, and every pinned one, each once, by CID', () => {
+    it('has a package for every CID any of them depends on', () => {
         expect(library.packages).toHaveLength(6);
         for (const p of library.packages) expect(p.cid).toMatch(/^bafy[a-z2-7]+$/);
         // Every package any of them depends on is there.
@@ -35,10 +37,16 @@ describe('reading package folders from disk', () => {
         expect(Object.keys(cases.files).sort()).toEqual(['Ethics/MurdererAtTheDoor.ul', 'Ethics/Trolley.ul']);
     });
 
-    it('fails, as DPM does, on a folder whose dependencies are not installed', () => {
+    it('never reads deps/: not when it is missing, and not when what is in it was altered', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-'));
-        fs.writeFileSync(path.join(dir, 'dpm.json'), JSON.stringify({ deps: [holding('Ethics.Kant')] }));
-        expect(() => readFolder(dir)).toThrow(/dpm install/);
+        const kant = holding('Ethics.Kant');
+        fs.writeFileSync(path.join(dir, 'dpm.json'), JSON.stringify({ deps: [kant] }));
+        const without = readFolder(dir);
+        expect(without.folder).toMatchObject({ deps: [kant], files: {} });
+        fs.mkdirSync(path.join(dir, 'deps', kant), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'deps', kant, 'dpm.json'), 'altered');
+        fs.writeFileSync(path.join(dir, 'deps', kant, 'Altered.ul'), 'x : altered;\n');
+        expect(readFolder(dir)).toEqual(without);
         fs.rmSync(dir, { recursive: true });
     });
 
@@ -52,14 +60,8 @@ describe('reading package folders from disk', () => {
         fs.mkdirSync(path.join(at, 'Ana'), { recursive: true });
         fs.writeFileSync(path.join(at, 'dpm.json'), '{ "deps": [] }\n');
         fs.writeFileSync(path.join(at, 'Ana', 'Beliefs.ul'), 'honesty_matters : \\X. lies X => wrong X;\n');
-        const { folder, packages } = readFolder(at);
+        const { folder } = readFolder(at);
         expect([folder.name, Object.keys(folder.files), folder.deps]).toEqual(['beliefs', ['Ana/Beliefs.ul'], []]);
-        expect(packages).toEqual([]);
         fs.rmSync(dir, { recursive: true });
-    });
-
-    it('reads pinned packages by their CIDs, and nothing else in that folder', () => {
-        const pinned = readPinned('samples/pinned');
-        expect(pinned.map((p) => p.cid).sort()).toEqual(['Ethics.Mill', 'Arithmetic.Peano'].map(holding).sort());
     });
 });

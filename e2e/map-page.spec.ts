@@ -1,8 +1,8 @@
 // Going from one thing to another on the map while a form is open.
-import { expect, fresh as test, menu, openSamples } from './fixtures';
+import { expect, fresh as test, menu, openDrafts } from './fixtures';
 
 test('going to a module or a draft puts the form away, and what was typed is there again', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'half_written');
     // Straight to the button: the form may be over it.

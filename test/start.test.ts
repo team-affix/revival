@@ -6,10 +6,10 @@ import { plain } from '../src/ui/html';
 const screen = (s: Partial<Start>) => startScreen({ node: 'ok', ...s });
 
 describe('the first screen', () => {
-    it('with nothing at all: New draft, the samples, and that the node is empty', () => {
+    it('with nothing at all: New draft, a folder to open, and that the node is empty', () => {
         const html = screen({});
         expect(html).toContain('class="primary" data-act="new-pkg"');
-        expect(html).toContain('data-act="open-samples"');
+        expect(html).toContain('data-act="pick-open"');
         expect(plain(html)).toContain('No packages are pinned in your IPFS node yet.');
         expect(html).not.toContain('<h2>');
     });

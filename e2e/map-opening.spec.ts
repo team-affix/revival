@@ -13,7 +13,7 @@ import {
     menu,
     openFolder,
     rightClick,
-    sampleInHome,
+    draftInHome,
     setPanel,
 } from './fixtures';
 
@@ -33,21 +33,13 @@ test('starts with nothing there, saying what Revival is for and what there is to
     await expect(page.locator('#map .map-box:visible')).toHaveCount(0);
     await expect(page.locator('#start .start-what')).toBeVisible();
     await expect(page.locator('#start [data-act="new-pkg"]')).toBeVisible();
-    await expect(page.locator('#maphead')).toBeHidden();
     await expect(page.locator('#start [data-act="pick-open"]')).toBeVisible();
     await rightClick(page, null);
-    await expect(page.locator('#menu button')).toHaveText(['New draft', 'Open a draft folder…', 'Open the samples']);
-});
-
-test('the first screen opens the samples', async ({ page }) => {
-    await nothing(page);
-    await page.locator('#start [data-act="open-samples"]').click();
-    await expect(page.locator('#map .map-th').first()).toBeVisible();
-    await expect(page.locator('#start')).toBeHidden();
+    await expect(page.locator('#menu button')).toHaveText(['New draft', 'Open a draft folder…']);
 });
 
 test('the drafts in the drafts folder are on the map, and one that is broken says why', async ({ page }) => {
-    const mine = sampleInHome('my-beliefs');
+    const mine = draftInHome('my-beliefs');
     const area = path.dirname(mine);
     fs.mkdirSync(path.join(area, 'broken'));
     fs.writeFileSync(path.join(area, 'broken', 'dpm.json'), '{');
@@ -86,7 +78,7 @@ test('a new draft goes on to its first module, and what was typed is kept', asyn
 });
 
 test('opens a package folder, chosen with the folder picker, with what it depends on', async ({ page }) => {
-    const mine = sampleInHome('my-beliefs');
+    const mine = draftInHome('my-beliefs');
     await openFolder(page, mine);
     await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);
     await expect(page.locator('#map .a-package.draft')).toHaveCount(1);
@@ -94,7 +86,7 @@ test('opens a package folder, chosen with the folder picker, with what it depend
     await menu(page, null, 'pick-open');
     await expect(page.locator('#picker')).toHaveAttribute('data-path', mine);
     await page.locator('#picker .actions [data-pick="cancel"]').click();
-    await openFolder(page, sampleInHome('kant-vs-mill'));
+    await openFolder(page, draftInHome('kant-vs-mill'));
     await expect(drafts(page)).toHaveText([/my-beliefs\s*6/, /kant-vs-mill\s*3/]);
     // The same folder again is the one already open.
     await openFolder(page, mine);
@@ -105,13 +97,10 @@ test('opens a package folder, chosen with the folder picker, with what it depend
 test('the folder picker opens only draft folders, and says why one will not open', async ({ page }) => {
     const dir = inHome('mixed');
     fs.mkdirSync(path.join(dir, 'notes'));
-    fs.cpSync(path.resolve('samples/sets/my-beliefs'), path.join(dir, 'my-beliefs'), { recursive: true });
-    // A package folder whose dependencies aren't installed.
+    fs.cpSync(path.resolve('test/fixtures/drafts/my-beliefs'), path.join(dir, 'my-beliefs'), { recursive: true });
+    // A package folder whose dpm.json isn't valid.
     fs.mkdirSync(path.join(dir, 'broken'));
-    fs.writeFileSync(
-        path.join(dir, 'broken', 'dpm.json'),
-        '{"deps":["bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe"]}',
-    );
+    fs.writeFileSync(path.join(dir, 'broken', 'dpm.json'), '{"deps":["nonsense"]}');
     await menu(page, null, 'pick-open');
     const picker = page.locator('#picker');
     await expect(picker).toHaveAttribute('data-path', HOME);
@@ -125,7 +114,7 @@ test('the folder picker opens only draft folders, and says why one will not open
     await picker.locator(`.crumbs [data-go="${dir}"]`).click();
     await picker.locator('[data-name="broken"]').click();
     await picker.locator('[data-pick="choose"]').click();
-    await expect(page.locator(':is(#start-status, #results)')).toContainText("run 'dpm install'");
+    await expect(page.locator(':is(#start-status, #results)')).toContainText('nonsense');
     await expect(drafts(page)).toHaveCount(0);
     // Escape closes the picker, choosing nothing.
     await menu(page, null, 'pick-open');
@@ -164,7 +153,7 @@ test('the drafts folder is chosen with the folder picker, which can make a new f
 });
 
 test('shows a change made on disk, in a folder that is open', async ({ page }) => {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     await openFolder(page, dir);
     await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);
     fs.appendFileSync(path.join(dir, 'Beliefs.ul'), '\nsaved_in_an_editor : \\X. lies X => wrong X;\n');

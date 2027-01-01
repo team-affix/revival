@@ -127,7 +127,6 @@ export function createCompare({ app, state, data }: MapContext): Pop {
     return {
         html(name) {
             const everywhere = data.modules().find((m) => m.name === name)?.holders ?? [];
-            for (const h of everywhere) void packages.getMissing(h.pkg); // looking at it gets what it lacks
             const inUse = new Set(session.open.flatMap((r) => session.treeOf(r)));
             const first = [...new Set([session.mine, ...session.open, ...inUse])].filter(Boolean);
             const facts = everywhere.map((h) => factsOf(h.pkg, name));

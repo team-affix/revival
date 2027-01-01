@@ -1,2 +1,0 @@
-# A Kantian belief: lying is always wrong, whatever its consequences.
-lying_is_wrong : \X. lies X => wrong X;

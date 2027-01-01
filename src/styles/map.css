@@ -1,3 +1,7 @@
+/* A glow in a colour no package has: not pinned. */
+:root {
+    --halo: light-dark(#e88b00, #ffbe3d);
+}
 /* The map: a graph of circles that open where they are, and the arrows between them. src/map/graph.ts draws it. */
 #mapcanvas {
     display: flex;
@@ -62,6 +66,29 @@
     border-radius: 99px;
     pointer-events: none;
 }
+.lg-halo {
+    fill: none;
+    stroke: var(--halo);
+    stroke-width: 7;
+    opacity: 0.75;
+    filter: blur(1.5px);
+}
+.lg-away {
+    fill: none;
+    stroke: var(--soft);
+    stroke-width: 2;
+    stroke-dasharray: 2 2.5;
+}
+.legend .lg-away + text {
+    fill: var(--soft);
+}
+.legend [data-says='unavailable'] .lg-away {
+    stroke: var(--bad);
+}
+.legend [data-says='unavailable'] text {
+    fill: var(--bad);
+}
+.legend [data-says][hidden],
 .map-legend[hidden] {
     display: none;
 }
@@ -116,6 +143,23 @@
     stroke: color-mix(in srgb, var(--c) 80%, transparent);
     stroke-width: 1.6;
     stroke-dasharray: 6 5;
+}
+/* Not pinned: it glows, open or closed */
+.map-halo {
+    fill: none;
+    stroke: var(--halo);
+    stroke-width: 8;
+    opacity: 0.85;
+    filter: blur(5px);
+    vector-effect: non-scaling-stroke;
+}
+.map-halo.dim {
+    opacity: 0.3;
+}
+.map-box.unpinned.a-package:not(.open) > .map-head .map-count {
+    box-shadow:
+        0 0 0 2.5px var(--halo),
+        0 0 20px 7px color-mix(in srgb, var(--halo) 70%, transparent);
 }
 .map-blob.sel {
     stroke: var(--ink);
@@ -201,7 +245,7 @@
     outline-offset: 4px;
 }
 .map-box.current.a-package:not(.open) .map-count {
-    box-shadow: 0 0 26px color-mix(in srgb, var(--c) 65%, transparent);
+    outline-width: 4px;
 }
 .map-box.a-package:not(.open) .map-count {
     font-variant-numeric: tabular-nums;
@@ -215,6 +259,22 @@
 }
 .map-box.unread.a-package:not(.open) > .map-head .map-count {
     border-style: dotted;
+}
+/* Nothing is known of it but its CID */
+.map-box.away.a-package:not(.open) > .map-head .map-count {
+    border: 2.5px dotted var(--soft);
+    background: var(--bg);
+    color: var(--soft);
+}
+.map-box.unavailable.a-package:not(.open) > .map-head .map-count {
+    border-color: var(--bad);
+    color: var(--bad);
+}
+.map-box.unavailable > .map-head .map-who small {
+    color: var(--bad);
+}
+.map-box.unavailable > .map-head .map-who small:first-of-type {
+    font-weight: 700;
 }
 .map-box.broken.a-package:not(.open) > .map-head .map-count {
     background: var(--bad);
@@ -472,13 +532,4 @@
             opacity: 0;
         }
     }
-}
-/* Over the map. */
-#maphead {
-    justify-content: flex-start;
-    padding-bottom: 10px;
-}
-#maphead button:disabled {
-    opacity: 0.45;
-    cursor: default;
 }

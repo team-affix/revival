@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { clickTheorem, expect, fresh, menu, openFolder, rightClick, sampleInHome } from './fixtures';
+import { clickTheorem, expect, fresh, menu, openFolder, rightClick, draftInHome } from './fixtures';
 
 // What is typed in a form for a theorem or a module: put away and found again, and saved to a file that changed.
 
-/** Opens a copy of the sample my-beliefs, on its own: its Beliefs.ul. */
+/** Opens a copy of the draft my-beliefs, on its own: its Beliefs.ul. */
 async function openBeliefs(page: Page): Promise<string> {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     await openFolder(page, dir);
     await expect(page.locator('#maplist .ml-row.cur')).toHaveText(/my-beliefs\s*6/);
     return path.join(dir, 'Beliefs.ul');

@@ -6,17 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer, preview } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { readManifest } from '@team-affix/dpm';
 import { serverHost } from '../src/host';
 import { WriteConflict } from '../src/model/packages';
-// @ts-expect-error a script, without types
-import * as script from '../scripts/kubo.mjs';
-
-const { hasKubo, startKubo } = script as {
-    hasKubo(): boolean;
-    startKubo(): Promise<{ api: string; ipfs(...args: string[]): string; stop(): Promise<void> }>;
-};
-
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'revival-http-'));
 const draft = path.join(home, 'draft');
 fs.mkdirSync(draft);
@@ -62,10 +53,10 @@ const once = () => {
     return { promise, happened };
 };
 
-/** A package that ships with Revival. */
-const SAMPLE = 'bafybeife2zbnfe6u7wwbobedcg7xzrhbtov7fjxmgkvqpkxjwiipzrtxga';
+/** A package in test/fixtures/. */
+const FIXTURE = 'bafybeife2zbnfe6u7wwbobedcg7xzrhbtov7fjxmgkvqpkxjwiipzrtxga';
 /** A package that is nowhere. */
-const OTHER = SAMPLE.replace('ife2z', 'ife2y');
+const OTHER = FIXTURE.replace('ife2z', 'ife2y');
 
 describe("the page's side", () => {
     it('gives up on a request when asked to, with the reason it was given', async () => {
@@ -74,7 +65,7 @@ describe("the page's side", () => {
             stop.abort(new Error('changed my mind'));
             return Promise.reject(signal!.reason as Error);
         });
-        const e = await serverHost.pin(SAMPLE, stop.signal).catch((e: unknown) => e);
+        const e = await serverHost.pin(FIXTURE, stop.signal).catch((e: unknown) => e);
         vi.unstubAllGlobals();
         expect(e).toEqual(new Error('changed my mind'));
     });
@@ -217,18 +208,18 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
         }
         const [, gateway] = others()[0]!;
         const routes = ['ping', 'node', 'get', 'pin', 'unpin', 'create', 'deps', 'pack', 'unpack', 'rebase'];
-        for (const route of [...routes, 'open', 'samples', 'mkdir', 'drafts', 'no-such-route'])
-            expect((await post(route, { cid: SAMPLE }, gateway)).status, route).toBe(403);
+        for (const route of [...routes, 'open', 'mkdir', 'drafts', 'no-such-route'])
+            expect((await post(route, { cid: FIXTURE }, gateway)).status, route).toBe(403);
         expect(fs.readFileSync(module, 'utf8')).toBe('a : p;\n');
     });
 
     it.each([
         ['node', {}],
-        ['get', { cid: OTHER }],
-        ['pin', { cid: SAMPLE }],
-        ['unpin', { cid: SAMPLE }],
-        ['create', { area: home, name: 'never', deps: [SAMPLE] }],
-        ['rebase', { root: SAMPLE, from: OTHER, to: SAMPLE }],
+        ['get', { cids: [OTHER] }],
+        ['pin', { cid: FIXTURE }],
+        ['unpin', { cid: FIXTURE }],
+        ['create', { area: home, name: 'never', deps: [FIXTURE] }],
+        ['rebase', { root: FIXTURE, from: OTHER, to: FIXTURE }],
     ])('asks the node no more once the page gives up on a request: %s', async (route, q) => {
         // A node that takes every request and never answers.
         let waiting = 0;
@@ -253,37 +244,6 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
         node.close();
         expect(fs.existsSync(path.join(home, 'never'))).toBe(false);
     });
-
-    it.runIf(hasKubo())(
-        'pins a package that ships with Revival, with what it depends on, and unpins it',
-        async () => {
-            const real = await startKubo();
-            vi.stubEnv('DPM_KUBO_API', real.api);
-            try {
-                const { deps } = readManifest('samples/sets/my-beliefs');
-                const cid = deps.find((d) => readManifest(`samples/sets/my-beliefs/deps/${d}`).deps.length)!;
-                const under = [...readManifest(`samples/sets/my-beliefs/deps/${cid}`).deps];
-                // It grows as it goes.
-                for (const u of under)
-                    for (const d of readManifest(`samples/sets/my-beliefs/deps/${u}`).deps)
-                        if (!under.includes(d)) under.push(d);
-                const said = await post('pin', { cid });
-                expect((JSON.parse(said.body) as string[]).sort()).toEqual([cid, ...under].sort());
-                const pinned = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n');
-                const pins = () =>
-                    pinned()
-                        .filter((c) => [cid, ...under].includes(c))
-                        .sort();
-                expect(pins()).toEqual([cid, ...under].sort());
-                expect((await post('unpin', { cid })).status).toBe(200);
-                expect(pins()).toEqual([...under].sort());
-            } finally {
-                vi.stubEnv('DPM_KUBO_API', 'http://127.0.0.1:9');
-                await real.stop();
-            }
-        },
-        30_000,
-    );
 
     it('never tells a browser that another page may read its answers', async () => {
         for (const [who, headers] of others()) {

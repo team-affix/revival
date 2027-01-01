@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Page, test } from '@playwright/test';
-import { chooseArea, expect, inHome, menu, rightClick, sampleInHome, showList } from './fixtures';
+import { chooseArea, expect, inHome, menu, rightClick, draftInHome, showList } from './fixtures';
 
 /** Starts Revival with this drafts folder, chosen before, and these drafts opened before. */
 async function launch(page: Page, area: string, before: string[] = []) {
@@ -16,17 +16,17 @@ async function launch(page: Page, area: string, before: string[] = []) {
     await page.reload();
     await expect(page.locator('#map .a-package.draft').first()).toBeVisible();
 }
-/** A drafts folder with copies of these samples in it. */
+/** A drafts folder with copies of these drafts in it. */
 function area(...names: string[]) {
     const dir = inHome('area');
-    for (const n of names) fs.cpSync(path.resolve('samples/sets', n), path.join(dir, n), { recursive: true });
+    for (const n of names) fs.cpSync(path.resolve('test/fixtures/drafts', n), path.join(dir, n), { recursive: true });
     return dir;
 }
 const box = (page: Page, name: string) => page.locator(`#map .a-package[data-key="p:${name}"]`);
 
 test('opens on the map, with every draft and package closed, and only reads', async ({ page }) => {
     const dir = area('my-beliefs', 'kant-vs-mill');
-    const elsewhere = sampleInHome('my-beliefs');
+    const elsewhere = draftInHome('my-beliefs');
     const asked = new Set<string>();
     page.on('request', (r) => {
         const { pathname } = new URL(r.url());
@@ -38,7 +38,7 @@ test('opens on the map, with every draft and package closed, and only reads', as
     await expect(page.locator('#map .map-box.open')).toHaveCount(0);
     await expect(page.locator('#start')).toBeHidden();
     await page.waitForTimeout(500);
-    expect([...asked].filter((a) => !['open', 'drafts', 'node', 'ping', 'events'].includes(a))).toEqual([]);
+    expect([...asked].filter((a) => !['open', 'drafts', 'node', 'ping', 'events', 'get'].includes(a))).toEqual([]);
 });
 
 test('one draft alone is opened', async ({ page }) => {
@@ -71,13 +71,13 @@ test('a draft shows while its folder is there, and says why it does not load', a
     await broken.locator('.map-face').first().click();
     await pop.locator('[data-act="open-draft"]').click();
     await expect(broken).toHaveClass(/open/);
-    fs.cpSync(path.resolve('samples/sets/my-beliefs'), gone, { recursive: true });
+    fs.cpSync(path.resolve('test/fixtures/drafts/my-beliefs'), gone, { recursive: true });
     await page.reload();
     await expect(box(page, 'moved-away')).toBeVisible();
 });
 
 test('a draft closed in an earlier Revival shows again', async ({ page }) => {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     await page.goto('/');
     await page.evaluate((p) => localStorage.setItem('revival.opened', JSON.stringify([{ path: p, off: true }])), dir);
     await page.reload();

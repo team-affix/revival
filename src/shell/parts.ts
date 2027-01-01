@@ -37,7 +37,7 @@ export function createParts(session: Session, data: PackagesData) {
     /** A package to click, in a side panel: its short CID (or folder name), and the modules it holds. */
     const pkgChip = (n: string) =>
         !known(n)
-            ? `<span class="chip missing" title="${esc(n)}">${esc(shortCid(n))} (missing)</span>`
+            ? `<button type="button" class="chip missing" data-act="pkg-of" data-pkg="${esc(n)}" title="${esc(n)}">${esc(shortCid(n))} ${data.stateOf(n).k === 'fetching' ? 'Fetching' : 'Unavailable'}</button>`
             : `<button type="button" class="chip" data-act="pkg-of" data-pkg="${esc(n)}" title="${esc(isLocal(n) ? n : cidOf(n))}: ${esc(holds(n, 99))}">${dot(n)}${esc(titleOf(n))}</button>`;
     /** Why some of a published package isn't shown, if so. */
     const unread = (n: string): string => readLine(data.readState(n), n);

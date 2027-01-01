@@ -1,4 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test';
+// @ts-expect-error a script, without types
+import { hasKubo } from '../scripts/kubo.mjs';
+import { openDrafts, ownRevival } from './fixtures';
 
 // The map itself, on the one page: its boxes open where they are, and what is picked stands out.
 
@@ -8,8 +11,7 @@ const test = base.extend({
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('/');
         await expect(page.locator('#map .map-world')).toBeAttached();
-        // The samples, whichever part of the page has the button for them.
-        await act(page, { act: 'open-samples' });
+        await openDrafts(page);
         await expect(box(page, 'p:my-beliefs')).toBeVisible();
         await expect(box(page, 'p:kant-vs-mill')).toBeVisible();
         await use(page);
@@ -21,7 +23,7 @@ const act = (page: Page, data: Record<string, string>) =>
     page.evaluate((data) => {
         const b = document.createElement('button');
         Object.assign(b.dataset, data);
-        document.querySelector('#maphead')!.append(b);
+        document.body.append(b);
         b.click();
         b.remove();
     }, data);
@@ -29,7 +31,7 @@ const box = (page: Page, key: string) => page.locator(`#map .map-box[data-key="$
 const theorem = (page: Page, name: string) => page.locator(`#map .map-th[data-box="t:my-beliefs::${name}"]`);
 const toggle = (page: Page, key: string) => box(page, key).locator('> .map-head .map-toggle');
 const face = (page: Page, key: string) => box(page, key).locator('> .map-head .map-face');
-const closeAll = (page: Page) => page.locator('#maphead [data-act="close-all"]').click();
+const closeAll = (page: Page) => act(page, { act: 'collapse-all' });
 /** Where every package is, on the screen. */
 const places = (page: Page) =>
     page.locator('#map .a-package').evaluateAll((els) =>
@@ -173,9 +175,7 @@ test('a circle goes where it is dragged, what is linked to it comes along, and i
     await expect(page.locator('#map .sel')).toHaveCount(0);
 
     await page.reload();
-    await act(page, { act: 'open-samples' });
     await expect(box(page, 'p:my-beliefs')).toBeVisible();
-    await closeAll(page);
     await expect.poll(() => spotOf('p:my-beliefs')).toEqual({ x: Math.round(now.x), y: Math.round(now.y) });
 });
 
@@ -289,7 +289,7 @@ test('the pointer on a theorem says what it means, and the legend what its mark 
     await page.mouse.move(0, 0);
     await expect(page.locator('#tip')).toBeHidden();
     await closeAll(page);
-    await expect(page.locator('#map .map-legend')).toBeHidden();
+    await expect(page.locator('#map .map-legend').getByText('Axiom')).toBeHidden();
 });
 
 test('on a phone, what is picked is above its pop-up', async ({ page }) => {
@@ -304,4 +304,75 @@ test('on a phone, what is picked is above its pop-up', async ({ page }) => {
             return r.y > 0 && r.y + r.height <= top;
         })
         .toBe(true);
+});
+
+base(
+    'a package that is not pinned glows, and still does once nobody has it, as a circle that says so',
+    async ({ page }) => {
+        base.skip(!hasKubo(), 'needs Kubo');
+        const own = await ownRevival();
+        try {
+            const core = await own.pack({ 'Core.ul': 'a : p x;\n' }, [], false);
+            const top = await own.pack({ 'Top.ul': 'import Core;\nb : p y;\n' }, [core]);
+            await page.goto(own.url);
+            const [c, t] = [box(page, `p:${core}`), box(page, `p:${top}`)];
+            const count = c.locator('.map-count');
+            await expect(count).toHaveText('1');
+            // A glow, and none round what is pinned.
+            await expect(count).toHaveCSS('box-shadow', /px/);
+            await expect(t.locator('.map-count')).toHaveCSS('box-shadow', 'none');
+            const legend = page.locator('#map .map-legend');
+            await expect(legend.getByText('Not pinned')).toBeVisible();
+            await expect(legend.getByText('Unavailable')).toBeHidden();
+            await toggle(page, `p:${core}`).click();
+            await expect(page.locator('#map .map-halo:not([r="0"])')).toHaveCount(1);
+
+            own.remove(core);
+            await page.reload();
+            await expect(count).toHaveText('?', { timeout: 20_000 });
+            await expect(count).toHaveCSS('box-shadow', /px/);
+            await expect(face(page, `p:${core}`)).toContainText('could not be located');
+            await expect(toggle(page, `p:${core}`)).toHaveCount(0);
+            await expect(t).toContainText('is unavailable');
+            await expect(legend.getByText('Unavailable')).toBeVisible();
+            await expect(page.locator('#map .map-line.box:not(.dim):not(.hl)')).toHaveAttribute('d', /^M/);
+            await face(page, `p:${core}`).dblclick();
+            await expect(c).not.toHaveClass(/\bopen\b/);
+        } finally {
+            await own.stop();
+        }
+    },
+);
+
+base('what is opened leaves every name in the window, while there is room for the whole map', async ({ page }) => {
+    base.skip(!hasKubo(), 'needs Kubo');
+    const own = await ownRevival();
+    try {
+        const axioms = (n: number, of: string) =>
+            Array.from({ length: n }, (_, i) => `a${i} : ${of} x${i};\n`).join('');
+        const core = await own.pack({ 'Ethics/Core.ul': axioms(6, 'core') }, [], false);
+        const duty = await own.pack({ 'Ethics/Duty.ul': axioms(13, 'duty') }, [core]);
+        const logic = await own.pack({ 'Logic.ul': axioms(24, 'logic') }, [duty], false);
+        await own.pack({ 'Mill.ul': axioms(12, 'mill') }, [logic, duty]);
+        await own.pack({ 'Numbers.ul': axioms(17, 'numbers') }, [logic]);
+        own.remove(core); // "could not be located" is wider than its name
+        await page.goto(own.url);
+        await expect(page.locator('#map .a-package')).toHaveCount(5);
+        await expect(face(page, `p:${core}`)).toContainText('could not be located');
+        await toggle(page, `p:${logic}`).click();
+        await expect(box(page, `p:${logic}`)).toHaveClass(/\bopen\b/);
+        const cut = () =>
+            page.locator('#map').evaluate((map) => {
+                const w = map.getBoundingClientRect();
+                return Array.from(map.querySelectorAll('.a-package > .map-head .map-who > *'))
+                    .filter((e) => {
+                        const r = e.getBoundingClientRect();
+                        return r.left < w.left || r.right > w.right || r.top < w.top || r.bottom > w.bottom;
+                    })
+                    .map((e) => e.textContent);
+            });
+        await expect.poll(cut).toEqual([]);
+    } finally {
+        await own.stop();
+    }
 });

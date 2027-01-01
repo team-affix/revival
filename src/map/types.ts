@@ -1,7 +1,7 @@
 // What the window shows: every package, module and theorem on one map, as boxes inside boxes. What its parts tell each other.
 //
-// page.ts holds what is open and picked, and is the only one to change it. A part changes nothing itself: it calls an
-// action, and page.ts then draws every part again. Each part is made once, by its own file:
+// What is expanded and what is selected is held once, for the tree and the map alike: in state.ts, which page.ts alone
+// changes. A part keeps no copy, and changes nothing itself: it calls an action, and page.ts then draws every part again. Each part is made once, by its own file:
 //
 //   graph.ts    createMapGraph    the map, in #map                                Graph
 //   tree.ts     createMapTree     the left column, in #maplist                    Part
@@ -9,13 +9,13 @@
 //   compare.ts  createCompare     what a pick of one module everywhere says,      Pop
 //                                 in #mapside
 //
-// page.ts draws the map's head (#maphead: close all) and a phone's tabs (#tabs), and
-// shows a pop-up by asking the part that has it: a theorem's in #side, a module's in #mside, a package's or an open
+// page.ts draws a phone's tabs (#tabs), and shows a pop-up by asking the part that has it: a theorem's in #side, a module's in #mside, a package's or an open
 // draft's in #pside. Forms are where they always were: in #side and #pside.
 //
 // A button can call for an action by itself, wherever it is, with data-act and data-box or data-module: see acts in
 // page.ts. Others go to something with nav.go (src/shell/page.ts), which goes there on the map.
 import type { TheoremName } from '../model/modules';
+import type { PackageState } from '../model/packages';
 import type { ReadState } from '../packages/data';
 import type { App } from '../shell/page';
 
@@ -44,14 +44,26 @@ export type Picked = { k: 'one'; key: Key } | { k: 'everywhere'; module: string 
 /** What a phone shows, one at a time: elsewhere both are there. */
 export type Tab = 'tree' | 'map';
 
-/** What page.ts holds. Every part reads it; only the actions change it. */
+/** The tree's filter, and what was expanded and collapsed in the filtered tree: the map knows nothing of it. */
+export interface Filter {
+    readonly text: string;
+    readonly rows: ReadonlyMap<Key, boolean>;
+    /** Everything was collapsed since this was typed, but for what `rows` says. */
+    readonly collapsed: boolean;
+}
+
+/** What state.ts holds. Every part reads it; only the actions change it. */
 export interface MapState {
     readonly tab: Tab;
-    /** The packages and modules whose boxes are open, by key. A module's may be open in a package that is closed. */
+    /**
+     * The packages and modules that are expanded, by key, in the tree and on the map. A module may be, in a package that
+     * isn't. The tree asks rowExpanded (state.ts), which knows of the filter.
+     */
     readonly open: ReadonlySet<Key>;
     readonly picked: Picked | null;
     /** The other theorems picked with it (shift and a click, or a box drawn). */
     readonly also: readonly Key[];
+    readonly filter: Filter;
 }
 
 /** A theorem, in an open module. */
@@ -99,8 +111,14 @@ export interface PackageBox {
     current: boolean;
     /** Its column: the drafts' is 0, then how far from them it is, at most. Null when no open draft uses it. */
     depth: number | null;
-    /** The packages it depends on, of those on this computer. */
+    /** The packages it depends on: those on the map, the unavailable ones too. */
     deps: Key[];
+    /** Whether the node has it pinned. Undefined for a draft, and while no node says. */
+    pinned?: boolean | undefined;
+    /** Whether it is here. One that isn't has no modules, and can't be expanded. */
+    here: PackageState;
+    /** Of those it depends on, itself or through another, the ones that are unavailable: some may not be on the map. */
+    unavailable: Key[];
     count: number;
     open: boolean;
     /** All of them, by name, open or not, those nested in another too. */
@@ -136,14 +154,22 @@ export interface MapData {
 // ---------- What can be done ----------
 
 export interface MapActions {
-    /** Opens or closes a box. What was open inside it is open again when it is. */
-    toggle(key: Key, open?: boolean): void;
-    closeAll(): void;
-    /** Picks it where it is, and shows its pop-up. Null picks nothing. While a proof is written, a theorem goes in it. */
+    /**
+     * Expands or collapses it, in the tree and on the map. What was expanded in it is so again when it is. When what is
+     * selected is in what is collapsed, that is selected instead.
+     */
+    toggle(key: Key, expanded?: boolean): void;
+    /** The arrow of a row of the tree. As toggle, but while the tree is filtered it changes the filtered tree alone. */
+    toggleRow(key: Key, expanded: boolean): void;
+    /** Collapses everything, in the tree and on the map (data-act="collapse-all"). */
+    collapseAll(): void;
+    /** What is typed in the tree's filter. The map stays as it is. */
+    filter(text: string): void;
+    /** Selects it where it is on the map, which doesn't move, and shows its pop-up. Null selects nothing. While a proof is written, a theorem goes in it. */
     pick(what: Picked | null): void;
     /** Adds theorems to those picked; `on` false takes them out, and left out, it is each the other way round. */
     pickAlso(keys: Key[], on?: boolean): void;
-    /** Goes to it from anywhere: opens the boxes it is in, picks it, and brings it into view. */
+    /** Selects it from anywhere, such as a row of the tree: what it is in is expanded, and the map goes to it. */
     go(what: Picked): void;
     setTab(tab: Tab): void;
     /**

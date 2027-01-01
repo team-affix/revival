@@ -55,7 +55,8 @@ my-beliefs/
 └── deps/<cid>/…         the packages it depends on, installed by DPM
 ```
 
-Revival expects this layout: the package's own modules, and its dependencies in `deps/`. Each package's
+Revival reads the package's own modules and its manifest here, and never `deps/`: what it depends on comes from the
+IPFS node ([below](#where-packages-come-from)). Each package's
 manifest says what it depends on, which is how Revival draws the dependency tree.
 
 A new package has no modules: you add them, and name them as you like. Revival keeps `unilog.json`'s `check`
@@ -64,7 +65,7 @@ list in step with the modules you add and delete, for the `unilog` command.
 ### What you believe
 
 **Everything in the package you have open, and in everything it depends on: every axiom and every theorem in
-every Unilog file in the package folder, `deps/` included.** There is no other kind of belief. Hidden
+every Unilog file in the package and in the packages it depends on.** There is no other kind of belief. Hidden
 folders, such as `.git`, are skipped.
 
 Two reasons settle it:
@@ -184,7 +185,7 @@ modules in them ([below](#modules)) and the theorems in those. On a phone they a
 **Little at first, and where you are looking.** Revival shows only what it is asked for, and shows it where the
 click was. There is no side panel: the map has the window, but for the tree. A click on a theorem, a module or a package, in
 the tree or on the map, opens a **pop-up beside it**, which says what it is, in a line or two, with what can be
-done with it (**Open it**, **Edit**, **Pack**), and **More** has the rest. For a theorem, the pop-up
+done with it (**Expand**, **Edit**, **Pack**), and **More** has the rest. For a theorem, the pop-up
 says it in a plain sentence, then shows its proposition, its proof (for an inference) and its name, exactly as Unilog has them; More has the
 proposition laid out, the proof step by step, its description, where it is, what it rests on and what uses it.
 Unilog's syntax is drawn exactly as typed: `=>` is two characters, never a font's arrow. **Several theorems at
@@ -202,7 +203,11 @@ the bottom of the screen. Its ×, Escape, or a click on the map's background put
 same pop-up, beside the button that opened them (or where the pop-up was, for **Edit**), and stay where they
 opened while you write. **The tree is for viewing only:** under the logo, a filter, then every draft and
 package, the modules in each and the theorems in those, each opened and closed where it is. The filter matches packages
-(by CID), modules and theorems, and shows what matches with what it is in opened. **Right-click** a place, in the tree or on the map, for what can be done there: **Create theorem under this** and
+(by CID), modules and theorems, and shows what matches with what it is in expanded. A click on a row selects it, and nothing else; a click on its arrow expands or
+collapses it, and nothing else. **What is selected and what is expanded is one thing for the tree and the map**, so neither can say
+otherwise than the other: selecting something expands what it is in, and collapsing what the selection is in selects what was collapsed.
+**Collapse all** is over the tree, and collapses both. In a filtered tree the arrows change that tree alone: the map stays as it is, and
+so does what is expanded once the filter is empty. **Right-click** a place, in the tree or on the map, for what can be done there: **Create theorem under this** and
 **Create module under this** on a draft's module, and the second on a draft, as a theorem needs a module. What is packed
 can't be changed, so it has neither. A long press, the Menu key and Shift+F10 do the same. There are no hints under the map. A thin footer says one thing: whether the IPFS node the `dpm` command
 talks to answers, and where it is, checked every few seconds. The sketch above is older, and fuller than this.
@@ -218,10 +223,12 @@ talks to answers, and where it is, checked every few seconds. The sketch above i
   - **A package** is a box, and a package is drawn once, however many others depend on it: its ID is its CID. An open
     draft is a box too, with its folder's name. No package's box is ever inside another's.
   - **Its modules** are boxes inside it, and **their theorems** are inside those. A closed box says how much it holds.
-    It opens where it is, and only what it then covers moves. **Close all** closes every box.
+    It opens where it is, and only what it then covers moves.
   - **Lines go from what depends to what it depends on**, and join at the box that is closed: between packages, until
     modules are open, and between theorems once both their boxes are.
   - **It starts with everything, closed:** every draft Revival knows, and every package there is.
+  - **Not pinned** shows as a glowing halo round a package, with a sign in the tree. A dependency of a draft or of a pinned
+    package that isn't here has its place too: it says **Fetching**, or **Unavailable** and why, and lines go to it.
   - **Selecting** a theorem, a module or a package lights up what it rests on and what uses it, and fades the rest.
     Pointing at a theorem says it in words.
   - **One module in several packages.** From its pop-up, each package that holds it is lit up, and a
@@ -421,7 +428,7 @@ no axioms: it is true by logic alone, whatever anyone believes. So adding it ado
 import and no dependency, and is one theorem on the map, with no lines. Having a proof by contradiction is not
 believing its antecedents: it only says that all of them together force `false`. With one premise it is *not
 A1*. This is constructive: it is not a proof of "the opposite" of each belief, which would need excluded middle.
-For the sample's Kant-versus-Mill clash, it is
+For a clash of Kant and Mill, it is
 
 ```
 # These 5 beliefs can't all be true: together they prove false (Debate.Clash.clash, in kant-vs-mill).
@@ -466,17 +473,17 @@ Every module on this computer is in the tree and on the map, in the package that
 
 Revival finds what an import names the way Unilog does: in the importing package, then in the packages it
 depends on. Selecting a module shows its package (with its full CID), its file, its axioms and inferences, what
-it imports and what imports it, each a link, and **Open it**, which shows its theorems.
+it imports and what imports it, each a link, and **Expand**, which shows its theorems.
 
-- **What isn't here.** Looking at a module gets what it needs and this computer lacks, through your IPFS node. Until
-  then Revival says what is missing and why (`Missing dependency …keg7v3mu: IPFS node doesn't have it`), never that it has no theorems.
+- **What isn't here.** A module that needs an unavailable package says which, and why (`Unavailable: could not be located`), never that
+  it has no theorems.
 - **Deleting.** A draft's module can be deleted, with its file and the theorems in it, once Revival is told twice, unless
   another module imports it.
 - **Where the `unilog` command looks.** Revival finds a draft's modules from its top folder, as anything that depends on
   the package will. When the "roots" in the draft's `unilog.json` make the command look elsewhere, the map says so.
 
 This is where packages and modules part ways. A package can depend on a package that none of its modules
-imports: in the samples, the package holding `Ethics.Kant` depends on the one holding `Ethics.Core`, but
+imports: one holding `Ethics.Kant` depends on the one holding `Ethics.Core`, but
 `Ethics.Kant` imports nothing: the line is between the packages, and none goes from the module.
 
 ### Packages
@@ -505,20 +512,19 @@ Each package is on the map and in the tree, which both have every one of them.
 
 Revival opens on the map, with every draft it knows (those in your drafts folder, and those opened before) and every
 package pinned in your IPFS node, each a closed box. One draft alone is opened. The drafts show as soon as they are read, and
-the packages join them, moving nothing, when the node answers. Starting only reads: nothing is fetched, pinned or
-written. A draft whose folder is there but doesn't load is on the map too, saying why. One whose folder is
+the packages join them, moving nothing, when the node answers. Starting writes nothing and pins nothing; what the
+drafts and the pinned packages depend on is fetched ([below](#where-packages-come-from)). A draft whose folder is there but doesn't load is on the map too, saying why. One whose folder is
 gone isn't, and is there again at the next start once the folder is back.
 
 Every draft on the map can be used at once. **Create theorem under this**, on one of its modules, is all it takes.
 Nothing takes a draft off the map: to be rid of one, delete or move its folder.
 
-With nothing at all to put on the map, there is a first screen instead: one sentence on what Revival is for, **New draft**, **Open a draft folder…** and **Open the samples**, and the packages pinned in your IPFS node, or why none show.
+With nothing at all to put on the map, there is a first screen instead: one sentence on what Revival is for, **New draft** and **Open a draft folder…**, and the packages pinned in your IPFS node, or why none show.
 A right-click where there is nothing, in the tree or on the map, offers these at any time:
 
 - **Open a draft folder…:** a draft on disk, chosen in the folder picker, which marks each draft folder. Further packages open beside it,
   each in a box of its own ([above](#drafts-side-by-side)).
 - **New draft:** a new package folder, made in your drafts folder ([below](#drafts-and-packages-made-from-packages)).
-- **Open the samples.**
 
 To work from a package by CID, choose it in the tree (paste the CID in the search to get one that isn't
 here) and **Unpack**.
@@ -548,12 +554,23 @@ which has no CID until it is packed. Every open set has one, drawn as a box on t
 - **Pack** reads the draft again, refuses it if it doesn't check, and runs `dpm pack` on it: its package goes into your
   IPFS node, pinned, with its CID, and other drafts can depend on it. The draft stays open, as it was, to keep
   working in, and its panel says what it was packed as until it changes.
-- **Looking at a package** (its panel, or its theorems) gets what it depends on and this computer lacks, through your
-  IPFS node, as `dpm install` would: `dpm pack` pins a package, not what it depends on. Nothing is pinned. If something
-  can't be had, Revival says which dependency is missing, and why.
 - **Unpack**, on any package (the tree has those pinned in your node, even with no drafts), makes a new folder in your drafts folder with the package's files (`dpm unpack <cid>`, in the
   empty folder, then `dpm install`). Change it and pack it: a new package, made from the old one, which stays as
   it is. This is how a package is "edited": nothing published ever changes.
+
+### Where packages come from
+
+**Packages only ever come from the IPFS node.** A draft is read from its folder: its own files, and the CIDs in its `dpm.json`.
+What those CIDs hold, Revival asks the node. It never reads a `deps/` folder, which could hold anything: `dpm install` fills it,
+for the `unilog` command. What a CID holds never changes, so Revival keeps what the node gave while it runs; what is in the node,
+and what is pinned, it asks each time.
+
+- **Fetched by itself.** `dpm pack` pins a package, not what it depends on. So Revival fetches what every draft and every
+  pinned package depends on, all the way down, unless the node has it: as it starts, and when a package is pinned, a
+  draft's dependencies change or the node comes back. Nothing is pinned, and nothing waits for it: the map fills in as
+  packages arrive. Selecting, expanding and comparing fetch nothing.
+- **Unavailable.** What nobody gives in time is unavailable: it could not be located. **Try again**, in its pop-up, looks again.
+  With no node, every package is unavailable, and drafts can still be read and written.
 
 ### Rebasing
 
@@ -603,12 +620,12 @@ online. Revival then shows the new CID.
 Revival uses DPM's library, and the Kubo node the `dpm` command talks to (`dpm node`), for: making a draft with
 dependencies and setting a draft's dependencies (`dpm install`), packing (`dpm pack`), starting a draft from a
 package (`dpm unpack`), listing the DPM packages pinned in the node, and rebasing, which is all of these
-with a Unilog check before each pack. Everything else reads the files directly, which is why most of Revival
-works without DPM or Kubo:
+with a Unilog check before each pack. Everything else reads the files directly, which is why drafts can be
+read and written without Kubo:
 
 | Works with only the files | Needs DPM and a running Kubo |
 |---|---|
-| Viewing, search, the dependency tree, stances, creating theorems and modules, a new draft with no dependencies, conflicts, what follows, changing your mind about your own statements | Packing, drafts made from packages, setting dependencies, rebasing, packages pinned on this computer |
+| Drafts, as far as they use no package: viewing, search, creating theorems and modules, a new draft with no dependencies | What any package holds, and so whatever in a draft uses one; packing, drafts made from packages, setting dependencies, rebasing, packages pinned on this computer |
 
 The four calls sit behind one small interface. If people later want another package manager, the commands
 Revival runs for each can be made configurable.
@@ -681,7 +698,7 @@ Not in version 1. When it comes:
 
 - Loading a project from a `SourceProvider` as a library (mostly there: `Workspace` and the commands are
   exported), with each declaration's proposition, source positions, `rests-on` and exact comparison.
-- Loading **every** `.ul` file in a package and its `deps/`, not only those reached by imports, since all of
+- Loading **every** `.ul` file in a package and what it depends on, not only those reached by imports, since all of
   it is believed. Today `unilog check` follows imports from the modules it is told to check. A file
   outside every root in `unilog.json` can't be loaded as a module, so Revival must point it out.
 - For **Agree with the argument**: copying an argument with its premises into another module, renaming what
@@ -715,7 +732,7 @@ Each step can be used on its own:
 
 Steps 1 and 3 are built, and most of step 5: drafts, dependencies, packing, drafts made from packages, the
 packages pinned in your node, and rebasing. In the browser for now: the app in this repository (see [the README](../../README.md)),
-with sample packages and the real Unilog checker. It began as a prototype in the Unilog repository.
+with the real Unilog checker. It began as a prototype in the Unilog repository.
 
 ## Open questions
 

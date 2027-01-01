@@ -146,18 +146,20 @@ test('the pop-ups stand beside their own theorems, cover none of one another, an
         const gap = Math.min(Math.abs(p.x - (node.x + node.width)), Math.abs(p.x + p.width - node.x));
         expect(gap, n).toBeLessThan(40);
     }
-    // Pan the graph, down, where there is room for them all: every pop-up moves with it.
+    // Pan the graph, up or down, wherever there is room for them all: every pop-up moves with it.
     const before = await boxes();
     const stage = (await page.locator('#map').boundingBox())!;
-    await page.mouse.move(stage.x + 20, stage.y + stage.height - 60);
+    const down = Math.min(...Object.values(before).map((b) => b.y)) - stage.y < 60 ? 40 : -40;
+    await page.mouse.move(stage.x + 20, stage.y + stage.height - 100);
     await page.mouse.down();
-    await page.mouse.move(stage.x + 60, stage.y + stage.height - 20, { steps: 8 });
+    await page.mouse.move(stage.x + 60, stage.y + stage.height - 100 + down, { steps: 8 });
     await page.mouse.up();
     await expect
         .poll(async () => {
             const after = await boxes();
             return Object.keys(before).every(
-                (n) => Math.abs(after[n]!.x - before[n]!.x - 40) <= 1 && Math.abs(after[n]!.y - before[n]!.y - 40) <= 1,
+                (n) =>
+                    Math.abs(after[n]!.x - before[n]!.x - 40) <= 1 && Math.abs(after[n]!.y - before[n]!.y - down) <= 1,
             );
         })
         .toBe(true);

@@ -13,7 +13,7 @@ function having(packages: Package[], drafts: [string, string[], Files][] = []) {
     session.node = { api: 'x', packages } as NodeStatus;
     session.addPackages(packages);
     for (const [name, deps, files] of drafts)
-        session.work(session.takeIn({ folder: { name, path: `/${name}`, deps, files }, packages: [] }));
+        session.work(session.takeIn({ folder: { name, path: `/${name}`, deps, files } }));
     const state = createState();
     return { session, state, search: createSearch(session), data: createTheoremsData(session, state) };
 }

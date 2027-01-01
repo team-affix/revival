@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, fresh, menu, openFolder, rightClick, sampleInHome, test } from './fixtures';
+import { expect, fresh, menu, openFolder, rightClick, draftInHome, test } from './fixtures';
 
 // What a right-click shows, in the left column and on the map (src/map/menu.ts).
 
@@ -34,7 +34,7 @@ test('what is in a package has no Create in its menu', async ({ page }) => {
 });
 
 fresh('a module is created under another, and a theorem under that', async ({ page }) => {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     await openFolder(page, dir);
     await menu(page, 'm:my-beliefs::Beliefs', 'create-module');
     await expect(page.locator('#form h2')).toHaveText('Create module under Beliefs');
@@ -58,7 +58,7 @@ test('the menu works with the keyboard, and goes when something else is pressed'
     await page.keyboard.press('Enter');
     await expect(page.locator('#m-name')).toBeFocused();
     await rightClick(page, null);
-    await expect(page.locator(items)).toHaveText(['New draft', 'Open a draft folder…', 'Open the samples']);
+    await expect(page.locator(items)).toHaveText(['New draft', 'Open a draft folder…']);
     await page.locator('#m-name').click();
     await expect(page.locator('#menu')).toHaveCount(0);
 });

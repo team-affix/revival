@@ -10,7 +10,6 @@ code.cid b {
 .chip.missing {
     color: var(--soft);
     border-style: dashed;
-    cursor: default;
 }
 /* The pop-up: what was clicked, beside it, with what can be done with it. It also holds the forms. Revival
    places it (src/shell/popups.ts: place); it is hidden while it has nothing in it. */
@@ -92,6 +91,14 @@ code.cid b {
     border: 2px dashed var(--soft);
     color: var(--soft);
 }
+.badge.unpinned {
+    border: 2px solid var(--halo);
+    color: var(--ink);
+}
+.badge.bad {
+    border: 2px dotted var(--bad);
+    color: var(--bad);
+}
 .badge.root {
     background: var(--accent);
     color: var(--on);
@@ -159,6 +166,9 @@ dl.facts {
     gap: 4px 12px;
     font-size: 14px;
     margin: 0 0 12px;
+}
+.btn-row + dl.facts {
+    margin-top: 12px;
 }
 dl.facts dt {
     color: var(--soft);

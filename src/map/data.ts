@@ -1,6 +1,7 @@
 // What the map shows, worked out from the packages: no drawing. What a package holds, how much and what it imports
 // are read from its files alone; only the modules whose boxes are open have their theorems loaded.
 import { modulesAbove, outline, resolveImport } from '../model/modules';
+import { type AbsentPackage, shortCid } from '../model/packages';
 import { moduleOfPath, type Theorem } from '../model/source';
 import type { PackagesData } from '../packages/data';
 import { pkgOf, type Load, type Session } from '../session/session';
@@ -17,12 +18,15 @@ import {
     thmKey,
 } from './types';
 
+/** What the map asks about packages. */
+type PackagesAsked = Pick<PackagesData, 'absent' | 'lacking' | 'pinnedOf' | 'readState' | 'stateOf'>;
+
 export function createMapData(
     session: Session,
-    { lacking, readState }: Pick<PackagesData, 'lacking' | 'readState'>,
+    { absent, lacking, pinnedOf, readState, stateOf }: PackagesAsked,
     state: MapState,
 ) {
-    const { browseLoad, colorOf, depsOf, filesOf, holderOf, isLocal, loadOf, modulesOf, titleOf, treeOf } = session;
+    const { browseLoad, colorOf, filesOf, holderOf, isLocal, loadOf, modulesOf, titleOf, treeOf } = session;
 
     /** A package's theorems, as the open drafts that hold it show them, the one worked in first; or else on its own. */
     const loadWith = (pkg: string): Load => holderOf(pkg) ?? browseLoad(pkg);
@@ -36,13 +40,18 @@ export function createMapData(
     };
     const published = () => session.packages.map((p) => p.cid);
 
+    /** What a draft or a pinned package depends on that isn't here, by CID: it is on the map all the same. */
+    const away = () => (gone ??= new Map(absent().map((a) => [a.cid, a])));
+    let gone: Map<string, AbsentPackage> | null = null;
+    const onMapDeps = (n: string) => session.wants(n).filter((c) => session.known(c) || away().has(c));
+
     /** How far each package is from the open drafts, at most: they are 0. */
     function depths(): Map<string, number> {
         const depth = new Map<string, number>();
         const walk = (n: string, d: number) => {
             if ((depth.get(n) ?? -1) >= d) return;
             depth.set(n, d);
-            for (const c of depsOf(n)) walk(c, d + 1);
+            if (session.known(n)) for (const c of onMapDeps(n)) walk(c, d + 1);
         };
         for (const r of session.open) walk(r, 0);
         return depth;
@@ -60,7 +69,7 @@ export function createMapData(
         const depth = depths();
         const drafts = session.open.filter((r) => depth.get(r) === 0);
         const used = [...depth].filter(([n]) => !drafts.includes(n)).sort((a, b) => a[1] - b[1]);
-        const more = published().filter((n) => !depth.has(n));
+        const more = [...published(), ...away().keys()].filter((n) => !depth.has(n));
         return [...drafts.map((n): [string, number] => [n, 0]), ...used, ...more.map((n): [string, null] => [n, null])];
     }
 
@@ -140,7 +149,12 @@ export function createMapData(
             draft,
             current: pkg === session.mine,
             depth,
-            deps: depsOf(pkg).map(pkgKey),
+            deps: onMapDeps(pkg).map(pkgKey),
+            pinned: draft ? undefined : pinnedOf(pkg),
+            here: { k: 'ok' },
+            unavailable: lacking(pkg)
+                .filter((c) => stateOf(c).k === 'unavailable')
+                .map(pkgKey),
             count: modules.reduce((n, m) => n + m.count, 0),
             open,
             modules,
@@ -150,9 +164,29 @@ export function createMapData(
         };
     }
 
+    /** One that isn't here: only its CID is known. */
+    const absentBox = ({ cid, pinned, state: here }: AbsentPackage, depth: number | null): PackageBox => ({
+        key: pkgKey(cid),
+        pkg: cid,
+        title: shortCid(cid),
+        color: colorOf(cid),
+        draft: false,
+        current: false,
+        depth,
+        deps: [],
+        pinned,
+        here,
+        unavailable: [],
+        count: 0,
+        open: false,
+        modules: [],
+        read: { k: 'ok' },
+    });
+
     // Several parts ask for the same as the window is drawn: it is worked out once for each time.
     let boxes: PackageBox[] | null = null;
-    const packages = () => (boxes ??= onMap().map(([n, d]) => packageBox(n, d)));
+    const packages = () =>
+        (boxes ??= onMap().map(([n, d]) => (session.known(n) ? packageBox(n, d) : absentBox(away().get(n)!, d))));
 
     /** The packages with a module of this name: open drafts first. */
     const holdersOf = (module: string) =>
@@ -243,6 +277,8 @@ export function createMapData(
         ...data,
         loadWith,
         looked,
+        /** Whether this package is on the map, here or not. */
+        has: (pkg: string) => session.known(pkg) || away().has(pkg),
         /** A package's modules, and how many theorems are written in each. */
         sizes: (pkg: string): [Key, number][] =>
             Object.entries(filesOf(pkg)).map(([f, text]) => [
@@ -251,7 +287,7 @@ export function createMapData(
             ]),
         /** Something changed: what is asked next is worked out afresh. */
         stale() {
-            boxes = null;
+            boxes = gone = null;
             shining = undefined;
         },
     };

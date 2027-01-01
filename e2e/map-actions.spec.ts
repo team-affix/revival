@@ -1,11 +1,22 @@
 // What changes files and the IPFS node, done on the map, and looked for there afterwards: on disk, and in the node.
-// Those that need a node need Kubo: e2e/serve.mjs starts one holding the sample packages when it is installed
+// The node is a real one: e2e/serve.mjs starts it, holding the packages in test/fixtures/
 // ($IPFS_BIN, or ipfs on the PATH). Without one they are skipped.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodeStatus } from '../src/model/packages';
-import { chooseArea, clickInTree, expect, fresh, inHome, menu, pick, sampleInHome } from './fixtures';
+import {
+    chooseArea,
+    clickInTree,
+    expect,
+    fresh,
+    inHome,
+    menu,
+    openDrafts,
+    openFolder,
+    pick,
+    draftInHome,
+} from './fixtures';
 
 const ETHICS_CORE = 'bafybeidcttlt7ghkvgqopjjvf6hgxbbrzctpv76jxgk73bf33xnf6hlzq4';
 const ETHICS_CASES = 'bafybeidmeilt7ubb2u24rrm4zfqsq6uxc4vx43y7rjwnyadiexkeg7v3mu';
@@ -60,9 +71,9 @@ async function newDraft(page: Page, name: string): Promise<string> {
     await expect(page.locator('#k-status')).toHaveText(`Ready: ${area}/${name}.`);
     return path.join(area, name);
 }
-/** Opens a copy of the sample draft my-beliefs: its folder. */
-async function openSample(page: Page): Promise<string> {
-    const dir = sampleInHome('my-beliefs');
+/** Opens a copy of the draft my-beliefs: its folder. */
+async function openBeliefs(page: Page): Promise<string> {
+    const dir = draftInHome('my-beliefs');
     await menu(page, null, 'pick-open');
     await pick(page, dir);
     await expect(current(page)).toContainText('my-beliefs');
@@ -96,7 +107,7 @@ test('a new draft has no modules: its first is asked for, and unilog.json then l
 });
 
 test("adds a module from the draft's pop-up, as a file with its description", async ({ page }) => {
-    const dir = await openSample(page);
+    const dir = await openBeliefs(page);
     await current(page).click();
     await pop(page).locator('[data-act="create-module"]').click();
     await page.fill('#m-name', 'Beliefs');
@@ -111,7 +122,7 @@ test("adds a module from the draft's pop-up, as a file with its description", as
 });
 
 test('deletes a theorem, from the map and from its file, and nothing else', async ({ page }) => {
-    const dir = await openSample(page);
+    const dir = await openBeliefs(page);
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'first : a;\nsecond : b;\n');
     await clickInTree(page, 'Spare');
     await page.locator('#mside [data-act="box-toggle"]').first().click();
@@ -131,7 +142,7 @@ test('deletes a theorem, from the map and from its file, and nothing else', asyn
 test('the left column goes where it says while a theorem is being written, and what was typed is kept', async ({
     page,
 }) => {
-    await openSample(page);
+    await openBeliefs(page);
     await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'half_written');
     await clickInTree(page, 'Trolley');
@@ -193,7 +204,7 @@ test('starts a draft from a package in the node, which packs back to the same pa
 
 test('sets what a draft depends on: checked first, then written and installed', async ({ page }) => {
     await needsNode(page);
-    const dir = await openSample(page);
+    const dir = await openBeliefs(page);
     const before = read(dir, 'dpm.json');
     await current(page).click();
     await pop(page).locator('[data-act="deps"]').click();
@@ -222,7 +233,7 @@ test('unpins a package on the second click, and pins it again: the node says so 
     await expect(badge).toHaveText('Pinned');
     await unpin.click();
     await expect(unpin).toHaveText('Click again to unpin it');
-    await expect(pop(page)).toContainText('Your node may delete its copy.');
+    await expect(pop(page)).toContainText('Your IPFS node may delete it');
     await expect(badge).toHaveText('Pinned'); // one click does nothing yet
     expect(await pinned(page, LOGIC)).toBe(true);
     await unpin.click();
@@ -242,7 +253,7 @@ test('rebases a package: rebuilds what depends on the swapped package, and stops
     test.setTimeout(90_000);
     await needsNode(page);
     // The root: the kant-vs-mill draft, packed. Its Debate.Clash uses wrong_excludes_permitted, from Ethics.Core.
-    await menu(page, null, 'open-samples');
+    await openDrafts(page);
     await clickInTree(page, 'kant-vs-mill', 'p');
     await expect(current(page)).toContainText('kant-vs-mill');
     const root = await pack(page);
@@ -326,4 +337,22 @@ test('a rebase goes on while something else is looked at, and its result waits',
     await pickPackage(page, LOGIC);
     await pop(page).locator('[data-act="rebase"]').click();
     await expect(pop(page)).toContainText('It depends on nothing');
+});
+
+test('says how a package differs from one holding the same modules', async ({ page }) => {
+    const cids: string[] = [];
+    for (const name of ['first', 'second']) {
+        const dir = path.join(inHome('alike'), name);
+        fs.mkdirSync(dir);
+        fs.writeFileSync(path.join(dir, 'dpm.json'), '{"deps": []}');
+        fs.writeFileSync(path.join(dir, 'unilog.json'), '{"check": ["Alike.ul"]}');
+        fs.writeFileSync(path.join(dir, 'Alike.ul'), `shared : a;\n${name === 'second' ? 'only_here : b;\n' : ''}`);
+        await openFolder(page, dir);
+        await expect(current(page)).toContainText(name);
+        cids.push(await pack(page));
+    }
+    await pickPackage(page, cids[1]!);
+    await expect(pop(page).locator('.pkg-alike')).toHaveText(
+        `Another package holds the same modules. This one adds only_here to ${short(cids[0]!)}.`,
+    );
 });

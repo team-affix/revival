@@ -3,17 +3,20 @@ import type { Search } from './results';
 import { $, field } from '../ui/html';
 import type { App } from './page';
 
+/** How often the node is asked whether it answers, and for its packages, in milliseconds. */
+const PING = 5000;
+
 export function createFooter({ session, nav, parts, packages }: App, results: Search) {
     /** Asks the node for its packages. Then draws Revival again if that changed anything, unless `draw` is false. */
     async function askNode(draw = true) {
         const changed = await session.askNode(packages.onScreen);
         if (changed) results.warm(() => nav.redraw()); // what doesn't check is said once it is known
-        if (!$('results').hidden && field('q').value) results.search(field('q').value); // there may be more to find
+        if (changed && !$('results').hidden && field('q').value) results.search(field('q').value); // there may be more to find
         for (const el of document.querySelectorAll('.node-line')) el.outerHTML = parts.nodeLine();
-        if (changed && !session.node?.error) packages.mayFindNow();
         if (draw && changed) nav.redraw();
     }
 
+    let asking = false;
     /** The footer: whether the IPFS node answers, and where it is. Why it doesn't is in its tooltip. */
     function drawLink() {
         const { api, version, error } = session.link!;
@@ -35,8 +38,12 @@ export function createFooter({ session, nav, parts, packages }: App, results: Se
     async function watchNode() {
         const changed = await session.ping();
         drawLink();
-        setTimeout(() => void watchNode(), 5000);
-        if (changed) await askNode();
+        setTimeout(() => void watchNode(), PING);
+        // What is in it changes too: another program pins a package, or its garbage collection takes one away.
+        // One that is slow to say isn't asked again meanwhile.
+        if (asking && !changed) return;
+        asking = true;
+        await askNode().finally(() => (asking = false));
     }
     return { askNode, watchNode };
 }

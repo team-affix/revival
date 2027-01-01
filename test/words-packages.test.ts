@@ -9,14 +9,14 @@ describe('why something does not show', () => {
     const say = (s: ReadState) => plain(readLine(s, 'x'));
     it('says what is missing and why, and what can be done', () => {
         expect(say({ k: 'ok' })).toBe('');
-        expect(say({ k: 'missing', needs: one, why: {}, partly: false })).toBe('Missing dependency …aaaaaaaa. Get it');
-        const gone = { [needs[0]!]: "IPFS node doesn't have it" };
+        expect(say({ k: 'missing', needs: one, why: {}, partly: false })).toBe('…aaaaaaaa unavailable. Try again');
+        const gone = { [needs[0]!]: 'could not be located' };
         expect(say({ k: 'missing', needs: one, why: gone, partly: false })).toBe(
-            "Missing dependency …aaaaaaaa: IPFS node doesn't have it. Try again",
+            '…aaaaaaaa unavailable: could not be located. Try again',
         );
         const silent = Object.fromEntries(needs.map((c) => [c, 'no IPFS node answers']));
         expect(say({ k: 'missing', needs, why: silent, partly: true })).toBe(
-            'Part of it: Missing dependencies …aaaaaaaa, …bbbbbbbb and 1 more: no IPFS node answers. Try again',
+            'Part of it: …aaaaaaaa, …bbbbbbbb and 1 more unavailable: no IPFS node answers. Try again',
         );
         expect(
             say({
@@ -25,10 +25,8 @@ describe('why something does not show', () => {
                 why: { ...gone, [needs[1]!]: 'not a Unilog package' },
                 partly: false,
             }),
-        ).toBe(
-            "Missing dependency …aaaaaaaa: IPFS node doesn't have it; Missing dependency …bbbbbbbb: not a Unilog package. Try again",
-        );
-        expect(say({ k: 'getting', needs: one, partly: false })).toBe('Getting …aaaaaaaa… Cancel');
+        ).toBe('…aaaaaaaa unavailable: could not be located; …bbbbbbbb unavailable: not a Unilog package. Try again');
+        expect(say({ k: 'getting', needs: one, partly: false })).toBe('Fetching …aaaaaaaa');
         expect(say({ k: 'bad', message: 'a <b>', partly: false })).toBe("Doesn't check: a <b>");
     });
     it('says what is wrong with an import', () => {

@@ -16,6 +16,8 @@ const box = (pkg: string, depth: number | null, counts: number[]): PackageBox =>
     count: counts.reduce((a, b) => a + b, 0),
     open: false,
     read: { k: 'ok' },
+    here: { k: 'ok' },
+    unavailable: [],
     modules: counts.map((count, m) => ({
         key: modKey(pkg, `M${m}`),
         name: `M${m}`,
@@ -114,6 +116,22 @@ describe('the map', () => {
         expect(open.get(deep)).toMatchObject({ up: core, open: true });
         expect([...open.values()].filter((p) => p.up === deep)).toHaveLength(3);
         expect(spots(place(layout, [nested()], new Set([e, top])))).toEqual(spots(shut));
+    });
+
+    it('closes a package that is not here any more, where it was, with its arrows', () => {
+        const all = (here: PackageBox['here']) => {
+            const [a, b] = [box('a', 0, [2]), box('b', null, [3, 2])];
+            return [
+                { ...a, deps: [b.key] },
+                { ...b, here, modules: here.k === 'ok' ? b.modules : [] },
+            ];
+        };
+        const layout = new MapLayout();
+        const open = new Set(allOf('b'));
+        const was = place(layout, all({ k: 'ok' }), open).get(pkgKey('b'))!;
+        const gone = place(layout, all({ k: 'unavailable', reason: 'could not be located' }), open);
+        expect(gone.get(pkgKey('b'))).toMatchObject({ open: false, x: was.x, y: was.y });
+        expect(arrowsOf(gone).map((l) => [l.from, l.to])).toEqual([[pkgKey('a'), pkgKey('b')]]);
     });
 
     it('takes no arrow through something open that it has nothing to do with', () => {

@@ -40,7 +40,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     // one only reads its files.
     const none = nothing();
     const session = {
-        packages: [] as Package[], // every published package there is: in the node, in an opened folder, or looked at
+        packages: [] as Package[], // every published package there is, as the node gave it: gone once the node doesn't have it
         // Package folders on this computer, each as it was last read from disk: the drafts Revival opens, each as a
         // draft, and writes to. Every one is opened the same way: Revival doesn't know whose is whose. What they
         // depend on is fixed by its CID. Nothing here is ever changed in place: a change is written to disk, and the
@@ -58,14 +58,14 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         browse: new Map<string, Load>(), // package name -> its load, for packages outside the tree
         node: null as NodeStatus | null, // the IPFS node, once asked
         link: null as NodeLink | null, // whether it answered when last checked: the footer
+        /** Told when what is needed may have changed. `again`: what couldn't be had before may be there now. */
+        needs: (() => undefined) as (again: boolean) => void,
         packed: new Map<string, string>(), // folder -> the CID it was packed as, until it changes
     };
     const byName = new Map<string, Package>();
-    const staying = new Set<string>(); // those that aren't the node's: its answers don't take them away
     const number = new Map<string, number>(); // each package's number, in the order they were found: for its colour
-    /** Takes in packages. Those that are `passing` go when the node no longer has them, unless something needs them. */
-    const addPackages = (ps: Package[], passing = false) => {
-        if (!passing) for (const p of ps) staying.add(p.cid);
+    /** Takes in packages the node gave. */
+    const addPackages = (ps: Package[]) => {
         const found = ps.filter((p) => !byName.has(p.cid));
         if (!found.length) return;
         const lacked = new Set(session.open.flatMap(treeOf).flatMap(wants));
@@ -120,14 +120,14 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
             ? localPath(file)
             : isLocal(name)
               ? `${name}/${localPath(file)}`
-              : `deps/${cidOf(name)}/${localPath(file)}`;
+              : `${shortCid(name)}/${localPath(file)}`;
     };
     // A package has no name of its own, only its CID, so Revival shows it by its CID, with the modules it holds
     // beside it. An open folder isn't published, so it has no CID yet: its folder name stands for it.
     const modulesOf = (name: string) => Object.keys(filesOf(name)).map(moduleOfPath).sort();
     const fileOfModule = (mod: string) => Object.keys(session.files).find((f) => moduleOfPath(f) === mod);
     // An open folder is a draft: a package that can still be edited, and has no CID until it is published.
-    const tagOf = (name: string) => (isLocal(name) ? 'draft' : shortCid(cidOf(name)));
+    const tagOf = (name: string) => (isLocal(name) ? 'draft' : shortCid(name));
     const titleOf = (name: string) => (isLocal(name) ? name : tagOf(name));
     /** The modules a package holds itself, not those of the packages it depends on. */
     const holds = (name: string, most = 3) => {
@@ -246,6 +246,15 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         const load = loadTree(r, { [at]: text });
         const caused = causedBy(onDisk(r), load, at);
         if (!caused) return { load };
+        // While a package it depends on isn't here, what imports that can't be checked: this is no reason to refuse a
+        // change to a module that imported it already.
+        const gone = notFound(caused);
+        const lacks = gone ? [...new Set(treeOf(r).flatMap(wants))].filter((c) => !known(c)) : [];
+        if (gone && lacks.length) {
+            if (notFound(onDisk(r).failed.get(at)) === gone) return { load };
+            const which = `${lacks.map(shortCid).join(', ')} ${lacks.length === 1 ? 'is' : 'are'} unavailable`;
+            return { load, problem: `Module ${gone} not found: ${which}.` };
+        }
         return { load, problem: caused.file === at ? clean(caused.message) : problemText(caused, relFile) };
     }
     /**
@@ -268,7 +277,6 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     /** Takes in a folder as it was read from disk. One opened before keeps its name; a new one gets its folder's
      * name, or, if an open folder already has that, the name with a number after it. */
     function takeIn(o: Opened): string {
-        addPackages(o.packages);
         let name = [...session.locals.values()].find((f) => f.path === o.folder.path)?.name;
         if (!name) {
             const base = o.folder.name.replace(/[^\w.-]+/g, '-') || 'folder';
@@ -279,6 +287,8 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         if (was && !same(was, o.folder)) session.packed.delete(name); // it isn't what was packed any more
         session.locals.set(name, { ...o.folder, name });
         session.first ||= name;
+        if (was ? JSON.stringify(was.deps) !== JSON.stringify(o.folder.deps) : o.folder.deps.length)
+            session.needs(!!was);
         return name;
     }
     const same = (a: Folder, b: Folder) =>
@@ -286,7 +296,7 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     /** Whether a folder read again differs from what Revival has. */
     const changedOnDisk = (o: Opened) => {
         const was = [...session.locals.values()].find((f) => f.path === o.folder.path);
-        return !was || !same(was, o.folder) || o.packages.some((p) => !byName.has(p.cid));
+        return !was || !same(was, o.folder);
     };
     /** Reads an open folder again, after it changed on disk: true if anything in it did. */
     async function reread(path: string): Promise<boolean> {
@@ -335,36 +345,44 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     let asks = 0;
     let heard = 0;
     /**
-     * Asks the node for its packages. Its packages take the place of those it had before: one it no longer has goes, unless
-     * it is in an opened folder, came with the samples, or is being looked at (`looking`), with what they depend on.
-     * When the node can't say, nothing goes. Whether anything changed.
+     * Asks the node for its packages, and for those the drafts need or that are being looked at (`looking`): is each in
+     * it now? One it no longer has goes, whatever needs it. When the node can't say, nothing goes. Whether anything
+     * changed.
      */
     async function askNode(looking: () => string[] = () => []): Promise<boolean> {
         const ask = ++asks;
+        const had = new Set(byName.keys()); // what comes while it is asked, it may not know of
+        const drafts = [...session.locals.values()].flatMap((f) => f.deps);
+        const also = [...new Set([...drafts, ...looking().filter((n) => !isLocal(n))])].sort();
         let node: NodeStatus;
         try {
-            node = await host.node();
+            node = await host.node(also);
         } catch (e) {
             node = { api: '', error: (e as Error).message, packages: [] };
         }
         if (ask < heard) return false; // a later question was answered first
         heard = ask;
-        const was = session.node && said(session.node);
-        const had = session.packages.length;
+        const was = session.node;
+        const count = session.packages.length;
         session.node = node;
-        addPackages(node.packages, true);
-        let changed = was !== said(node) || session.packages.length !== had;
+        addPackages(node.packages);
+        let changed = !was || said(was) !== said(node) || session.packages.length !== count;
         if (!node.error && !node.unlisted) {
-            const roots = [...session.locals.keys(), ...session.open, ...staying, ...looking()].filter(known);
-            const stay = new Set([...node.packages.map((p) => p.cid), ...roots.flatMap(treeOf)]);
-            const gone = session.packages.filter((p) => !stay.has(p.cid));
-            for (const p of gone) byName.delete(p.cid);
-            if (gone.length) {
-                session.packages = session.packages.filter((p) => stay.has(p.cid));
+            // One that couldn't be read this time may be there.
+            const there = new Set([...node.packages, ...(node.unread ?? [])].map((p) => p.cid));
+            const gone = new Set([...had].filter((cid) => !there.has(cid)));
+            if (gone.size) {
+                const inOpen = session.open.flatMap(treeOf).some((n) => gone.has(n));
+                for (const cid of gone) byName.delete(cid);
+                session.packages = session.packages.filter((p) => !gone.has(p.cid));
                 session.browse.clear();
+                if (inOpen) refresh();
                 changed = true;
             }
         }
+        const pinnedBefore = new Set(was?.packages.filter((p) => p.pinned).map((p) => p.cid));
+        const back = !!was?.error && !node.error;
+        session.needs(back || node.packages.some((p) => p.pinned && !pinnedBefore.has(p.cid)));
         return changed;
     }
     /** What a node said, to tell whether it says something else. */
@@ -420,6 +438,9 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     });
 }
 export type Session = ReturnType<typeof createSession>;
+
+/** The module Unilog looked for in vain, if that is the problem. */
+const notFound = (p?: Unilog.Problem) => /^Module (\S+) not found/.exec(clean(p?.message ?? ''))?.[1];
 
 /** What is shown while nothing is open: no packages, no theorems. */
 const nothing = (): Load => ({

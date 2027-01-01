@@ -35,9 +35,9 @@ describe('the comparison panel', () => {
     });
     it('never says what one that could not be read holds, or that it is the same', () => {
         const says = plain(
-            panel([holder('a'), holder('b', { theorems: undefined, unread: 'Missing dependency …x', differs: none })]),
+            panel([holder('a'), holder('b', { theorems: undefined, unread: '…x unavailable', differs: none })]),
         );
-        expect(says).toContain('Missing dependency …x');
+        expect(says).toContain('…x unavailable');
         expect(says).not.toContain('The same theorems');
         expect(plain(panel([holder('a'), holder('b', { theorems: undefined })]))).not.toContain('compared with');
     });

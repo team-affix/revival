@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { NodePackage, NodeStatus } from '../src/model/packages';
-import { clickInTree, expect, fresh, menu, pick, sampleInHome } from './fixtures';
+import { clickInTree, expect, fresh, menu, openDrafts, pick, draftInHome } from './fixtures';
 
 /** The map, with nothing open. */
 const test = fresh.extend({
@@ -13,10 +13,6 @@ const test = fresh.extend({
         await use(page);
     },
 });
-async function openSamples(page: Page) {
-    await menu(page, null, 'open-samples');
-    await expect(box(page, 'p:my-beliefs')).toBeVisible();
-}
 async function openFolder(page: Page, dir: string) {
     await menu(page, null, 'pick-open');
     await pick(page, dir);
@@ -44,6 +40,19 @@ async function nodeWith(page: Page, packages: Omit<NodePackage, 'pinned'>[]) {
     await page.route('**/@revival/get', (r) => r.fulfill({ json: { packages: [], missing: [GONE] } }));
     await page.reload();
 }
+/** What my-beliefs depends on, in test/fixtures/packages. */
+function itsDependencies() {
+    const all = 'test/fixtures/packages';
+    return fs.readdirSync(all).flatMap((cid) => {
+        if (cid === ONE || cid === TWO) return [];
+        const dir = path.join(all, cid);
+        const { deps } = JSON.parse(fs.readFileSync(path.join(dir, 'dpm.json'), 'utf8')) as { deps: string[] };
+        const names = (fs.readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith('.ul'));
+        return [
+            { cid, deps, files: Object.fromEntries(names.map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')])) },
+        ];
+    });
+}
 async function everywhere(page: Page, name: string) {
     await clickInTree(page, name);
     await page.locator('#mside [data-act="everywhere"]').click();
@@ -51,10 +60,11 @@ async function everywhere(page: Page, name: string) {
 
 test('compares one module in every package that holds it, and opens them all', async ({ page }) => {
     await nodeWith(page, [
+        ...itsDependencies(),
         { cid: ONE, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : a;\nkilling_is_wrong : b;\n' } },
         { cid: TWO, deps: [], files: { 'Ethics/Core.ul': 'lying_is_wrong : false => a;\nkindness : c;\n' } },
     ]);
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     fs.mkdirSync(path.join(dir, 'Ethics'));
     await openFolder(page, dir);
     await everywhere(page, 'Ethics.Core');
@@ -82,7 +92,7 @@ test('compares one module in every package that holds it, and opens them all', a
 // ---------- A theorem's pop-up ----------
 
 test('shows a theorem as Unilog has it, laid out under More, and goes on to what it names', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await click(page, 't:my-beliefs::Beliefs.lie_is_wrong');
     const side = page.locator('#side');
     await expect(side.locator('.badge')).toHaveText('∴ Inference');
@@ -111,7 +121,7 @@ test('shows a theorem as Unilog has it, laid out under More, and goes on to what
 });
 
 test('edits a theorem, and a copy of one in another package, in the draft asked for', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await click(page, 't:my-beliefs::Beliefs.honesty_matters');
     await page.locator('#side [data-act="edit"]').click();
     await page.fill('#f-desc', 'Edited on the map.');
@@ -135,8 +145,9 @@ test('edits a theorem, and a copy of one in another package, in the draft asked 
 });
 
 test('writes a new theorem, taking names for its proof from the map', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await clickInTree(page, 'Ethics.Kant');
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     await menu(page, 'm:my-beliefs::Beliefs', 'create-theorem');
     await page.fill('#f-name', 'kant_says_lie_is_wrong');
     await page.locator('#f-proof').focus();
@@ -150,7 +161,7 @@ test('writes a new theorem, taking names for its proof from the map', async ({ p
 });
 
 test('shift and a click picks several theorems, each with its pop-up', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await click(page, 't:my-beliefs::Beliefs.harm_is_wrong');
     const other = box(page, 't:my-beliefs::Beliefs.lie_is_wrong');
     await other.focus();
@@ -165,7 +176,7 @@ test('shift and a click picks several theorems, each with its pop-up', async ({ 
 // ---------- A module's pop-up ----------
 
 test('deletes a module that nothing imports, once asked twice', async ({ page }) => {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'import Trolley;\nspare : a;\n');
     await openFolder(page, dir);
     const side = page.locator('#mside');
@@ -184,18 +195,18 @@ test('deletes a module that nothing imports, once asked twice', async ({ page })
 });
 
 test('opens and closes a module from its pop-up, and adds a theorem to it in its own draft', async ({ page }) => {
-    const second = sampleInHome('kant-vs-mill');
+    const second = draftInHome('kant-vs-mill');
     fs.writeFileSync(path.join(second, 'Alone.ul'), 'alone : a;\n');
     await openFolder(page, second);
-    await openFolder(page, sampleInHome('my-beliefs')); // now the one being worked in
+    await openFolder(page, draftInHome('my-beliefs')); // now the one being worked in
     await expect(page.locator('#maplist .ml-row.cur')).toContainText('my-beliefs');
     await click(page, 'm:kant-vs-mill::Alone');
     const side = page.locator('#mside');
     const alone = box(page, 't:kant-vs-mill::Alone.alone');
     await expect(alone).toBeVisible();
-    await side.getByRole('button', { name: 'Close it' }).click();
+    await side.getByRole('button', { name: 'Collapse' }).click();
     await expect(alone).toHaveCount(0);
-    await side.getByRole('button', { name: 'Open it' }).click();
+    await side.getByRole('button', { name: 'Expand' }).click();
     await expect(alone).toBeVisible();
     await side.getByRole('button', { name: 'Create theorem under this' }).click();
     await expect(page.locator('#side h2')).toHaveText('Create theorem under Alone');
@@ -204,7 +215,7 @@ test('opens and closes a module from its pop-up, and adds a theorem to it in its
 
 test('what a module lacks leads to choosing what its draft depends on', async ({ page }) => {
     await nodeWith(page, [{ cid: ONE, deps: [], files: { 'Base.ul': 'base : a;\n' } }]);
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     fs.writeFileSync(path.join(dir, 'Spare.ul'), 'import Base;\nspare : a;\n');
     await openFolder(page, dir);
     await click(page, 'm:my-beliefs::Spare');
@@ -214,7 +225,7 @@ test('what a module lacks leads to choosing what its draft depends on', async ({
 });
 
 test("says when the unilog command looks for a draft's modules elsewhere", async ({ page }) => {
-    const dir = sampleInHome('my-beliefs');
+    const dir = draftInHome('my-beliefs');
     await openFolder(page, dir);
     await expect(page.locator('#mwarn')).toBeHidden();
     const at = path.join(dir, 'unilog.json');
@@ -240,12 +251,12 @@ test("says what a module needs when that can't be had, never as if it were empty
     );
     await clickInTree(page, 'Uses');
     const side = page.locator('#mside');
-    await expect(side).toContainText('Missing dependency');
-    await expect(side).toContainText(ONE.slice(-8));
+    await expect(side).toContainText(`…${ONE.slice(-8)} unavailable: could not be located`);
     await expect(side).not.toHaveText(/\b0\b|no theorems/i);
     there = true;
     await side.getByRole('button', { name: 'Try again' }).click();
     await expect(side).toContainText('1 axiom and 1 inference');
+    await page.locator('#mside').getByRole('button', { name: 'Expand' }).click();
     await expect(box(page, `t:${TWO}::Uses.uses`)).toBeVisible();
 });
 
@@ -256,13 +267,13 @@ test("compares what can be read, and says which package can't be", async ({ page
     ]);
     await everywhere(page, 'Shared');
     await expect(row(page, '…3pwbxwiy')).toContainText('1 theorem: one');
-    await expect(row(page, '…ipzrtxga')).toContainText('Missing dependency …nf6hlzq4');
+    await expect(row(page, '…ipzrtxga')).toContainText('…nf6hlzq4 unavailable');
     await expect(row(page, '…ipzrtxga')).not.toContainText('The same theorems');
     await expect(page.locator('#mapside')).not.toContainText('compared with');
 });
 
 test('on a phone, every pop-up is a sheet inside the window', async ({ page }) => {
-    await openSamples(page);
+    await openDrafts(page);
     await page.setViewportSize({ width: 390, height: 750 });
     for (const [key, side] of [
         ['t:my-beliefs::Beliefs.lie_is_wrong', '#side'],
