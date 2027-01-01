@@ -30,9 +30,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
         nav.activate(names[0]!);
         state.scope = { kind: 'all' };
         state.sel = null;
-        state.modSel = null;
-        if (state.view !== 'beliefs') nav.setView('beliefs', true);
-        else nav.render(true);
+        nav.render(true);
         // A draft with nothing in it, as a new one is: there is one thing to do there.
         if (names.length === 1 && session.editable() && !Object.keys(session.files).length) write();
     }
@@ -60,7 +58,7 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
     function openOpenPanel() {
         nav.putFormAway();
         state.form = { mode: 'open' };
-        if (state.view !== 'beliefs') nav.setView('beliefs');
+        nav.render();
         const closed = closedSets();
         $('side').innerHTML = `<div id="form" class="open-panel">
       <div class="side-head"><h2>Open or create</h2><button type="button" class="x" data-act="cancel" aria-label="Close">×</button></div>
@@ -83,7 +81,6 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
             // The last one: back to where Revival starts.
             session.clear();
             state.pkgSel = null;
-            state.setSel = false;
             state.sel = null;
             state.modSel = null;
             state.scope = { kind: 'all' };
@@ -101,7 +98,6 @@ export function createOpen({ host, session, state, nav, parts }: App, picker: Pi
             nav.putFormAway();
             nav.activate(el.dataset.pkg ?? '');
             state.scope = { kind: 'all' };
-            nav.setView('beliefs');
             nav.render(true);
         },
     };

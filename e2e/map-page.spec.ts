@@ -2,7 +2,7 @@
 import { expect, fresh as test } from './fixtures';
 
 test('going to a module or a draft puts the form away, and what was typed is there again', async ({ page }) => {
-    await page.goto('/?map');
+    await page.goto('/');
     await page.locator('#start [data-act="open-samples"]').click();
     await page.locator('#new-btn').click();
     await page.fill('#f-name', 'half_written');

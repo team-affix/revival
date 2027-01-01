@@ -1,11 +1,11 @@
-// Modules, for the Modules page: every module on this computer, and what each imports. No drawing.
+// Modules, for their pop-ups: every module on this computer, and what each imports. No drawing.
 import { type Held, importers, type Module, modulesIn } from '../model/modules';
 import { type Host, shortCid, WriteConflict } from '../model/packages';
 import type { PackagesData } from '../packages/data';
 import { base, clean, type Load, type Session, writeFailed } from '../session/session';
 import type { ModuleImport, ModuleReading, ModuleRef, ModuleView, PackageRef } from './popup';
 
-/** A module, as the page draws it: what it imports, and how many theorems it holds or why it couldn't be read. */
+/** A module, as its pop-up says it: what it imports, and how many theorems it holds or why it couldn't be read. */
 export interface ModuleFacts extends Module {
     reading: ModuleReading;
 }
@@ -23,7 +23,6 @@ function aboutOf(text: string, firstDesc: string): string {
 }
 
 export function createModulesData(session: Session, packages: PackagesData) {
-    const { pkgLayout } = packages;
     const { filesOf, treeOf } = session;
 
     // ---------- Each module as Unilog reads it, in the tree it is shown in ----------
@@ -80,21 +79,14 @@ export function createModulesData(session: Session, packages: PackagesData) {
 
     /** Every module on this computer, by id: those in the open sets' trees, then those of the packages in none. */
     function modules(): Map<string, ModuleFacts> {
-        const { tree, pins } = pkgLayout();
+        const inSets = session.open.flatMap((r) => session.loadOf(r).names);
         const out = new Map<string, ModuleFacts>();
-        for (const pkg of [...tree, ...pins]) {
+        for (const pkg of new Set([...inSets, ...session.packages.map((p) => p.cid)])) {
             const at = treeWith(pkg);
             for (const m of at.mods.values()) if (m.pkg === pkg) out.set(m.id, { ...m, reading: readingOf(m, at) });
         }
         return out;
     }
-    /** The modules it imports, as far as they are found, and those that import it. */
-    const near = (id: string, mods: ReadonlyMap<string, Module>): Set<string> =>
-        new Set([
-            ...(mods.get(id)?.imports ?? []).flatMap((i) => (i.k === 'found' ? [i.id] : [])),
-            ...importers(id, mods).map((m) => m.id),
-        ]);
-
     /** All there is to say of a module, for its pop-up. */
     function view(id: string): ModuleView | undefined {
         const mods = modules();
@@ -152,5 +144,5 @@ export function createModulesData(session: Session, packages: PackagesData) {
         return why;
     }
 
-    return { modules, near, view, look, remove };
+    return { modules, view, look, remove };
 }

@@ -3,25 +3,30 @@ import os from 'node:os';
 import path from 'node:path';
 import { test as base, expect, type Page } from '@playwright/test';
 
-/** Revival as it starts: the usual window, with nothing open. Each test fails if the page throws. */
+/** Revival as it starts, with nothing open. Each test fails if the page throws. */
 export const fresh = base.extend({
     page: async ({ page }, use) => {
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('/');
-        await expect(page.locator('#scopes [data-act="open-ws"]')).toBeVisible();
+        await expect(page.locator('#start')).toBeVisible();
         await use(page);
         expect(errors, 'errors in the page').toEqual([]);
     },
 });
-
-/** Opens the sample folders: + Open or create, then Open the samples. */
-export async function openSamples(page: Page) {
-    await page.locator('#scopes [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-samples"]').click();
-    await expect(page.locator('#stage .node').first()).toBeVisible();
+/** Whether the window is a phone's, which shows one of the list, the map and the cards at a time. */
+export const phone = (page: Page) => page.viewportSize()!.width <= 720;
+/** Shows the left column: on a phone it is a tab. */
+export async function showList(page: Page) {
+    if (phone(page)) await page.locator('#tabs [data-tab="list"]').click();
 }
-
+export async function openSamples(page: Page) {
+    await showList(page);
+    await page.locator('#maplist [data-act="open-ws"]').click();
+    await page.locator('#side [data-act="open-samples"]').click();
+    if (phone(page)) await page.locator('#tabs [data-tab="map"]').click();
+    await expect(page.locator('#map .map-th').first()).toBeVisible();
+}
 /** Each test starts with the samples open, and nothing else. */
 export const test = fresh.extend({
     page: async ({ page }, use) => {
@@ -29,16 +34,12 @@ export const test = fresh.extend({
         await use(page);
     },
 });
+
 export { expect };
 
-/** Clicks a theorem in the graph, by name (the first, when several open sets hold it). */
-export const clickTheorem = (page: Page, name: string) =>
-    page
-        .locator('#stage .node')
-        .filter({ has: page.locator('text.label', { hasText: new RegExp(`^${name}$`) }) })
-        .first()
-        .locator('.body')
-        .click({ force: true });
+/** A theorem on the map, by name (the first, when several packages have one of that name). */
+export const theorem = (page: Page, name: string) => page.locator(`#map .map-th[data-box$=".${name}"]`).first();
+export const clickTheorem = (page: Page, name: string) => theorem(page, name).click({ force: true });
 
 /** The home folder of the Revival the tests run on (e2e/serve.mjs): where the folder picker starts. */
 export const HOME = path.join(os.tmpdir(), 'revival-e2e-home');
@@ -72,7 +73,7 @@ export async function pick(page: Page, dir: string) {
 /** Opens a package folder the one way there is: + Open or create, Open a draft folder…, and the folder picker. */
 export async function openFolder(page: Page, dir: string) {
     if (!(await page.locator('#side [data-act="pick-open"]').isVisible()))
-        await page.locator('#scopes [data-act="open-ws"]').click();
+        await page.locator('#maplist [data-act="open-ws"]').click();
     await page.locator('#side [data-act="pick-open"]').click();
     await pick(page, dir);
 }
@@ -83,8 +84,13 @@ export async function chooseArea(page: Page, dir: string) {
     await expect(page.locator('#x-area')).toHaveText(dir);
 }
 
-/** Shows the panel of the belief set being worked in: a click on its name. */
-export const setPanel = (page: Page) => page.locator('#scopes .ws.cur').click();
+/** The open drafts, in the left column. */
+export const drafts = (page: Page) =>
+    page.locator('#maplist section', { has: page.locator('h3', { hasText: /^Drafts$/ }) }).locator('.ml-row');
+/** The draft being worked in, in the left column. */
+export const current = (page: Page) => page.locator('#maplist .ml-row.cur');
+/** Shows its pop-up: a click on its name. */
+export const setPanel = (page: Page) => current(page).locator('> .ml-go').click();
 /** Opens More in a panel (#side, #pside or #mside), if it isn't open already. */
 export async function more(page: Page, panel: string) {
     const d = page.locator(`${panel} details.more`);

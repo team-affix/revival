@@ -49,13 +49,6 @@ pre.src {
 #f-desc {
     font-family: Inter, system-ui, sans-serif;
 }
-.tipline {
-    margin: 10px 0 0;
-    padding: 8px 10px;
-    border-radius: 10px;
-    background: var(--accent-soft);
-    font-size: 13px;
-}
 p.fixed {
     margin: 0;
     font-weight: 600;

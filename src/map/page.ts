@@ -1,9 +1,10 @@
-// The one page, put together: what is open and picked on the map, the actions that change it, and which pop-up shows.
-// What its parts are, and who draws what, is in types.ts.
+// The map and what is beside it, put together: what is open and picked on the map, the actions that change it, and
+// which pop-up shows. What its parts are, and who draws what, is in types.ts.
 //
-// The pop-ups and forms are the other pages' own, and they say what they are about in `app.state` (src/shell/state.ts):
-// picking something sets it there too, and a render takes over what they changed there, like the theorem just added.
-import type { Acts, App, Page, Target } from '../shell/page';
+// The pop-ups and forms are in src/theorems/, src/modules/ and src/packages/, and they say what they are about in
+// `app.state` (src/shell/state.ts): picking something sets it there too, and a render takes over what they changed
+// there, like the theorem just added.
+import type { Acts, App, Target } from '../shell/page';
 import { pkgOf } from '../session/session';
 import type { TheoremsData } from '../theorems/data';
 import { $, esc } from '../ui/html';
@@ -25,7 +26,7 @@ import {
     thmKey,
 } from './types';
 
-/** The pop-ups and forms of the other pages, as the map uses them. */
+/** The pop-ups and forms, as the map uses them. */
 interface Popups {
     /** Draws the pop-up of the theorem in state.sel, or of none. */
     theorem(): void;
@@ -138,8 +139,6 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         const to = what?.k === 'one' ? parseKey(what.key) : null;
         $('tip').hidden = true;
         state.sel = null;
-        state.modSel = null;
-        state.setSel = false;
         state.also = [];
         if (to?.k === 't') {
             lookIn(to.pkg, to.name);
@@ -187,15 +186,24 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         for (const k of here)
             if (on ?? !now.has(k)) now.add(k);
             else now.delete(k);
-        const last = [...now].at(-1);
+        chooseAll([...now]);
+        draw();
+    }
+    /** Picks these theorems together: the last is the one clicked last. */
+    function chooseAll(keys: Key[]) {
+        const last = keys.at(-1);
         choose(last ? { k: 'one', key: last } : null);
-        now.delete(last!);
-        at.also = [...now];
+        at.also = keys.slice(0, -1);
         state.also = at.also.map((k) => (parseKey(k) as { name: string }).name);
         state.alsoFor = state.sel;
         data.stale();
         popups.theorem();
-        draw();
+    }
+    /** Of several picked, makes this theorem the one clicked last: a button in its own pop-up is about it. */
+    function pickLast(theorem: string) {
+        const keys = at.picked?.k === 'one' ? [...at.also, at.picked.key] : [];
+        const key = keys.find((k) => parseKey(k).k === 't' && k.endsWith(`::${theorem}`));
+        if (key) chooseAll([...keys.filter((k) => k !== key), key]);
     }
 
     // ---------- Going to something ----------
@@ -266,7 +274,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         const d = state.sel ? currentLoad().byKey.get(state.sel) : undefined;
         const theorem = d && thmKey(pkgOf(d), d.key);
         const pkg = state.pkgSel && session.known(state.pkgSel) ? pkgKey(state.pkgSel) : undefined;
-        const module = state.modGraphSel ? (`m:${state.modGraphSel}` as Key) : undefined;
+        const module = state.modSel ? (`m:${state.modSel}` as Key) : undefined;
         const now = [theorem, pkg, module].find((k) => k && k !== was);
         if (now) {
             const to = parseKey(now);
@@ -318,7 +326,7 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
 
     const box = (el: HTMLElement) => el.dataset.box as Key;
     /** Any button of these, in any part or pop-up. `data-box` is a Key, and `data-module` a module's name. */
-    const mapActs: Acts = {
+    const acts: Acts = {
         'box-toggle': (el) => toggle(box(el)),
         'box-pick': (el) => pick({ k: 'one', key: box(el) }),
         'box-go': (el) => go({ k: 'one', key: box(el) }),
@@ -331,9 +339,6 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         'close-all': closeAll,
         'show-all': () => showAll(!at.all),
         'map-tab': (el) => setTab(el.dataset.tab as Tab),
-    };
-    /** The pop-ups' own buttons that on the old pages changed what those showed. */
-    const instead: Acts = {
         close: () => pick(null),
         'mod-close': () => pick(null),
         'pkg-close': () => pick(null),
@@ -347,7 +352,6 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
             if (d) pickAlso([thmKey(pkgOf(d), d.key)], false);
         },
         'to-theorem': (el) => goTarget({ view: 'theorems', pkg: el.dataset.pkg ?? '', key: el.dataset.theorem ?? '' }),
-        'scope-module': (el) => goTarget({ view: 'theorems', pkg: session.mine, module: el.dataset.name ?? '' }),
     };
     /** A button that says what it is about, in a pop-up: whether the map took it. */
     function click({ dataset }: HTMLButtonElement): boolean {
@@ -362,9 +366,12 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         return true;
     }
 
-    const page: Page = { render, close: () => pick(null), acts: { ...mapActs, ...instead } };
     return {
-        ...page,
+        acts,
+        render,
+        /** Picks nothing, and puts its pop-up away. */
+        close: () => pick(null),
+        pickLast,
         modules: data.modules,
         go: goTarget,
         click,

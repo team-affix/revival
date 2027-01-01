@@ -1,4 +1,4 @@
-// Small pieces of the window that every page draws the same way: a package's colour and name, More, a line about the
+// Small pieces of the window drawn the same way everywhere: a package's colour and name, More, a line about the
 // IPFS node, and why some of a package can't be read.
 import { CID_END, shortCid } from '../model/packages';
 import type { PackagesData } from '../packages/data';
@@ -10,9 +10,6 @@ import type * as Unilog from '../unilog';
 /** A whole CID, with the end that its short form shows standing out. */
 export const wholeCid = (cid: string) =>
     `<code class="cid">${esc(cid.slice(0, -CID_END))}<b>${esc(cid.slice(-CID_END))}</b></code>`;
-
-/** A package's box in a graph, round its modules. */
-export const pkgRegion = (pkg: string) => `#pkg:${pkg}`;
 
 export const formStatus = (id: string, cls: string, text: string) => {
     const el = document.getElementById(id);

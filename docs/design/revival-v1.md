@@ -183,30 +183,28 @@ packages that hold the modules and what each depends on ([below](#packages)).
 ```
 
 **Little at first, and where you are looking.** Revival shows only what it is asked for, and shows it where the
-click was. There is no side panel: the graph has the whole window. A click on a theorem, a module, a package,
+click was. There is no side panel: the map has the window, but for the left column. A click on a theorem, a module, a package,
 a card or a set's name opens a **pop-up beside it**, which says what it is, in a line or two, with what can be
-done with it (**Show its theorems**, **Edit**, **Pack**), and **More** has the rest. For a theorem, the pop-up
+done with it (**Open it**, **Edit**, **Pack**), and **More** has the rest. For a theorem, the pop-up
 says it in a plain sentence, then shows its proposition, its proof (for an inference) and its name, exactly as Unilog has them; More has the
 proposition laid out, the proof step by step, its description, where it is, what it rests on and what uses it.
 Unilog's syntax is drawn exactly as typed: `=>` is two characters, never a font's arrow. **Several theorems at
 once:** shift (or ctrl, or cmd) and a click adds a theorem to what is selected, or takes it out; shift and a drag
-on the graph's background draws a box, and selects the theorems in it. Cards work the same way. Each theorem selected has its own pop-up, all shown at once, each
+on the map's background draws a box, and selects the theorems in it. Cards work the same way. Each theorem selected has its own pop-up, all shown at once, each
 beside its theorem and following it; where they would cover one another, each moves to the nearest free place.
 Each pop-up's ×, **Edit** and **More** are its own theorem's. (On a phone, only the last one clicked shows, as
-the sheet along the bottom.) The wheel goes through a pop-up to the graph under it: a zoom
+the sheet along the bottom.) The wheel goes through a pop-up to the map under it: a zoom
 doesn't stop when the pointer passes over one. Only a wheel that starts over a pop-up with more to show than fits
-scrolls the pop-up, and a pinch always zooms. Only theorems of the set being worked in can be selected together. Each view (Theorems, Modules, Packages, and the
-cards) keeps where it was panned and zoomed to: switching away and back leaves it as it was, and only showing
-other theorems (another scope or set) frames the graph afresh. The graph opens on the draft being worked in, at a size
-to read, not on everything at once: the rest is a drag or a zoom away. Once opened, More stays open for that kind
-of thing. A click never moves the graph: what you clicked stays where it was, and only the pop-up appears. (Going
+scrolls the pop-up, and a pinch always zooms. Only theorems of the set being worked in can be selected together. The map keeps where
+it was panned and zoomed to while the cards are shown, and two clicks on its background frame it again. Once opened, More stays open for that kind
+of thing. A click never moves the map: what you clicked stays where it was, and only the pop-up appears. (Going
 to a theorem from elsewhere, such as a search result or a link in a pop-up, brings it into view only if it is out of
-view.) The pop-up follows what it is about as the graph moves, pans or zooms; on a phone it is a sheet along
-the bottom of the screen. Its ×, Escape, or a click on the graph's background puts it away. Forms open in the
+view.) The pop-up follows what it is about as the map moves, pans or zooms; on a phone it is a sheet along
+the bottom of the screen. Its ×, Escape, or a click on the map's background puts it away. Forms open in the
 same pop-up, beside the button that opened them (or where the pop-up was, for **Edit**), and stay where they
-opened while you write. The left column lists the open belief sets, then the modules of the one being worked in, with what it
-depends on folded under **Dependencies**. A set's name shows all of it, and its pop-up (Pack, Dependencies,
-Close). There are no hints under the graphs. A thin footer says one thing: whether the IPFS node the `dpm` command
+opened while you write. The left column lists the open drafts, then every module by
+name, whichever packages hold it, then the packages, with one filter over all of them. A draft's name shows its pop-up
+(Pack, Dependencies, Close). There are no hints under the map. A thin footer says one thing: whether the IPFS node the `dpm` command
 talks to answers, and where it is, checked every few seconds. The sketch above is older, and fuller than this.
 
 - **Left: what to show.** Scopes, so that a large belief set stays readable:
@@ -215,35 +213,27 @@ talks to answers, and where it is, checked every few seconds. The sketch above i
     position, written out to steelman it.
   - **Conflicts** and **Follows from my beliefs** (below).
   - **My package**, each **dependency** and each package you're **browsing**, down to single modules.
-- **Middle: a live graph of the statements.** Each theorem is a node, and each proof links to what it uses,
-  with an arrow. The graph is force-directed and alive, as in Obsidian: nodes push each other apart, links
-  pull, and theorems gather in regions by module, each a circle with a thin solid line. Modules are drawn
-  inside their package, and packages never inside each other: a package's ID is its CID, so a package that two
-  others depend on (a diamond) is one package, and it is drawn once.
-  - **A draft** is the root package of an open set: the package folder on this computer that you can edit,
-    with no CID until it is published. It is a dashed rounded rectangle labelled with its folder, holding the
-    modules and theorems you can change, and nothing else.
-  - **Each package it depends on** is its own rounded rectangle with a thin line, holding that package's modules,
-    with its short CID inside at the bottom in small grey type.
-  - **Arrows go from each box to the boxes of the packages it depends on**, so the boxes form a DAG: drafts in
-    the top row, then each package one row below the lowest package that depends on it. Two open drafts can
-    point to the same package box.
-  Inside a package, module circles nest by the module's dotted name: `Ethics.Kant` and `Ethics.Core`, in one
-  package, are circles inside an `Ethics` circle, and a name part with a single module under it is folded into
-  it (`Logic.Prelude` is one circle). A node's colour says which package it comes from, and clicking a
-  package's name shows it in the Packages view. Each region's name is clickable: it opens the module in a pop-up beside
-  the name (**Show only this module**, and under More its package and file, what it imports and what imports
-  it, and its theorems). Clicking a name part like `Ethics` shows the modules under it, which can come from several
-  packages: a package can hold several modules, and modules that share a name part can come from different
-  packages. **+ New module**, under this package's modules in the left column, adds a module: a name
+- **Middle: the map.** One page for packages, modules and theorems, as boxes inside boxes. (It was three pages once,
+  each with a force-directed graph of its own: going between them was most of the work.)
+  - **A package** is a box, and a package is drawn once, however many others depend on it: its ID is its CID. An open
+    draft is a box too, with its folder's name. No package's box is ever inside another's.
+  - **Its modules** are boxes inside it, and **their theorems** are inside those. A closed box says how much it holds.
+    It opens where it is, and only what it then covers moves. **Close all** closes every box.
+  - **Lines go from what depends to what it depends on**, and join at the box that is closed: between packages, until
+    modules are open, and between theorems once both their boxes are.
+  - **It starts small:** the open drafts, and what they depend on. Looking at any other package puts it there, and
+    **Show all** shows every package there is.
+  - **Selecting** a theorem, a module or a package lights up what it rests on and what uses it, and fades the rest.
+    Pointing at a theorem says it in words.
+  - **One module in several packages.** Picking its name in the left column lights up each box that holds it, and a
+    panel says how they differ from one another: what each adds, lacks or states differently.
+
+  Axioms are solid dots, and inferences are rings marked ∴. Drag the background to pan, and scroll to zoom.
+  **+ New module** adds a module to a draft: a name
   (letters, digits, `_` and `'`, with dots between parts) and an optional description. Revival creates the
   file the name maps to (`Critiques` → `Critiques.ul`, `Ethics.Critiques` → `Ethics/Critiques.ul`), with the description as a
   comment at its top, and Unilog checks it. Modules are added only to the root package: a dependency is what
-  someone else published. Drag a node and its neighbours
-  follow; drag the background to pan; scroll to zoom. Axioms are solid dots, inferences are rings marked ∴,
-  and a node grows with how much uses it. Hovering shows the statement in words. Selecting one lights up what
-  it rests on and what uses it, and fades the rest. Theorems outside the current scope that link into it are
-  shown small, so the links have somewhere to go.
+  someone else published.
 
   **Cards** shows the same statements as rounded cards in sections, one section per module, headed by its
   package (as in the sketch above). A card shows the statement and your stance:
@@ -303,7 +293,7 @@ card can't say anything the formula doesn't. Readings for symbols ("{1} is a lie
 
 ### New theorem
 
-**+ New theorem** opens in a pop-up that stays where it opened, not a dialog: the graph stays live while you
+**+ New theorem** opens in a pop-up that stays where it opened, not a dialog: the map stays live while you
 write, and clicking a theorem in it puts its name in the proof. That is how a proof gets built, by picking
 what it uses.
 
@@ -415,11 +405,11 @@ something about yours.
 - **Every open set is a package folder, and Revival writes to each the same way.** A package someone else has
   published is opened the same way, once DPM has put its source in a folder. In every set, the dependencies stay
   as published: they are fixed by their CIDs.
-- **Each open set is a draft and its dependencies.** In the graph its draft is a dashed box labelled with its
-  folder, with arrows to the boxes of the packages it depends on. No box is ever inside another. A package
-  that two sets both depend on is drawn once, with an arrow from each, and its theorems with it.
-- **You work in one set at a time.** The left column lists the open sets, and below them the scopes of the one
-  you're working in; the panel, search, cards, New theorem and New module are about that set. Clicking another draft's name,
+- **Each open set is a draft and its dependencies.** On the map its draft is a box with its
+  folder's name, with lines to the boxes of the packages it depends on. No box is ever inside another. A package
+  that two sets both depend on is drawn once, with a line from each, and its theorems with it.
+- **You work in one set at a time.** The left column lists the open sets, and marks the one you're
+  working in: New theorem and New module are about that set. Clicking another draft's name,
   or a theorem in it, moves the work there, and so does clicking a theorem that only another set holds.
   While you write a theorem, clicking one puts its name in the proof only if your set holds it too: otherwise the panel says so, and **Edit a copy** is the way
   to bring it over.
@@ -449,7 +439,7 @@ in** each other open set. Revival builds one theorem from the contradiction's pr
 
 The result is a single implication, *if A1 and … and An, then false*, read as *not all of: A1; …; An*. It rests on
 no axioms: it is true by logic alone, whatever anyone believes. So keeping it adopts none of A1…An, adds no
-import and no dependency, and is one node in the graph, with no links. Having a proof by contradiction is not
+import and no dependency, and is one theorem on the map, with no lines. Having a proof by contradiction is not
 believing its antecedents: it only says that all of them together force `false`. With one premise it is *not
 A1*. This is constructive: it is not a proof of "the opposite" of each belief, which would need excluded middle.
 For the sample's Kant-versus-Mill clash, it is
@@ -492,80 +482,55 @@ forth like this is how someone refines their view without writing anything.
 
 ### Modules
 
-Every module on this computer, as a live graph like the others: each module is a node, sized by how many
-theorems it holds, inside a circle for the package that holds it, with arrows from each module to what it
-imports. Packages are placed as in the Packages view: the open folders on the left, what they depend on to the
-right, and pinned packages outside every tree in a band above.
+Every module on this computer is in the left column, by name, and on the map in the box of the package that holds it.
 
 Revival finds what an import names the way Unilog does: in the importing package, then in the packages it
 depends on. Selecting a module shows its package (with its full CID), its file, its axioms and inferences, what
-it imports and what imports it, each a link, and **Show its theorems**.
+it imports and what imports it, each a link, and **Open it**, which shows its theorems.
 
 - **What isn't here.** Looking at a module gets what it needs and this computer lacks, through your IPFS node. Until
   then Revival says that it can't be read yet, and what it needs, never that it has no theorems.
 - **Deleting.** A draft's module can be deleted, with its file and the theorems in it, once Revival is told twice, unless
   another module imports it.
 - **Where the `unilog` command looks.** Revival finds a draft's modules from its top folder, as anything that depends on
-  the package will. When the "roots" in the draft's `unilog.json` make the command look elsewhere, the page says so.
-- **Nothing to show.** With no modules, the page says why (no node answers, it doesn't let Revival list what it keeps, it
-  keeps nothing, or the draft has none yet), with what to do about it.
+  the package will. When the "roots" in the draft's `unilog.json` make the command look elsewhere, the map says so.
 
 This is where packages and modules part ways. A package can depend on a package that none of its modules
 imports: in the samples, the package holding `Ethics.Kant` depends on the one holding `Ethics.Core`, but
-`Ethics.Kant` imports nothing. The Packages view shows that dependency; the Modules view shows no arrow.
+`Ethics.Kant` imports nothing: the line is between the packages, and none goes from the module.
 
 ### Packages
 
-A view of the packages themselves, drawn as a live graph you can move around in. Past 25 packages
-its names would be too small to read, so it is a list instead (as it always is on a phone), to filter by name, theorem or
-CID. Like the
-theorems graph it is force-directed: drag a package and the rest follow, pan, zoom. Dependencies flow left to
-right from the open package, and pinned packages outside the tree float in a band above it:
-
-```
-                 ON THIS COMPUTER (pinned, not in your tree)
-                     ○ Mill.Ethics        ○ Physics.Basics
-                          ○ Debate.Clash          ○ Arith.Peano
-
-    ┌────────────────────┐
-    │  ◉ my-beliefs      │──────▶ ● Ethics.Kant ───────▶ ● Ethics.Core
-    │                    │                                  ▲
-    │    14 statements   │──────▶ ● Logic.Prelude           │
-    └────────────────────┘──────▶ ● Ethics.Scenarios ────────┘
-                                     ⚠ 1 conflict
-```
+Each package is a box on the map, and a line in the left column's list, which has every one of them, to filter by name,
+theorem or CID.
 
 - **Names.** A package has no name of its own: it is its CID. So Revival shows a package by its CID, with the
-  modules it holds itself under it (`Ethics.Kant`): not those of the packages it depends on, which have nodes
+  modules it holds itself under it (`Ethics.Kant`): not those of the packages it depends on, which have boxes
   of their own. Every CID DPM makes starts with `bafybei`, so the short form leaves the start out and shows its
   end (`…srk5uqru`); the full CID is in the package's details, with that end standing out. An open folder isn't published, so it has no CID yet: it is
   named by its folder.
-- **Your tree.** The open package is the root, and every package it depends on is a node, with arrows from
-  each package to what it depends on. Every node in the tree is believed. A node's size shows how many
-  statements it holds, and a mark shows any conflict in it.
-- **On this computer.** DPM packages pinned in your local IPFS node that contain Unilog (`.ul`) files, and
-  aren't in your tree, float around it,
-  dimmed: things you have, but don't believe. This part needs Kubo running. Without it, Revival shows your
-  tree only.
+- **Your tree.** An open draft is the root, and every package it depends on is on the map with it. Everything in the tree
+  is believed.
+- **On this computer.** The DPM packages your IPFS node keeps that hold Unilog (`.ul`) files, and aren't in your tree:
+  things you have, but don't believe. They are in the list, and on the map once they are looked at, or with **Show
+  all**. This part needs Kubo running. Without it, Revival shows your tree only.
 - **Selecting a package** opens its details: name and CID, its modules, how many beliefs and arguments it
   holds, what it depends on, which packages in your tree depend on it, any conflict involving it, and its
   statements as cards.
 - **Keep** has your IPFS node keep a package, and everything it depends on. **Stop keeping**, clicked twice, lets go of that
   package alone: what it depends on stays kept, since something else may need it. A package says whether it is **Kept**
   or **Not kept**: the node may throw away one it doesn't keep, when it makes room.
-- **Nicknames.** A package can be given a nickname, to tell it from others on the Packages page. It is yours alone: it stays in
+- **Nicknames.** A package can be given a nickname, to tell it from others wherever it is shown. It is yours alone: it stays in
   this browser, and is never in the package, in the node or on disk.
 - **Actions,** the rest of them, not all built: **Browse** (its statements, without believing them), **Adopt** (drag it into your tree, or the
   button: shows what it would add, then installs it with DPM), **Drop** (with the offer to keep the rest of
   what it says), **Open in Revival** (make it the root), and **Copy CID**.
-- **Zooming in** on a package shows its modules as nodes, and zooming into a module shows its statements, so
-  the same map goes from your whole tree down to a single belief.
 
 ### Starting, opening and moving
 
-Revival opens in its main window, with nothing open. Where the graph will be, the Theorems view shows a first screen:
+Revival opens in its main window, with nothing open. Where the map will be, there is a first screen:
 one sentence on what Revival is for, **New draft** and **Open the samples**, the drafts in your drafts folder, and the
-packages your IPFS node keeps, or why it shows none. The Packages and Modules views already show what the node keeps.
+packages your IPFS node keeps, or why it shows none.
 **+ Open or create**, at the end of the list of open sets, opens or makes anything at any time, and it offers:
 
 - **Open a draft folder…:** a draft on disk, chosen in the folder picker, which marks each draft folder. Further packages open beside it,
@@ -573,7 +538,7 @@ packages your IPFS node keeps, or why it shows none. The Packages and Modules vi
 - **New draft:** a new package folder, made in your drafts folder ([below](#drafts-and-packages-made-from-packages)).
 - **Open the samples.**
 
-To work from a package by CID, choose it in the Packages view (paste the CID in the search to get one that isn't
+To work from a package by CID, choose it in the left column (paste the CID in the search to get one that isn't
 here) and **Start a draft from it**.
 
 Nobody types a path. Every folder Revival asks for (a folder to open, the drafts folder) is chosen in the
@@ -593,7 +558,7 @@ give packages. It keeps them for the address Revival is at, port included.
 ### Drafts, and packages made from packages
 
 A **draft** is a package being written: a package folder on this computer, the root of an open belief set,
-which has no CID until it is packed. Every open set has one, drawn as a dashed box in the graph.
+which has no CID until it is packed. Every open set has one, drawn as a box on the map.
 
 - **New draft** makes a folder in your **drafts folder** (which you choose once; the browser remembers it): a
   `dpm.json` with what it depends on, a module to write in, and a `unilog.json`. What it depends on is fetched
@@ -606,7 +571,7 @@ which has no CID until it is packed. Every open set has one, drawn as a dashed b
 - **Looking at a package** (its panel, or its theorems) gets what it depends on and this computer lacks, through your
   IPFS node, as `dpm install` would: `dpm pack` keeps a package, not what it depends on. Nothing is pinned. If something
   can't be had, Revival says which modules can't be read, and what is missing.
-- **Start a draft from it**, on any package in the Packages view (which shows the packages your node keeps, even
+- **Start a draft from it**, on any package (the left column lists the packages your node keeps, even
   with nothing open), makes a new folder in your drafts folder with the package's files (`dpm unpack <cid>`, in the
   empty folder, then `dpm install`). Change it and pack it: a new package, made from the old one, which stays as
   it is. This is how a package is "edited": nothing published ever changes.
@@ -614,7 +579,7 @@ which has no CID until it is packed. Every open set has one, drawn as a dashed b
 ### Rebasing
 
 A package depends on others by CID, so a new version of one of them changes nothing for the packages that use the
-old one. **Rebase** brings it in: on a package in the Packages view, choose a package in its tree to swap out,
+old one. **Rebase** brings it in: from a package's pop-up, choose a package in its tree to swap out,
 and what to swap it for. Revival rebuilds every package in the tree that depends on the swapped one, directly or
 not, from the bottom up: each gets the same files, with its `dpm.json` pointing at the rebuilt packages, and is
 checked by Unilog in its new tree before it is packed. The rebuilt root is the result.

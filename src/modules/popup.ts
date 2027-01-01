@@ -1,5 +1,4 @@
-// The module pop-up, for the Theorems and Modules pages alike: plain data in, HTML out. The page gathers the data,
-// and answers the buttons: each says what it does in data-act, and what to in data-id, data-pkg or data-name.
+// A module's pop-up: plain data in, HTML out. view.ts gathers the data, and answers the buttons: each says what it does in data-act, and what to in data-id, data-pkg or data-name.
 import { esc } from '../ui/html';
 import { reading } from '../ui/words';
 
@@ -13,7 +12,7 @@ export interface PackageRef {
     color: string;
 }
 
-/** A module a page can show: `id` is whatever the page knows it by. */
+/** A module, and the `id` a button about it gives. */
 export interface ModuleRef {
     id: string;
     name: string;
@@ -60,10 +59,8 @@ export interface ModuleView extends ModuleRef {
     theorems?: { key: string; name: string; prop: string; axiom: boolean }[];
     /** How many other packages hold a module of this name: one click compares them (src/map/compare.ts). */
     others?: number;
-    /** On the map: whether its box is open. Left out on a page that has no boxes to open. */
+    /** Whether its box on the map is open. */
     open?: boolean;
-    /** Whether the page already shows this module's theorems and no others. */
-    showing?: boolean;
     /** For a module of an open draft: it can be written in, and deleted. */
     draft?: {
         /** How far deleting it has gone: asked for once (`sure`), or why it failed. */
@@ -176,13 +173,9 @@ export function modulePopup(m: ModuleView): string {
     const theorems = m.theorems ?? [];
     const empty = m.reading.k === 'read' && !m.reading.axioms && !m.reading.inferences;
     const actions =
-        (m.open !== undefined
-            ? empty || m.reading.k !== 'read'
-                ? ''
-                : `<button type="button" class="${m.open ? 'ghost' : 'primary'}" data-act="box-toggle" data-box="m:${esc(m.id)}">${m.open ? 'Close it' : 'Open it'}</button>`
-            : m.reading.k === 'read' && !m.showing && !empty
-              ? `<button type="button" class="primary" data-act="mod-theorems" data-id="${esc(m.id)}">Show its theorems</button>`
-              : '') +
+        (empty || m.reading.k !== 'read'
+            ? ''
+            : `<button type="button" class="${m.open ? 'ghost' : 'primary'}" data-act="box-toggle" data-box="m:${esc(m.id)}">${m.open ? 'Close it' : 'Open it'}</button>`) +
         (m.draft && m.reading.k !== 'misnamed'
             ? `<button type="button" class="${empty ? 'primary' : 'ghost'}" data-act="new-in" data-pkg="${esc(m.pkg.id)}" data-name="${esc(m.name)}">+ New theorem here</button>`
             : '');

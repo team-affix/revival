@@ -14,11 +14,15 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
 
 - **The first screen.** With nothing open, Revival says what it is for and what there is to go on with: **New draft**,
   **Open the samples**, the drafts in your drafts folder, and the packages your IPFS node keeps, or why it shows none.
-- **The viewer.** Belief sets side by side as a live graph of theorems, or as cards. In the graph, theorems are in
-  module circles inside package boxes. Each open set's draft (its editable folder) is a dashed box, with arrows to the
-  boxes of the packages it depends on, each drawn once. It opens on the draft being worked in, at a size to read, with
-  the rest a drag or a zoom away. Two more views show the modules, with what each imports, and the packages, with
-  what each depends on.
+- **The map.** Everything on one page: every package you look at is a box, with its modules as boxes inside it, and
+  their theorems inside those. A closed box says how much it holds, and opens where it is. Lines show what depends on
+  what: between packages, modules and theorems, as far as they are open. It starts with the open drafts and what they
+  depend on; **Show all** brings every package your node has. **Cards** shows the same boxes as text to read, all of it
+  or only the axioms or the inferences. On a phone, the list, the map and the cards are three tabs.
+- **The left column.** The open drafts, every module by name whichever packages hold it, and the packages, with one
+  filter over all three. A module that several packages hold unfolds to them.
+- **Comparing.** Picking a module that several packages hold lights up each of them on the map, and a panel says how
+  they differ: what each adds, lacks or states differently.
 - **Search.** One box over everything, by name, symbol or pattern: the open sets, the drafts in your drafts folder by
   name, and every package your IPFS node keeps, with nothing open too. Up and down go through the results, Enter goes to
   one (the first, if none is chosen), Escape puts them away, and Ctrl+K comes back to the box. Paste the CID of a
@@ -26,14 +30,13 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
 - **Reading.** A click on a theorem shows it in a plain sentence, and under that its proposition, proof and name
   exactly as Unilog has them; under More, the proposition laid out as a rule, one antecedent per line, and the proof step
   by step. Shift (or ctrl, or cmd) and a click, or shift and a drag to draw a box, selects several theorems at once,
-  each with its own pop-up. Each view keeps where it was panned and zoomed to.
+  each with its own pop-up.
 - **Modules.** Every module of the open sets and of the packages in your node. Looking at one gets what it needs and
   doesn't have, through your node. A draft's module can be deleted, with its file, unless another imports it.
-  When a draft's `unilog.json` has the `unilog` command look for its modules elsewhere than Revival does, the page says
-  so; when there are no modules to show, it says why.
-- **Packages.** A graph of up to 25 packages, and past that (and on a phone) a list to filter by name, theorem or CID.
-  **Keep** has your IPFS node keep a package and everything it depends on; **Stop keeping** lets go of that
-  package alone, and what it depends on stays kept. A package can have a nickname, which shows on the Packages page: only
+  When a draft's `unilog.json` has the `unilog` command look for its modules elsewhere than Revival does, the map says
+  so.
+- **Packages.** **Keep** has your IPFS node keep a package and everything it depends on; **Stop keeping** lets go of that
+  package alone, and what it depends on stays kept. A package can have a nickname, which shows wherever the package does: only
   this browser has it, and it is never written in the package, in the node or on disk.
 - **Writing.** New and edited theorems, checked by Unilog as they are typed, and new modules: each written to
   the folder on disk. A theorem or module you have started writing is there again, as you left it, when you come back
@@ -95,7 +98,7 @@ files on disk. Revival keeps the draft's `unilog.json` listing its modules, so t
 A draft becomes a package when you **Pack** it: its CID is what others depend on, and the draft stays open to keep
 working in. To change a package, yours or anyone's, **Start a draft from it** (`dpm unpack <cid>` in an empty
 folder, then `dpm install`), change the draft, and pack it: a new package, with a new CID. To make a package
-that depends on the old one use the new one instead, **Rebase** it, from the Packages view: choose the package to
+that depends on the old one use the new one instead, **Rebase** it, from its pop-up: choose the package to
 swap out and what to swap it for. Each package in between is rebuilt and packed, so the rebase leaves new
 packages in your node even if it stops partway: those are the ones that checked.
 
@@ -166,9 +169,9 @@ bottom of a phone's screen.
 | `src/host.ts` | The page's side of that. |
 | `src/model/` | Packages, modules, a theorem's place in its file and changes to it, what a change breaks, and refutations. No page code. |
 | `src/session/` | What Revival has open, in memory: loading it with Unilog, checking and saving changes, the IPFS node's packages, and search. No page code. |
-| `src/shell/` | The window: moving between the pages, the pop-ups, opening folders, the folder picker, search results and the footer. |
-| `src/theorems/`, `src/modules/`, `src/packages/` | The three pages: what each shows, its graph, its pop-up and its forms. |
-| `src/ui/graph.ts` | The force-directed graph, in SVG, with no library. |
+| `src/shell/` | The window: clicks and keys, where the pop-ups go, opening folders, the folder picker, search results and the footer. |
+| `src/map/` | The map, with the left column, the cards and the comparison of a module in several packages. `types.ts` says what its parts tell each other. |
+| `src/theorems/`, `src/modules/`, `src/packages/` | What is known of each, its pop-up and its forms. |
 | `src/ui/words.ts` | Propositions in words, laid out as rules, and proofs step by step. |
 | `src/style.css`, `src/styles/` | The styles, one file for each part of the window. |
 | `public/` | The logo, as SVG and as a PNG with a transparent background: ⊥ as the ground and stem of a sprout, its leaves an ∨, with ∴ in bloom. |

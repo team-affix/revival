@@ -1,14 +1,9 @@
-// The one list of packages: for a draft's dependencies, for a rebase, and for the Packages page where a graph would
-// be too small to read. Drawn from plain data to an HTML string; wirePackageList then makes it filter and move with
-// the keys. It knows nothing of the page around it.
+// The list of packages to choose from: for a draft's dependencies, and for a rebase. Drawn from plain data to an HTML
+// string; wirePackageList then makes it filter and move with the keys. It knows nothing of the form around it.
 import { shortCid } from '../model/packages';
 import { esc } from '../ui/html';
 import { type Difference, type GroupedPackage, type PackageGroup } from './groups';
 import { badgesOf } from './words';
-
-/** Past this many packages, the Packages page is a list: in the graph their names would be too small to read. */
-export const GRAPH_MOST = 25;
-export const showsAsList = (packages: number, phone: boolean): boolean => phone || packages > GRAPH_MOST;
 
 /** A list this short needs no filter. */
 const FILTER_FROM = 6;
@@ -20,13 +15,11 @@ export interface PackageList {
     id: string;
     /** What it is, for screen readers. */
     label: string;
-    /** One package can be chosen, or many; or each is a button that opens it (data-act="pkg-of"). */
-    choice: 'one' | 'many' | 'open';
+    /** One package can be chosen, or many. */
+    choice: 'one' | 'many';
     /** In parts, each with a heading of its own if it has a title. */
     parts: { title?: string; groups: PackageGroup[] }[];
-    /** Open drafts, to open like packages: over the list, with `open`. */
-    drafts?: { name: string; modules: string }[];
-    /** The CIDs chosen (or, with `open`, the one shown). One that isn't in the list gets a row saying so. */
+    /** The CIDs chosen. One that isn't in the list gets a row saying so. */
     chosen?: string[];
     /** What to say when there are no packages. */
     empty?: string;
@@ -41,11 +34,8 @@ export const cidHtml = (cid: string): string =>
 export function packageList(o: PackageList): string {
     const all = o.parts.flatMap((p) => p.groups.flatMap((g) => g.packages));
     const here = new Set(all.map((p) => p.cid));
-    const absent = o.choice === 'open' ? [] : (o.chosen ?? []).filter((c) => !here.has(c));
+    const absent = (o.chosen ?? []).filter((c) => !here.has(c));
     const body =
-        (o.drafts?.length
-            ? `<section class="pkg-part"><h3>Open drafts</h3><ul>${o.drafts.map((d) => draftRow(o, d)).join('')}</ul></section>`
-            : '') +
         (absent.length ? `<ul>${absent.map((c) => absentRow(o, c)).join('')}</ul>` : '') +
         o.parts
             .filter((p) => p.groups.some((g) => g.packages.length))
@@ -56,7 +46,7 @@ export function packageList(o: PackageList): string {
             )
             .join('');
     // One package to choose from: its row already says whether it is chosen.
-    const says = o.choice !== 'open' && all.length + absent.length !== 1;
+    const says = all.length + absent.length !== 1;
     const filter =
         all.length < FILTER_FROM && !o.filter
             ? ''
@@ -126,18 +116,11 @@ function row(o: PackageList, g: PackageGroup, p: GroupedPackage): string {
     const kept = badges(p);
     const what = `<span class="pkg-main">${main}${kept}</span><span class="pkg-more">${facts(p).join(' · ')}</span><small class="pkg-hit" hidden></small>`;
     const on = o.chosen?.includes(p.cid) ?? false;
-    const inner = o.choice === 'open' ? opens(o, p.cid, what) : pick(o, p.cid, on, what);
-    return `<li class="pkg-row" data-find="${esc(find)}" data-theorems="${esc(names.join('\n'))}">${inner}</li>`;
+    return `<li class="pkg-row" data-find="${esc(find)}" data-theorems="${esc(names.join('\n'))}">${pick(o, p.cid, on, what)}</li>`;
 }
 
 const pick = (o: PackageList, cid: string, on: boolean, what: string) =>
     `<label class="pkg-pick"><input type="${o.choice === 'one' ? 'radio' : 'checkbox'}" name="${esc(o.id)}" value="${esc(cid)}"${on ? ' checked' : ''}><span class="pkg-what">${what}</span></label>`;
-
-const opens = (o: PackageList, id: string, what: string) =>
-    `<button type="button" class="pkg-pick" data-act="pkg-of" data-pkg="${esc(id)}"${o.chosen?.includes(id) ? ' aria-current="true"' : ''}><span class="pkg-what">${what}</span></button>`;
-
-const draftRow = (o: PackageList, d: { name: string; modules: string }) =>
-    `<li class="pkg-row" data-find="${esc(`${d.name}\n${d.modules}`.toLowerCase())}" data-theorems="">${opens(o, d.name, `<span class="pkg-main"><span class="pkg-title">${esc(d.name)}</span><small class="pkg-badge">Draft</small></span><span class="pkg-more">${esc(d.modules || 'no modules')}</span>`)}</li>`;
 
 /** Chosen, but Revival doesn't have it: it stays chosen until it is unticked, rather than being dropped in silence. */
 const absentRow = (o: PackageList, cid: string) =>
@@ -191,10 +174,9 @@ export function matches(find: string, theorems: string[], filter: string): { the
 export function wirePackageList(list: HTMLElement): void {
     const filter = list.querySelector<HTMLInputElement>('.pkg-filter');
     const rows = Array.from(list.querySelectorAll<HTMLElement>('.pkg-row'));
-    const target = (r: HTMLElement) => r.querySelector<HTMLElement>('input, button')!;
+    const target = (r: HTMLElement) => r.querySelector<HTMLInputElement>('input')!;
     const shown = () => rows.filter((r) => !r.hidden).map(target);
-    const isOn = (t: HTMLElement) =>
-        t instanceof HTMLInputElement ? t.checked : t.getAttribute('aria-current') === 'true';
+    const isOn = (t: HTMLInputElement) => t.checked;
     /** The one row Tab goes to: the one given, or the first chosen, or the first. */
     const tabTo = (at?: HTMLElement) => {
         const all = shown();
@@ -256,7 +238,7 @@ export function wirePackageList(list: HTMLElement): void {
             }
             return;
         }
-        const at = all.indexOf(e.target as HTMLElement);
+        const at = all.indexOf(e.target as HTMLInputElement);
         if (at < 0) return;
         const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
         if (to === undefined) return;

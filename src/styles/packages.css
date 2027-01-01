@@ -1,73 +1,3 @@
-/* The Packages page: its nodes, and its forms. */
-.node.p .body {
-    stroke: var(--bg);
-    stroke-width: 3;
-}
-.node.p.root .body {
-    fill: var(--accent);
-}
-.node.p.tree .body {
-    fill: var(--c);
-}
-.node.p.pin .body {
-    fill: var(--bg);
-    stroke: var(--soft);
-    stroke-dasharray: 5 4;
-}
-.node.p.sel .body {
-    stroke: var(--ink);
-    stroke-width: 4;
-    stroke-dasharray: none;
-}
-.node.p .count {
-    fill: var(--on);
-    font:
-        700 13px Inter,
-        system-ui,
-        sans-serif;
-    text-anchor: middle;
-    pointer-events: none;
-}
-.node.p.pin .count {
-    fill: var(--soft);
-}
-.node.p .label {
-    font:
-        600 14px Inter,
-        system-ui,
-        sans-serif;
-}
-.node.p .sub {
-    fill: var(--soft);
-    font:
-        12px Inter,
-        system-ui,
-        sans-serif;
-    text-anchor: middle;
-    pointer-events: none;
-    paint-order: stroke;
-    stroke: var(--bg);
-    stroke-width: 4px;
-}
-.node.p.pin .label {
-    fill: var(--soft);
-}
-/* Over the empty packages graph: why there is nothing in it. */
-#pempty {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    width: min(440px, 100% - 32px);
-    height: fit-content;
-    text-align: center;
-}
-.node.p.root .body {
-    fill: var(--c);
-}
-.node.p.root.cur .body {
-    stroke: var(--ink);
-    stroke-width: 3;
-}
 /* Forms in a side panel other than the theorem's: a draft from a package, a rebase */
 .pform .actions {
     margin-top: 14px;
@@ -102,7 +32,4 @@
 }
 .node-line.bad {
     color: var(--bad);
-}
-.node-packages small {
-    font-family: var(--mono);
 }

@@ -1,56 +1,19 @@
-// The pop-up: what was clicked, beside it.
+// The pop-ups: what was clicked, beside it.
 //
-// Each page has one pop-up (#side, #pside, #mside), shown only while it has something in it. It stands beside
-// what it is about, and follows it as the graph moves; a form stays where it opened, beside the button that
-// opened it, or where the pop-up was when it turned into the form.
-import type { TheoremsData } from '../theorems/data';
+// A theorem's is #side, a module's #mside, a package's #pside and a comparison's #mapside: each is shown only while it
+// has something in it. It stands beside what it is about, and follows it as the map moves; a form stays where it
+// opened, beside the button that opened it, or where the pop-up was when it turned into the form.
 import type { MapPage } from '../map/page';
-import type { ForceGraph } from '../ui/graph';
 import { $ } from '../ui/html';
-import type { ModNode, PkgNode, TNode } from './nodes';
 import type { App } from './page';
 import { moreOpen } from './parts';
 
 /** A phone: one column, and the pop-up a sheet along the bottom. */
 export const phone = matchMedia('(max-width: 720px)');
 
-/** The pages' graphs, for the wheel over a pop-up to go through to. */
-interface Graphs {
-    tgraph: ForceGraph<TNode>;
-    pgraph: ForceGraph<PkgNode>;
-    mgraph: ForceGraph<ModNode>;
-}
-
 /** `alsoPops`: the pop-ups of the theorems selected besides the one clicked last. */
-export function createPopups(
-    { state }: App,
-    { gid, regionOf }: TheoremsData,
-    alsoPops: Map<string, HTMLElement>,
-    { tgraph, pgraph, mgraph }: Graphs,
-    map?: MapPage,
-) {
-    /** Where a theorem is drawn: its node in the graph (without its name, which can be far wider), or its card. */
-    const drawnAt = (key: string): Element | null =>
-        map
-            ? map.beside(key)
-            : state.mode === 'graph'
-              ? document.querySelector(`#stage .node[data-id="${CSS.escape(gid(key))}"] .body`)
-              : document.querySelector(`#cards .card[data-key="${CSS.escape(key)}"]`);
-    /** What a pop-up stands beside while it shows what was clicked: the thing itself, wherever it is now. */
-    function followed(id: string): Element | null {
-        const q = (sel: string) => document.querySelector(sel);
-        if (map) return map.beside();
-        if (id === 'side') {
-            if (state.sel) return drawnAt(state.sel);
-            if (state.modSel) return q(`#stage .hull-label[data-group="${CSS.escape(regionOf(state.modSel))}"]`);
-            if (state.setSel) return q('#scopes .ws.cur');
-            return null;
-        }
-        if (id === 'pside')
-            return state.pkgSel ? q(`#pstage .node[data-id="${CSS.escape(state.pkgSel)}"] .body`) : null;
-        return state.modGraphSel ? q(`#mstage .node[data-id="${CSS.escape(state.modGraphSel)}"] .body`) : null;
-    }
-    // The button that opened the last form: any button outside the pop-ups and the graphs.
+export function createPopups({ state }: App, alsoPops: Map<string, HTMLElement>, map: MapPage) {
+    // The button that opened the last form: any button outside the pop-ups and the map.
     let opener: Element | null = null;
     let freshOpener = false;
     document.addEventListener(
@@ -67,8 +30,7 @@ export function createPopups(
     const tall = (pop: HTMLElement) =>
         Math.min(pop.scrollHeight + pop.offsetHeight - pop.clientHeight, pop.parentElement!.clientHeight - 16);
     /**
-     * Puts a pop-up beside `by`: to its right or its left, wherever there is room, always inside its view. With room on
-     * both sides, it goes where it covers less of what the theorem rests on and what uses it; to the right if equal.
+     * Puts a pop-up beside `by`: to its right, or to its left if there is no room there, always inside its view.
      */
     function place(pop: HTMLElement, by: Element) {
         if (phone.matches) return; // on a phone it is a sheet along the bottom
@@ -83,15 +45,7 @@ export function createPopups(
         const right = r.right - v.left + gap;
         const left = r.left - v.left - gap - w;
         const y = Math.max(m, Math.min(r.top - v.top - 10, v.height - h - m));
-        const covered = (x: number) =>
-            [...document.querySelectorAll('#stage .node.hl .body')].filter((e) => {
-                const b = e.getBoundingClientRect();
-                const [cx, cy] = [b.x + b.width / 2 - v.left, b.y + b.height / 2 - v.top];
-                return cx > x && cx < x + w && cy > y && cy < y + h;
-            }).length;
-        let x = right;
-        if (right + w > v.width - m) x = left;
-        else if (left >= m && by.closest('#stage') && covered(left) < covered(right)) x = left;
+        let x = right + w > v.width - m ? left : right;
         x = Math.max(m, Math.min(x, v.width - w - m));
         pop.style.left = `${Math.round(x)}px`;
         pop.style.top = `${Math.round(y)}px`;
@@ -155,20 +109,20 @@ export function createPopups(
                 pop.style.top = `${low ? v.clientHeight - pop.offsetHeight - 8 : y}px`;
                 continue;
             }
-            const t = followed(pop.id);
+            const t = map.beside();
             if (t) place(pop, t);
         }
         // With several theorems selected, each has its pop-up beside it. On a phone, only the last one clicked: its
         // sheet along the bottom.
         const several: [HTMLElement, Element][] = [];
         for (const [k, pop] of alsoPops) {
-            const at = drawnAt(k);
+            const at = map.beside(k);
             pop.hidden = !at || phone.matches || !!state.form;
             if (pop.hidden) continue;
             place(pop, at!);
             several.push([pop, at!]);
         }
-        if (several.length && shown($('side')) && state.sel) several.push([$('side'), drawnAt(state.sel)!]);
+        if (several.length && shown($('side')) && state.sel) several.push([$('side'), map.beside(state.sel)!]);
         const beside = several.filter(([, at]) => at);
         if (!beside.length) for (const pop of pops) pop.style.maxHeight = '';
         unstack(beside);
@@ -320,7 +274,7 @@ export function createPopups(
         },
         true,
     );
-    // The wheel over a pop-up goes through to the graph under it: a zoom doesn't stop because the pointer passed
+    // The wheel over a pop-up goes through to the map under it: a zoom doesn't stop because the pointer passed
     // over one. Only a wheel that starts over a pop-up with more to show, and isn't a pinch, scrolls the pop-up.
     document.addEventListener(
         'wheel',
@@ -330,16 +284,7 @@ export function createPopups(
                     ? e.target.closest<HTMLElement>('#side, .also-pop, #pside, #mside, #mapside')
                     : null;
             if (!pop || phone.matches) return;
-            const graph = map
-                ? map.graph
-                : pop.id === 'pside'
-                  ? pgraph
-                  : pop.id === 'mside'
-                    ? mgraph
-                    : state.mode === 'graph'
-                      ? tgraph
-                      : null;
-            if (!graph) return;
+            const { graph } = map;
             const zooming = e.timeStamp - graph.lastWheel < 400;
             if (!zooming && !e.ctrlKey && scrolls(e.target as Element, pop, e.deltaY)) return;
             graph.wheel(e);

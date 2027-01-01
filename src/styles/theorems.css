@@ -1,4 +1,4 @@
-/* The Theorems page: cards, and a proposition and its proof laid out. */
+/* Theorems: cards, and a proposition and its proof laid out. */
 .canvas-head {
     display: flex;
     flex-wrap: wrap;
@@ -23,12 +23,6 @@
     background: var(--ink);
     color: var(--bg);
     border-color: var(--ink);
-}
-/* Cards */
-#cards {
-    flex: 1;
-    overflow: auto;
-    padding: 4px max(16px, 2vw) 40px;
 }
 .mod {
     margin-top: 18px;
@@ -135,21 +129,6 @@
     color: var(--on);
     padding: 0 7px;
     border-radius: 99px;
-}
-.card.flash {
-    animation: flash 1.4s ease-out;
-}
-@keyframes flash {
-    from {
-        box-shadow: 0 0 0 10px var(--accent);
-    }
-    to {
-        box-shadow: 0 0 0 0 transparent;
-    }
-}
-/* Why some of what is looked at isn't shown */
-#unread {
-    margin: 6px max(16px, 2vw);
 }
 .legend {
     display: flex;
@@ -381,19 +360,12 @@
     text-underline-offset: 2px;
 }
 @media (max-width: 720px) {
-    #canvas {
-        height: 72vh;
-    }
-    #cards {
-        overflow: auto;
-    }
     .card {
         width: 100%;
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .card,
-    .card.flash {
+    .card {
         transition: none;
         animation: none;
     }
@@ -408,18 +380,6 @@
 }
 .note.where {
     margin: 12px 0 0;
-}
-/* A package looked at on its own, in the left column, and the button that stops it. */
-#scopes .looking {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-}
-#scopes .looking .x {
-    flex: none;
-    width: 32px;
-    padding: 0;
-    justify-content: center;
 }
 
 /* A form's message and buttons stay at the bottom of its pop-up, however long the rest is. */

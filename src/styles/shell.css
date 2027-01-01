@@ -1,4 +1,4 @@
-/* The window round the pages: the left column, the search, the banner, the footer. */
+/* The window round the map: the left column, the search, the banner, the footer. */
 /* The window: the left column, and beside it the search and the view it finds things in. */
 #app {
     flex: 1;
@@ -45,29 +45,6 @@
 .mark {
     width: 26px;
     height: 26px;
-}
-.views {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-.views button {
-    border: 0;
-    background: none;
-    padding: 7px 8px;
-    border-radius: 8px;
-    min-height: 36px;
-    text-align: left;
-    color: var(--soft);
-    font-weight: 500;
-}
-.views button:hover {
-    color: var(--ink);
-}
-.views button.on {
-    background: var(--panel);
-    color: var(--ink);
-    font-weight: 600;
 }
 .search {
     position: relative;
@@ -194,66 +171,6 @@
 .view {
     grid-template-columns: minmax(0, 1fr);
 }
-#scopes {
-    flex: 1;
-    min-height: 0;
-    padding: 0 10px 14px;
-    overflow: auto;
-}
-#scopes h3 {
-    font-size: 12px;
-    color: var(--soft);
-    font-weight: 600;
-    margin: 16px 8px 4px;
-}
-#scopes button {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    text-align: left;
-    border: 0;
-    background: none;
-    padding: 8px;
-    border-radius: 8px;
-    min-height: 40px;
-}
-#scopes button span {
-    margin-left: auto;
-    padding-left: 8px;
-    color: var(--soft);
-    font-size: 13px;
-}
-/* What a set depends on: folded away until asked for */
-#scopes details.deps > summary {
-    display: flex;
-    font-size: 12px;
-    color: var(--soft);
-    font-weight: 600;
-    margin: 16px 8px 4px;
-    cursor: pointer;
-    list-style: none;
-}
-#scopes details.deps > summary::-webkit-details-marker {
-    display: none;
-}
-#scopes details.deps > summary::after {
-    content: '▸';
-    margin-left: 6px;
-}
-#scopes details.deps[open] > summary::after {
-    content: '▾';
-}
-#scopes details.deps > summary span {
-    margin-left: 6px;
-    font-weight: 400;
-}
-#scopes button.on {
-    background: var(--panel);
-    font-weight: 600;
-}
-#scopes button.browse {
-    color: var(--soft);
-}
 /* A package: its short CID, and under it the modules it holds */
 .pk {
     display: flex;
@@ -270,19 +187,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-#scopes button.add {
-    color: var(--accent);
-    font-weight: 600;
-    font-size: 14px;
-}
-#canvas,
-#pcanvas,
-#mcanvas {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    position: relative;
 }
 .sym {
     font-weight: 600;
@@ -332,17 +236,6 @@
 #link[data-state='bad']::before {
     background: var(--bad);
 }
-#scopes button.ws {
-    font-weight: 500;
-}
-#scopes button.ws.cur {
-    background: var(--panel);
-    font-weight: 700;
-    box-shadow: inset 3px 0 0 var(--accent);
-}
-#scopes button.ws span {
-    font-weight: 400;
-}
 @media (max-width: 860px) {
     /* No room for a column: it is two rows, under the search. */
     #app {
@@ -356,8 +249,7 @@
     .top {
         order: -2;
     }
-    .rail-head,
-    #scopes {
+    .rail-head {
         order: -1;
     }
     .rail-head {
@@ -373,28 +265,8 @@
     .search input {
         padding-right: 14px;
     }
-    .views {
-        flex-direction: row;
-    }
     #new-btn {
         margin-left: auto;
-    }
-    #scopes {
-        flex: none;
-        border-bottom: 1px solid var(--line);
-        display: flex;
-        gap: 4px;
-        overflow-x: auto;
-        padding: 6px 8px;
-    }
-    #scopes h3 {
-        display: none;
-    }
-    #scopes button {
-        width: auto;
-        flex: none;
-        white-space: nowrap;
-        min-height: 36px;
     }
 }
 @media (max-width: 720px) {

@@ -1,4 +1,4 @@
-// The first screen: what the Theorems page shows while nothing is open. One sentence on what Revival is, then what
+// The first screen: what shows in place of the map while nothing is open. One sentence on what Revival is, then what
 // there is to go on with: the drafts in the drafts folder, and the packages the IPFS node keeps. Drawn from plain
 // data to an HTML string. Each button says what it does in data-act, and the page does it.
 import { shortCid } from '../model/packages';

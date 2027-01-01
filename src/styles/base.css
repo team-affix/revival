@@ -81,9 +81,7 @@ input,
 .links small,
 .mod-head span,
 .checks small,
-.premises small,
-.node-packages small,
-.stage text {
+.premises small {
     font-variant-ligatures: none;
     font-feature-settings:
         'calt' 0,
@@ -139,9 +137,5 @@ input,
     body {
         height: auto;
         overflow: auto;
-    }
-    #pcanvas,
-    #mcanvas {
-        height: 72vh;
     }
 }

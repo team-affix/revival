@@ -1,5 +1,4 @@
-// Theorems, for the Theorems page: which are in scope, which are selected, what each rests on, and what an edit
-// would write. No drawing.
+// Theorems, for their pop-ups and forms: which are picked, what uses each, and what an edit would write. No drawing.
 import { importsOf, type Theorem } from '../model/source';
 import { pkgOf, type Load, type Session } from '../session/session';
 import type { UiState } from '../shell/state';
@@ -24,41 +23,6 @@ export function createTheoremsData(session: Session, state: UiState) {
         const d = L.byKey.get(k);
         return `${d ? pkgOf(d) : session.mine}::${k}`;
     };
-    const splitId = (id: string): [string, string] => {
-        const i = id.indexOf('::');
-        return [id.slice(0, i), id.slice(i + 2)];
-    };
-    const underModule = (d: Theorem, m: string) => d.module === m || d.module.startsWith(`${m}.`);
-    function inScope(d: Theorem) {
-        const s = state.scope;
-        if (s.kind === 'module') return underModule(d, s.name);
-        if (s.kind === 'browse') return pkgOf(d) === s.name && (s.module === undefined || underModule(d, s.module));
-        if (s.kind === 'package') return pkgOf(d) === s.name;
-        return true;
-    }
-    /** What the selected theorem rests on, and what uses it, transitively. */
-    function related(L: Load = currentLoad()): Map<string, 'rests on' | 'uses it'> {
-        const rel = new Map<string, 'rests on' | 'uses it'>();
-        const d = state.sel ? L.byKey.get(state.sel) : undefined;
-        if (!d || chosen().length > 1) return rel;
-        const down = (k: string) => {
-            for (const u of L.byKey.get(k)?.uses || [])
-                if (!rel.has(u)) {
-                    rel.set(u, 'rests on');
-                    down(u);
-                }
-        };
-        const up = (k: string) => {
-            for (const u of L.usedBy.get(k) || [])
-                if (!rel.has(u)) {
-                    rel.set(u, 'uses it');
-                    up(u);
-                }
-        };
-        down(d.key);
-        up(d.key);
-        return rel;
-    }
     /**
      * Every theorem whose proof uses this one, in any package Revival has loaded, open or not: each once. `whole` is
      * whether that is every package it has. One that isn't loaded yet may use it too (the search's `warm` loads them).
@@ -76,12 +40,6 @@ export function createTheoremsData(session: Session, state: UiState) {
         const whole = [...session.open, ...session.packages.map((p) => p.cid)].every((n) => names.has(n));
         return { theorems: [...theorems.values()], whole };
     }
-    /** A module's region in the graph, or a name part's (like Ethics): in the package that holds what is under it. */
-    function regionOf(m: string): string {
-        const d = currentLoad().decls.find((x) => underModule(x, m));
-        return `${d ? pkgOf(d) : session.mine}::${m}`;
-    }
-
     // ---------- Writing ----------
 
     /** Every symbol the set being worked in uses, and in how many theorems. Asked again at each key typed. */
@@ -125,13 +83,7 @@ export function createTheoremsData(session: Session, state: UiState) {
         writing,
         currentLoad,
         chosen,
-        gid,
-        splitId,
-        underModule,
-        inScope,
-        related,
         usedByAll,
-        regionOf,
         knownAtoms,
         wantedImports,
     };

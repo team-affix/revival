@@ -1,64 +1,48 @@
-import type { Locator, Page } from '@playwright/test';
-import { clickTheorem, expect, test } from './fixtures';
+import type { Page } from '@playwright/test';
+import { expect, test, theorem } from './fixtures';
 
-/** Where a graph is panned and zoomed to: its viewport's transform, once it has stopped moving. */
-async function viewOf(page: Page, stage: string): Promise<string> {
-    const view = page.locator(`#${stage} g.viewport`);
-    let last = '';
-    await expect
-        .poll(async () => {
-            const now = (await view.getAttribute('transform')) ?? '';
-            const same = now === last;
-            last = now;
-            return same;
-        })
-        .toBe(true);
-    return last;
-}
+/** Where the map is panned and zoomed to. */
+const view = (page: Page) => page.locator('#map .map-world').evaluate((e: HTMLElement) => e.style.transform);
 
-/** Zooms a graph in, with the wheel, over the middle of it. */
-async function zoomIn(page: Page, stage: Locator) {
-    const b = (await stage.boundingBox())!;
+test('the map stays where it was after the cards are shown', async ({ page }) => {
+    const b = (await page.locator('#map').boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -200);
-}
+    const first = await view(page);
+    await page.mouse.wheel(0, -400);
+    await expect.poll(() => view(page)).not.toBe(first);
+    const zoomed = await view(page);
+    await page.locator('#maphead [data-tab="cards"]').click();
+    await expect(page.locator('#mapcards .card').first()).toBeVisible();
+    await page.locator('#maphead [data-tab="map"]').click();
+    await expect(page.locator('#map')).toBeVisible();
+    expect(await view(page)).toBe(zoomed);
+});
 
-test('each view stays where it was panned and zoomed to, when another view is shown and it comes back', async ({
+test('everything is in the window, by readable names, after a resize while the cards were shown too', async ({
     page,
 }) => {
-    await viewOf(page, 'stage');
-    await zoomIn(page, page.locator('#stage'));
-    const theorems = await viewOf(page, 'stage');
-    await page.locator('#v-modules').click();
-    await expect(page.locator('#mstage .node').first()).toBeVisible();
-    await viewOf(page, 'mstage');
-    await zoomIn(page, page.locator('#mstage'));
-    const modules = await viewOf(page, 'mstage');
-    await page.locator('#v-packages').click();
-    await expect(page.locator('#pstage .node').first()).toBeVisible();
-    await page.locator('#v-beliefs').click();
-    expect(await viewOf(page, 'stage')).toBe(theorems);
-    await page.locator('#v-modules').click();
-    expect(await viewOf(page, 'mstage')).toBe(modules);
+    const look = () =>
+        page.locator('#map').evaluate((map) => {
+            const w = map.getBoundingClientRect();
+            const boxes = Array.from(map.querySelectorAll('.a-package'), (e) => e.getBoundingClientRect());
+            const names = Array.from(map.querySelectorAll('.map-th span'), (e) => e.getBoundingClientRect().height);
+            return {
+                out: boxes.filter((r) => r.left < w.left || r.right > w.right || r.top < w.top || r.bottom > w.bottom)
+                    .length,
+                readable: names.length > 5 && Math.min(...names) > 7,
+            };
+        });
+    await expect.poll(look).toEqual({ out: 0, readable: true });
+    await page.locator('#maphead [data-tab="cards"]').click();
+    await page.setViewportSize({ width: 1150, height: 800 });
+    await page.locator('#maphead [data-tab="map"]').click();
+    await expect.poll(look).toEqual({ out: 0, readable: true });
 });
 
-test('the graph stays where it was after the cards are shown', async ({ page }) => {
-    await viewOf(page, 'stage');
-    await zoomIn(page, page.locator('#stage'));
-    const before = await viewOf(page, 'stage');
-    await page.locator('[data-mode="cards"]').click();
-    await expect(page.locator('.card').first()).toBeVisible();
-    await page.locator('[data-mode="graph"]').click();
-    expect(await viewOf(page, 'stage')).toBe(before);
-});
-
-test('showing other theorems frames them afresh', async ({ page }) => {
-    await viewOf(page, 'stage');
-    await zoomIn(page, page.locator('#stage'));
-    const zoomed = await viewOf(page, 'stage');
-    await page.locator('#scopes details.deps summary').click();
-    await page.locator('#scopes button', { hasText: 'Logic.Quantifiers' }).click();
-    expect(await viewOf(page, 'stage')).not.toBe(zoomed);
-    await clickTheorem(page, 'everyone_loves_someone');
-    await expect(page.locator('#side .badge')).toHaveText('Axiom');
+test('a search lands on its theorem, in an opened box, in the window', async ({ page }) => {
+    await page.locator('#q').fill('saving_lives_permitted');
+    await page.locator('#results button[data-key]').first().click();
+    await expect(page.locator('#side .in-words')).toBeVisible();
+    await expect(theorem(page, 'saving_lives_permitted')).toHaveClass(/\bsel\b/);
+    await expect(theorem(page, 'saving_lives_permitted')).toBeInViewport({ ratio: 1 });
 });
