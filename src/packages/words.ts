@@ -2,6 +2,7 @@
 // wherever a package is shown.
 import { esc, plain } from '../ui/html';
 import { cidHtml } from './picker';
+import type { PackageState } from '../model/packages';
 import type { Lacking, ReadState } from './data';
 
 /** A badge: a word or two, and a sentence for its tooltip. */
@@ -17,13 +18,17 @@ export function badgesOf(pinned: boolean | undefined, drafts: string[]): Badge[]
     if (drafts.length === 1)
         out.push({
             text: `Used by ${drafts[0]!}`,
-            tip: `${drafts[0]!} depends on it: a copy is in the draft's folder.`,
+            tip: `${drafts[0]!} depends on it.`,
         });
     else if (drafts.length) out.push({ text: `Used by ${drafts.length} drafts`, tip: drafts.join(', ') });
     if (pinned === false)
         out.push({ text: 'Not pinned', tip: 'Your IPFS node may delete it when it collects garbage.' });
     return out;
 }
+
+/** That a package isn't here, and why: in its circle's line, its row, and its pop-up. Empty when it is. */
+export const stateText = (s: PackageState): string =>
+    s.k === 'ok' ? '' : s.k === 'fetching' ? 'Fetching' : `Unavailable: ${s.reason}`;
 
 /** Why something of a package, or a module, isn't shown. */
 export type Reason =
@@ -50,16 +55,11 @@ export function reasonHtml(r: Reason): string {
         return `${name} is in ${someOf(r.in.map(esc))}, ${r.in.length === 1 ? 'not a dependency' : 'not dependencies'}`;
     if (r.k === 'ambiguous') return `${name} is in ${r.in.length} packages: ${someOf(r.in.map(esc))}`;
     if (r.k === 'imports') return `Imports ${name}: ${reasonHtml(r.why)}`;
-    if (r.k === 'getting') return `Getting ${someOf(r.needs.map(cidHtml))}…`;
+    if (r.k === 'getting') return `Fetching ${someOf(r.needs.map(cidHtml))}`;
     // Those with the same reason together.
     const by = new Map<string, string[]>();
     for (const c of r.needs) by.set(r.why[c] ?? '', [...(by.get(r.why[c] ?? '') ?? []), cidHtml(c)]);
-    return [...by]
-        .map(
-            ([why, cids]) =>
-                `Missing ${cids.length === 1 ? 'dependency' : 'dependencies'} ${someOf(cids)}${why && `: ${esc(why)}`}`,
-        )
-        .join('; ');
+    return [...by].map(([why, cids]) => `${someOf(cids)} unavailable${why && `: ${esc(why)}`}`).join('; ');
 }
 export const reasonText = (r: Reason): string => plain(reasonHtml(r));
 
@@ -68,8 +68,6 @@ export function readLine(s: ReadState, cid: string): string {
     if (s.k === 'ok') return '';
     const why = (s.partly ? 'Part of it: ' : '') + reasonHtml(s.k === 'bad' ? { ...s, k: 'broken' } : s);
     if (s.k === 'bad') return why;
-    const button = (act: string, text: string) =>
-        ` <button type="button" class="linkish" data-act="${act}" data-pkg="${esc(cid)}">${text}</button>`;
-    if (s.k === 'getting') return why + button('pkg-cancel', 'Cancel');
-    return `${why}.${button('get', Object.keys(s.why).length ? 'Try again' : 'Get it')}`;
+    if (s.k === 'getting') return why;
+    return `${why}. <button type="button" class="linkish" data-act="get" data-pkg="${esc(cid)}">Try again</button>`;
 }

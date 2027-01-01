@@ -54,7 +54,15 @@ describe('the tree', () => {
             names: names.map((n) => ({ name: n, axiom: true })),
             ...(parent ? { parent: modKey(id, parent) } : {}),
         }));
-        const box = { key: pkgKey(id), title: `…${id}`, color: 'red', draft: false, current: false, count: 1 };
+        const box = {
+            key: pkgKey(id),
+            title: `…${id}`,
+            color: 'red',
+            draft: false,
+            current: false,
+            here: { k: 'ok' } as const,
+            count: 1,
+        };
         return { ...box, modules: boxes, ...more };
     };
     const packages = [
@@ -63,11 +71,16 @@ describe('the tree', () => {
         pkg('bbb', { 'Ethics.Core': [['wrong']], Logic: [[]] }, { trouble: 'Missing dependency <b>' }),
     ];
     const tree = (typed = '', more: Partial<TreeView> = {}) =>
-        treeHtml({ packages, open: new Set(), picked: new Set(), ...more }, typed);
+        treeHtml({ packages, picked: new Set(), state: { open: new Set(), filter: filter(typed) }, ...more });
+    const filter = (text: string, ...expanded: Key[]) => ({
+        text,
+        rows: new Map(expanded.map((k) => [k, true])),
+        collapsed: false,
+    });
     /** Each row: how deep, and its key. */
     const rows = (html: string) =>
         [...html.matchAll(/aria-level="(\d)".*?data-box="([^"]*)"/g)].map((m) => `${m[1]} ${m[2]}`);
-    const open = (...keys: string[]) => ({ open: new Set(keys as Key[]) });
+    const open = (...keys: string[]) => ({ state: { open: new Set(keys as Key[]), filter: filter('') } });
 
     it('has every draft and every package, collapsed until they are open', () => {
         expect(rows(tree())).toEqual(['1 p:mine', '1 p:aaa', '1 p:bbb']);
@@ -108,9 +121,8 @@ describe('the tree', () => {
         expect(rows(tree('…bbb ethics.core.wrong'))).toEqual(wrong);
         expect(rows(tree('logic'))).toEqual(['1 p:bbb', '2 m:bbb::Logic']);
         expect(rows(tree('bbb'))).toEqual(['1 p:bbb']);
-        expect(rows(tree('bbb', open('p:bbb')))).toEqual(['1 p:bbb']);
         // What matches by itself can be expanded, to all that is in it.
-        expect(rows(tree('bbb', { typed: new Map([['p:bbb', true]]) }))).toEqual([
+        expect(rows(tree('', { state: { open: new Set(), filter: filter('bbb', 'p:bbb') } }))).toEqual([
             '1 p:bbb',
             '2 m:bbb::Ethics.Core',
             '2 m:bbb::Logic',
@@ -120,9 +132,9 @@ describe('the tree', () => {
     it('says what is not pinned, and what is not here and why', () => {
         const html = tree('', {
             packages: [
-                pkg('aaa', { Logic: [[]] }, { unpinned: true }),
-                pkg('bbb', {}, { absent: { k: 'unavailable', why: 'could not be located' } }),
-                pkg('ccc', {}, { absent: { k: 'fetching' } }),
+                pkg('aaa', { Logic: [[]] }, { pinned: false }),
+                pkg('bbb', {}, { here: { k: 'unavailable', reason: 'could not be located' } }),
+                pkg('ccc', {}, { here: { k: 'fetching' } }),
             ],
         });
         expect(html.match(/aria-label="Not pinned"/g)).toHaveLength(1);

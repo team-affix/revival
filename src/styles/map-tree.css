@@ -154,21 +154,20 @@
 }
 /* One that isn't here */
 #maplist .ml-mark:is(.is-unavailable, .is-fetching) {
-    --c: var(--soft);
     display: grid;
     place-items: center;
     width: 15px;
     height: 15px;
     margin: 0 -2px;
-    border: 1.5px dotted var(--c);
-    color: var(--c);
+    border: 1.5px dotted currentColor;
+    color: var(--soft);
     font:
         700 10px/1 Inter,
         system-ui,
         sans-serif;
 }
 #maplist .ml-mark.is-unavailable {
-    --c: var(--bad);
+    color: var(--bad);
 }
 #maplist .ml-name small.is-unavailable {
     color: var(--bad);

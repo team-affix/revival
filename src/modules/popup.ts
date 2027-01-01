@@ -135,14 +135,7 @@ function readingLine(m: ModuleView): string {
         return `<div class="mod-reading bad" role="status"><b>Can't be a module</b><pre>${esc(r.message)}</pre></div>`;
     const button = (act: string, text: string) =>
         ` <button type="button" class="linkish" data-act="${act}" data-pkg="${esc(m.pkg.id)}">${text}</button>`;
-    const does =
-        r.k === 'getting'
-            ? button('pkg-cancel', 'Cancel')
-            : r.k === 'missing'
-              ? button('get', Object.keys(r.why).length ? 'Try again' : 'Get it')
-              : r.k === 'blocked'
-                ? ` ${chip(r.by)}`
-                : '';
+    const does = r.k === 'missing' ? button('get', 'Try again') : r.k === 'blocked' ? ` ${chip(r.by)}` : '';
     return `<div class="mod-reading wait" role="status">${reasonHtml(reasonOf(r)!)}${does}</div>`;
 }
 

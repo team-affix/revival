@@ -7,12 +7,11 @@ import { $, esc } from '../ui/html';
 import { groupPackages, titleOfModules, type PackageGroup } from './groups';
 import { differsHtml } from './picker';
 import { rebaseLine, rebaseView, type RebaseRun } from './rebase-view';
-import { badgesOf, reasonHtml } from './words';
+import { badgesOf, reasonHtml, stateText } from './words';
 
 export function createPackagesView({ session, state, nav, parts, packages: data }: App) {
     const { browseLoad, cidOf, colorOf, depsOf, holderOf, isLocal, known, loadOf, local, modulesOf } = session;
     const { titleOf, wants } = session;
-    const { getMissing, notFound } = data;
     const { nodeLine, pkgChip, unread } = parts;
 
     // A line about a rebase, in the left column: it goes on while other things are looked at.
@@ -50,6 +49,14 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
 
     // ---------- The pop-up ----------
 
+    const badgesHtml = (pinned: boolean | undefined, drafts: string[]) =>
+        badgesOf(pinned, drafts)
+            .map(
+                (b) =>
+                    `<span class="badge ${b.text === 'Not pinned' ? 'unpinned' : 'mod'}" title="${esc(b.tip)}">${esc(b.text)}</span>`,
+            )
+            .join('');
+
     // A rebase goes on while other things are looked at, so it is held here, not in its pop-up.
     let run: RebaseRun | null = null;
     let showsRun = false; // whether the pop-up shows it, rather than a package
@@ -60,9 +67,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         line.innerHTML = run && !showsRun ? rebaseLine(run, nameOf) : '';
         if (showsRun && run) return void ($('pside').innerHTML = rebaseView(run, nameOf));
         const n = state.pkgSel;
-        if (!n || !known(n)) return void ($('pside').innerHTML = '');
-        void getMissing(n);
-        $('pside').innerHTML = sideHtml(n);
+        $('pside').innerHTML = !n ? '' : known(n) ? sideHtml(n) : absentHtml(n);
     }
 
     function sideHtml(n: string): string {
@@ -83,12 +88,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         const pinned = draft ? undefined : data.pinnedOf(n);
         const badges = draft
             ? `<span class="badge root" style="--c:${colorOf(n)}">Draft</span>`
-            : badgesOf(pinned, draftsUsing(n))
-                  .map(
-                      (b) =>
-                          `<span class="badge ${b.text === 'Not pinned' ? 'browse' : 'mod'}" title="${esc(b.tip)}">${esc(b.text)}</span>`,
-                  )
-                  .join('');
+            : badgesHtml(pinned, draftsUsing(n));
         const differs = self?.differs ? differsHtml(self.differs) : '';
         const alike = group && group.packages.length > 1;
         const count = read.k === 'ok' || decls.length ? `${read.k === 'ok' ? '' : 'at least '}` : null;
@@ -139,6 +139,23 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
                     `</dl>`,
             ) +
             nodeLine()
+        );
+    }
+    /** A package that isn't here, though something depends on it: that, and why. Empty for one that nothing does. */
+    function absentHtml(cid: string): string {
+        const p = data.absent().find((a) => a.cid === cid);
+        if (!p) return '';
+        const fetching = p.state.k === 'fetching';
+        return (
+            `<div class="side-head"><span class="badge ${fetching ? 'browse' : 'bad'}">${fetching ? 'Fetching' : 'Unavailable'}</span>${badgesHtml(p.pinned, [])}<span class="grow"></span>` +
+            `<button type="button" class="x" data-act="pkg-close" aria-label="Close">×</button></div>` +
+            `<h2 class="pkg-cid">${esc(titleOf(cid))}</h2>` +
+            `<p class="note${fetching ? '' : ' bad'}" role="status">${fetching ? 'Your IPFS node is looking for it.' : esc(stateText(p.state))}</p>` +
+            (fetching
+                ? ''
+                : `<div class="btn-row"><button type="button" class="primary" data-act="get" data-pkg="${esc(cid)}">Try again</button></div>`) +
+            `<dl class="facts"><dt>CID</dt><dd>${wholeCid(cid)} <button type="button" class="ghost small" data-copy="${esc(cid)}">Copy</button></dd>` +
+            `<dt>Used by</dt><dd><div class="chips">${p.neededBy.map(pkgChip).join('')}</div></dd></dl>`
         );
     }
     /** A draft that didn't load: why, and what there is to do. */
@@ -215,7 +232,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     function stopWarning(n: string, users: string[]): string {
         const pinnedUsers = users.filter((u) => data.pinnedOf(u)).length;
         return (
-            "Your node may delete its copy. Copies in your drafts' folders stay." +
+            'Your IPFS node may delete it when it collects garbage.' +
             (pinnedUsers
                 ? ` ${pinnedUsers} package${pinnedUsers === 1 ? '' : 's'} pinned in your node depend${pinnedUsers === 1 ? 's' : ''} on it.`
                 : '')
@@ -252,9 +269,8 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
     const acts: Acts = {
         node: () => void nav.askNode(),
         get: (el) => {
-            notFound.delete(el.dataset.pkg ?? '');
-            void getMissing(el.dataset.pkg ?? '');
-            nav.render();
+            const n = el.dataset.pkg ?? '';
+            for (const cid of known(n) ? data.lacking(n) : [n]) data.retry(cid);
         },
         'pkg-of': (el) => nav.go({ view: 'packages', pkg: el.dataset.pkg ?? null }),
         'pkg-cancel': (el) => {

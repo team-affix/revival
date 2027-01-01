@@ -2,7 +2,7 @@
 // for looking: a click goes where the same click on the map does. What it says is read from files and what the node
 // said alone: no theorem is loaded for it.
 import { shortCid } from '../model/packages';
-import { badgesOf, hereText, reasonText, unavailableText } from '../packages/words';
+import { badgesOf, reasonText, stateText } from '../packages/words';
 import { clean } from '../session/session';
 import { $, esc } from '../ui/html';
 import { rowExpanded } from './state';
@@ -14,7 +14,6 @@ import {
     type PackageBox,
     parseKey,
     type Part,
-    pkgKey,
     thmKey,
 } from './types';
 
@@ -50,9 +49,9 @@ const mark = (cls: string, color = '') => `<i class="ml-mark is-${cls}"${color &
 /** The mark of a package: as in the graph, one that isn't pinned has a halo, and one that isn't here is hollow. */
 function packageMark(p: TreePackage): string {
     if (p.draft) return mark('draft', p.color);
-    if (p.here.k !== 'ok') return `<i class="ml-mark is-${p.here.k}">${p.here.k === 'fetching' ? '…' : '?'}</i>`;
-    if (p.pinned !== false) return mark('pkg', p.color);
-    return `<i class="ml-mark is-pkg unpinned" role="img" aria-label="Not pinned" title="Not pinned" style="--c:${p.color}"></i>`;
+    const k = p.here.k === 'ok' ? 'pkg' : p.here.k;
+    const halo = p.pinned === false ? ' unpinned" role="img" aria-label="Not pinned" title="Not pinned' : '';
+    return `<i class="ml-mark is-${k}${halo}" style="--c:${p.color}">${{ pkg: '', fetching: '…', unavailable: '?' }[k]}</i>`;
 }
 const countHtml = (n: number) => `<small class="ml-count">${n}</small>`;
 
@@ -97,7 +96,7 @@ function itemOf(p: TreePackage): Item {
             `${packageMark(p)}<span class="ml-name">${p.draft ? esc(p.title) : cidHtml(p.title)}` +
             (p.here.k === 'ok'
                 ? ` <small>${more}</small></span>${trouble}${countHtml(p.count)}`
-                : ` <small class="is-${p.here.k}">${esc(hereText(p.here))}</small></span>`),
+                : ` <small class="is-${p.here.k}">${esc(stateText(p.here))}</small></span>`),
         tip: p.tip ?? '',
         current: p.current,
         under: inside(undefined),
@@ -327,19 +326,22 @@ export function createMapTree({ app, state, data, act }: MapContext): Part {
     const { session, packages } = app;
     const column = createColumn($('maplist'), act);
 
+    /** Which of what it depends on are unavailable, in a few words. */
+    const unavailable = ({ unavailable: all }: PackageBox) =>
+        all.length ? reasonText({ k: 'missing', needs: all.map((k) => parseKey(k).pkg), why: {} }) : undefined;
     function shownPackages(): TreePackage[] {
         const trees = session.open.map((id) => [id, new Set(session.treeOf(id))] as const);
         const of = (p: PackageBox): TreePackage => {
             if (p.draft) {
                 const wrong = p.problem && reasonText({ k: 'broken', message: clean(p.problem) });
-                return { ...p, tip: 'Draft', trouble: p.lost ?? (unavailableText(p.unavailable.map((k) => shortCid(parseKey(k).pkg))) || wrong) };
+                return { ...p, tip: 'Draft', trouble: p.lost ?? unavailable(p) ?? wrong };
             }
             const usedBy = trees.flatMap(([id, tree]) => (tree.has(p.pkg) ? [id] : []));
             const tip = badgesOf(p.pinned, usedBy).map((b) => b.text);
             return {
                 ...p,
-                tip: [...(p.here.k === 'ok' ? [] : [hereText(p.here)]), ...tip].join(', '),
-                trouble: unavailableText(p.unavailable.map((k) => shortCid(parseKey(k).pkg))),
+                tip: [...(p.here.k === 'ok' ? [] : [stateText(p.here)]), ...tip].join(', '),
+                trouble: unavailable(p),
             };
         };
         // Drafts first.
