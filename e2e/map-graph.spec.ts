@@ -9,19 +9,22 @@ const test = base.extend({
         await page.goto('/?map');
         await expect(page.locator('#map .map-world')).toBeAttached();
         // The samples, whichever part of the page has the button for them.
-        await page.evaluate(() => {
-            const b = document.createElement('button');
-            b.dataset.act = 'open-samples';
-            document.querySelector('#maphead')!.append(b);
-            b.click();
-            b.remove();
-        });
+        await act(page, { act: 'open-samples' });
         await expect(box(page, 'p:my-beliefs')).toBeVisible();
         await expect(box(page, 'p:kant-vs-mill')).toBeVisible();
         await use(page);
         expect(errors, 'errors in the page').toEqual([]);
     },
 });
+/** Presses a button with these data- attributes, as any part of the page may have one. */
+const act = (page: Page, data: Record<string, string>) =>
+    page.evaluate((data) => {
+        const b = document.createElement('button');
+        Object.assign(b.dataset, data);
+        document.querySelector('#maphead')!.append(b);
+        b.click();
+        b.remove();
+    }, data);
 const box = (page: Page, key: string) => page.locator(`#map .map-box[data-key="${key}"]`);
 const theorem = (page: Page, name: string) => page.locator(`#map .map-th[data-box="t:my-beliefs::${name}"]`);
 const toggle = (page: Page, key: string) => box(page, key).locator('> .map-head .map-toggle');
@@ -74,6 +77,14 @@ test('what is picked stands out with what it rests on, until nothing is picked',
     await page.mouse.click(r.x + r.width - 12, r.y + r.height - 12);
     await expect(page.locator('#map .dim:is(.map-box, .map-th)')).toHaveCount(0);
     await expect(page.locator('#side')).toBeHidden();
+});
+
+test('one module picked everywhere lights its boxes, and no arrow from what has faded', async ({ page }) => {
+    // A proof in kant-vs-mill, which fades, uses what is in it.
+    await act(page, { act: 'everywhere', module: 'Ethics.Core' });
+    await expect(page.locator('#map .map-box.held').first()).toBeVisible();
+    await expect(page.locator('#map .map-line.box.dim')).toHaveAttribute('d', /^M/);
+    for (const line of await page.locator('#map .map-line.hl').all()) await expect(line).toHaveAttribute('d', '');
 });
 
 test('a click counts even if the map is drawn again while the button is down', async ({ page }) => {
