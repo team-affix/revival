@@ -271,8 +271,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     // ---------- What is in it ----------
 
     function toggleHtml(p: Place, name: string) {
-        const what = p.open ? 'Close' : 'Open';
-        return `<button type="button" class="map-toggle" data-act="box-toggle" data-box="${esc(p.key)}" aria-expanded="${p.open}" aria-label="${what} ${esc(name)}" title="${p.open ? 'Close it' : 'Open it here'}"><span>${p.open ? '▾' : '▸'}</span></button>`;
+        const what = p.open ? 'Collapse' : 'Expand';
+        return `<button type="button" class="map-toggle" data-act="box-toggle" data-box="${esc(p.key)}" aria-expanded="${p.open}" aria-label="${what} ${esc(name)}" title="${what}"><span>${p.open ? '▾' : '▸'}</span></button>`;
     }
     function packageHead(p: Place) {
         const { pkg, open } = p;
