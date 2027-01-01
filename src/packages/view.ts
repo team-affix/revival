@@ -1,5 +1,6 @@
 // A package's pop-up, or a draft's, or a rebase's, and what their buttons do. What is said of all of them: how they are
 // grouped, and what they are called.
+import { shortCid } from '../model/packages';
 import { pkgOf } from '../session/session';
 import type { Acts, App } from '../shell/page';
 import { more, wholeCid } from '../shell/parts';
@@ -149,7 +150,7 @@ export function createPackagesView({ session, state, nav, parts, packages: data 
         return (
             `<div class="side-head"><span class="badge ${fetching ? 'browse' : 'bad'}">${fetching ? 'Fetching' : 'Unavailable'}</span>${badgesHtml(p.pinned, [])}<span class="grow"></span>` +
             `<button type="button" class="x" data-act="pkg-close" aria-label="Close">×</button></div>` +
-            `<h2 class="pkg-cid">${esc(titleOf(cid))}</h2>` +
+            `<h2 class="pkg-cid">${esc(shortCid(cid))}</h2>` +
             `<p class="note${fetching ? '' : ' bad'}" role="status">${fetching ? 'Your IPFS node is looking for it.' : esc(stateText(p.state))}</p>` +
             (fetching
                 ? ''

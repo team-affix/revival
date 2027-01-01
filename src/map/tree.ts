@@ -344,8 +344,8 @@ export function createMapTree({ app, state, data, act }: MapContext): Part {
                 trouble: unavailable(p),
             };
         };
-        // Drafts first.
-        const order = (p: PackageBox) => (p.draft ? 0 : 1);
+        // Drafts first, and what isn't here last.
+        const order = (p: PackageBox) => (p.draft ? 0 : p.here.k === 'ok' ? 1 : 2);
         const first = (p: PackageBox) => (p.draft ? '' : (p.modules[0]?.name ?? ''));
         return [...data.packages()].sort((a, b) => order(a) - order(b) || first(a).localeCompare(first(b))).map(of);
     }

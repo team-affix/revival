@@ -169,6 +169,10 @@
 #maplist .ml-mark.is-unavailable {
     color: var(--bad);
 }
+#maplist .ml-name small:is(.is-unavailable, .is-fetching) {
+    display: block;
+    white-space: normal;
+}
 #maplist .ml-name small.is-unavailable {
     color: var(--bad);
 }
