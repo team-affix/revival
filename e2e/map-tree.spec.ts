@@ -121,3 +121,13 @@ fresh("a draft's pop-up on the map has all that can be done with a draft", async
     await pop.locator('[data-act="close-ws"]').click();
     await expect(page.locator('#maplist .ml-go', { hasText: 'my-beliefs' })).toHaveCount(0);
 });
+
+test('a finger held on a row opens its menu, and lifting it clicks nothing', async ({ page }) => {
+    const module = row(page, 'm:my-beliefs::Beliefs');
+    await module.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 60, clientY: 150 });
+    await expect(page.locator('#menu')).toContainText('Create theorem under this');
+    await module.dispatchEvent('pointerup', { pointerType: 'touch' });
+    await module.dispatchEvent('click');
+    await expect(page.locator('#menu')).toBeVisible();
+    await expect(page.locator('#mside')).toBeHidden();
+});
