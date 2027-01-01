@@ -182,7 +182,7 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
             (d.kind === 'inference' ? box('Proof', proof) : '') +
             box('Name', d.name) +
             `</div>` +
-            `<p class="note where">${esc(d.module)}, in ${parts.pkgChip(pkg)}</p>` +
+            `<p class="note where">${state.view === 'map' ? `<button type="button" class="chip" data-act="mod" data-id="${esc(`${pkg}::${d.module}`)}">${esc(d.module)}</button>` : `${esc(d.module)},`} in ${parts.pkgChip(pkg)}</p>` +
             (rests.length
                 ? `<h3>Rests on ${rests.length} axiom${rests.length === 1 ? '' : 's'}</h3><div class="chips">${rests
                       .slice(0, 6)

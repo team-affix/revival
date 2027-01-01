@@ -58,6 +58,10 @@ export interface ModuleView extends ModuleRef {
     importedBy: ModuleRef[];
     /** Its theorems, to list under More. */
     theorems?: { key: string; name: string; prop: string; axiom: boolean }[];
+    /** How many other packages hold a module of this name: one click compares them (src/map/compare.ts). */
+    others?: number;
+    /** On the map: whether its box is open. Left out on a page that has no boxes to open. */
+    open?: boolean;
     /** Whether the page already shows this module's theorems and no others. */
     showing?: boolean;
     /** For a module of an open draft: it can be written in, and deleted. */
@@ -172,9 +176,13 @@ export function modulePopup(m: ModuleView): string {
     const theorems = m.theorems ?? [];
     const empty = m.reading.k === 'read' && !m.reading.axioms && !m.reading.inferences;
     const actions =
-        (m.reading.k === 'read' && !m.showing && !empty
-            ? `<button type="button" class="primary" data-act="mod-theorems" data-id="${esc(m.id)}">Show its theorems</button>`
-            : '') +
+        (m.open !== undefined
+            ? empty || m.reading.k !== 'read'
+                ? ''
+                : `<button type="button" class="${m.open ? 'ghost' : 'primary'}" data-act="box-toggle" data-box="m:${esc(m.id)}">${m.open ? 'Close it' : 'Open it'}</button>`
+            : m.reading.k === 'read' && !m.showing && !empty
+              ? `<button type="button" class="primary" data-act="mod-theorems" data-id="${esc(m.id)}">Show its theorems</button>`
+              : '') +
         (m.draft && m.reading.k !== 'misnamed'
             ? `<button type="button" class="${empty ? 'primary' : 'ghost'}" data-act="new-in" data-pkg="${esc(m.pkg.id)}" data-name="${esc(m.name)}">+ New theorem here</button>`
             : '');
@@ -185,6 +193,9 @@ export function modulePopup(m: ModuleView): string {
         (m.about ? `<p class="desc">${esc(m.about)}</p>` : '') +
         readingLine(m) +
         (actions ? `<div class="btn-row">${actions}</div>` : '') +
+        (m.others
+            ? `<p class="note"><button type="button" class="linkish" data-act="everywhere" data-module="${esc(m.name)}">${m.others === 1 ? 'Another package holds' : `${m.others} other packages hold`} a module of this name</button></p>`
+            : '') +
         `<dl class="facts mod-links"><dt>Package</dt><dd>${pkgLink(m.pkg)}</dd>` +
         `<dt>Imports</dt><dd>${imports(m)}</dd>` +
         `<dt>Imported by</dt><dd>${m.importedBy.length ? `<div class="chips">${m.importedBy.map(chip).join('')}</div>` : 'nothing'}</dd></dl>` +

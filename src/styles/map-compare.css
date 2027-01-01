@@ -1,1 +1,43 @@
-/* One module in every package, side by side: src/map/compare.ts. */
+/* The comparison panel (src/map/compare.ts): every package that holds a module of one name. */
+.vs {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+}
+.vs > li {
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.vs .who {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+}
+.vs .who button {
+    font-weight: 600;
+}
+.vs ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+}
+.vs code {
+    font-size: 12.5px;
+}
+.vs .rest {
+    display: inline;
+}
+.vs .rest summary {
+    display: inline-block;
+    margin-left: 6px;
+    text-decoration: underline;
+    color: var(--soft);
+    cursor: pointer;
+}
