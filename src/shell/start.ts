@@ -1,7 +1,6 @@
-// The first screen: what shows in place of the map while nothing is open. One sentence on what Revival is, then what
-// there is to go on with: the drafts in the drafts folder, and the packages the IPFS node keeps. Drawn from plain
+// The first screen: what shows in place of the map while there is no draft and no package to put on it. One sentence on
+// what Revival is, then what there is to go on with: the drafts taken off the map, and how the IPFS node is. Drawn from plain
 // data to an HTML string. Each button says what it does in data-act, and the page does it.
-import { shortCid } from '../model/packages';
 import { esc } from '../ui/html';
 
 export interface StartDraft {
@@ -12,19 +11,11 @@ export interface StartDraft {
     /** Why it can't be read, or not all of it. */
     error?: string;
 }
-export interface StartPackage {
-    cid: string;
-    /** What it depends on. */
-    deps: string[];
-    /** Its own modules' names. */
-    modules: string[];
-}
 export interface Start {
-    /** The drafts in the drafts folder: none when no drafts folder is chosen yet. */
+    /** The drafts that were taken off the map. */
     drafts: StartDraft[];
     /** Why the drafts folder couldn't be read: it was moved, say. */
     draftsError?: string;
-    packages: StartPackage[];
     /** How the IPFS node is: not asked yet, answering, answering without listing what it keeps, or not answering. */
     node: 'asking' | 'ok' | 'unlisted' | 'silent';
     /** Where the node is, when that is known. */
@@ -48,14 +39,6 @@ const draftRow = (d: StartDraft) => {
         !!why,
     );
 };
-const packageRow = (p: StartPackage) =>
-    row(
-        `data-act="show-pkg" data-pkg="${esc(p.cid)}"`,
-        p.cid,
-        `<code>${esc(shortCid(p.cid))}</code>`,
-        p.modules.join(', ') || 'no modules',
-    );
-
 const list = (rows: string[]) => `<ul>${rows.join('')}</ul>`;
 const note = (text: string) => `<p class="start-note">${text}</p>`;
 
@@ -72,19 +55,7 @@ function draftsPart(s: Start): string {
     );
 }
 
-function packagesPart(s: Start): string {
-    if (s.packages.length) {
-        // Those nothing else depends on come first: they are what was packed, or chosen, for its own sake.
-        const needed = new Set(s.packages.flatMap((p) => p.deps));
-        const first = [...s.packages].sort((a, b) => Number(needed.has(a.cid)) - Number(needed.has(b.cid)));
-        const most = first.length > MOST + 1 ? MOST : first.length;
-        return (
-            `<h2>Packages in your node</h2>${list(first.slice(0, most).map(packageRow))}` +
-            (first.length > most
-                ? `<button type="button" class="linkish" data-act="all-packages">All ${first.length} packages</button>`
-                : '')
-        );
-    }
+function nodePart(s: Start): string {
     if (s.node === 'asking') return note('Looking in your IPFS node…');
     if (s.node === 'unlisted') return note("Your IPFS node answers, but doesn't let Revival list what it keeps.");
     if (s.node === 'silent')
@@ -97,14 +68,13 @@ function packagesPart(s: Start): string {
 export function startScreen(s: Start): string {
     // The one filled button is the way in for someone with nothing yet. With drafts, those are.
     const drafts = s.drafts.length > 0;
-    const anything = drafts || s.packages.length > 0;
     return (
         `<div class="start"><p class="start-what">Write down what you believe, see what follows from it, and argue with what others believe.</p>` +
         `<div class="start-do"><button type="button" class="${drafts ? 'ghost' : 'primary'}" data-act="new-pkg">New draft</button>` +
-        `<button type="button" class="${anything ? 'linkish' : 'ghost'}" data-act="open-samples">Open the samples</button></div>` +
+        `<button type="button" class="${drafts ? 'linkish' : 'ghost'}" data-act="open-samples">Open the samples</button></div>` +
         `<p class="start-note" id="start-status" role="status"></p>` +
         draftsPart(s) +
-        packagesPart(s) +
+        nodePart(s) +
         `</div>`
     );
 }

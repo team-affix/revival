@@ -1,9 +1,8 @@
 // What the browser remembers between runs, besides the drafts folder (picker.ts) and nicknames (src/model/nicknames.ts):
-// the drafts opened before, which of them were taken off the map, the one last worked in, and whether every package is
-// shown. Revival keeps no file of its own. Storage that is blocked, or holds something else, reads as nothing.
+// the drafts opened before, which of them were taken off the map, and the one last worked in. Revival keeps no file of
+// its own. Storage that is blocked, or holds something else, reads as nothing.
 const DRAFTS = 'revival.opened';
 const LAST = 'revival.last';
-const ALL = 'revival.all';
 
 /** A draft's folder, as it is remembered. */
 export interface Kept {
@@ -56,7 +55,3 @@ export const forgetDraft = (path: string): void =>
 /** The folder of the draft last worked in. */
 export const lastDraft = () => get(LAST) ?? '';
 export const setLastDraft = (path: string) => set(LAST, path);
-
-/** Whether the map shows every package there is: it does until that is turned off. */
-export const showsAll = () => get(ALL) !== 'no';
-export const setShowsAll = (all: boolean) => set(ALL, all ? 'yes' : 'no');

@@ -25,7 +25,7 @@ function app(drafts: Record<string, Files>, first: Partial<MapState> = {}) {
     for (const [name, files] of Object.entries(drafts))
         session.work(session.takeIn({ folder: { name, path: `/${name}`, deps: [KANT], files }, packages: [] }));
     if (drafts.mine) session.work('mine');
-    const state = { tab: 'map' as const, open: new Set<Key>(), picked: null as Picked | null, also: [], all: false };
+    const state = { tab: 'map' as const, open: new Set<Key>(), picked: null as Picked | null, also: [] };
     Object.assign(state, first);
     const data = createMapData(session, createPackagesData(host, session, {} as UiState, {} as Nav), state);
     return { session, state, data };
@@ -41,39 +41,21 @@ describe('keys', () => {
 });
 
 describe('what is on the map', () => {
-    it('is the drafts and what they use, in columns; every package only when asked', () => {
-        const { data, state } = app({ mine });
-        const shown = () => data.packages().map((p) => [p.pkg, p.depth]);
-        const drafts = [
+    it('is every draft and package: the drafts and what they use in columns, and then the rest', () => {
+        const { data } = app({ mine });
+        expect(data.packages().map((p) => [p.pkg, p.depth])).toEqual([
             ['mine', 0],
             [KANT, 1],
             [CORE, 2],
-        ];
-        expect(shown()).toEqual(drafts);
-        state.all = true;
-        data.stale();
-        expect(shown()).toEqual([...drafts, [ALONE, null], [LACKS, null]]);
-    });
-    it('is also what is open or picked, wherever it is', () => {
-        const pkgs = (first: Partial<MapState>) =>
-            app({ mine }, first)
-                .data.packages()
-                .slice(3)
-                .map((p) => p.pkg);
-        expect(pkgs({ open: new Set([pkgKey(ALONE)]) })).toEqual([ALONE]);
-        expect(pkgs({ picked: one(thmKey(ALONE, 'Core.x')) })).toEqual([ALONE]);
-        expect(pkgs({ picked: { k: 'everywhere', module: 'Core' } })).toEqual([ALONE]);
-        // One Revival doesn't have, like one the node has let go of.
-        expect(pkgs({ picked: one(pkgKey(cid('f'))), open: new Set([pkgKey(cid('f'))]) })).toEqual([]);
-    });
-    it('is nothing when nothing is open', () => {
-        expect(app({}).data.packages()).toEqual([]);
+            [ALONE, null],
+            [LACKS, null],
+        ]);
     });
 });
 
 describe('boxes', () => {
     it('say how much is in them and what they import without loading anything', () => {
-        const { data, session } = app({}, { all: true });
+        const { data, session } = app({});
         const [core, kant, alone] = data.packages();
         expect([core!.count, kant!.count, alone!.count]).toEqual([3, 1, 1]);
         expect(kant!.deps).toEqual([pkgKey(CORE)]);
@@ -105,7 +87,7 @@ describe('boxes', () => {
         ]);
     });
     it('say what a package needs that is not here, and what is wrong with a draft', () => {
-        const { data } = app({ mine: { 'Bad.ul': 'x : ;\n' } }, { all: true });
+        const { data } = app({ mine: { 'Bad.ul': 'x : ;\n' } });
         const at = (pkg: string) => data.packages().find((p) => p.pkg === pkg)!;
         expect(at(LACKS).read).toMatchObject({ k: 'lost', needs: [cid('e')] });
         expect(at(ALONE).read).toEqual({ k: 'ok' });

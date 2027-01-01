@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Page } from '@playwright/test';
 import {
     HOME,
     chooseArea,
@@ -14,7 +15,17 @@ import {
     fresh as test,
 } from './fixtures';
 
-test('starts with nothing open, saying what Revival is for and what there is to go on with', async ({ page }) => {
+/** Starts Revival again, with an IPFS node that keeps nothing: with no drafts, there is nothing for the map. */
+async function nothing(page: Page) {
+    await page.route('**/@revival/node', (r) =>
+        r.fulfill({ json: { api: 'http://127.0.0.1:5001', version: '1.2.3', packages: [] } }),
+    );
+    await page.reload();
+    await expect(page.locator('#start')).toBeVisible();
+}
+
+test('starts with nothing there, saying what Revival is for and what there is to go on with', async ({ page }) => {
+    await nothing(page);
     await expect(page.locator('#mapview')).toBeVisible();
     await expect(page.locator('#maplist')).toBeVisible();
     await expect(page.locator('#map .map-box:visible')).toHaveCount(0);
@@ -26,22 +37,13 @@ test('starts with nothing open, saying what Revival is for and what there is to 
     await expect(page.locator('#side [data-act="pick-open"]')).toBeVisible();
     // Nowhere to type a path.
     await expect(page.locator('#side input')).toHaveCount(0);
-    // The packages are listed with nothing open too, and none is looked at.
-    await page.locator('#maplist .ml-all').click();
-    await expect(page.locator('#maplist .ml-go', { hasText: '…tirrxbhe' })).toBeVisible();
-    await expect(page.locator('#pside')).toBeHidden();
 });
 
-test('the first screen opens the samples, and is back once nothing is open', async ({ page }) => {
+test('the first screen opens the samples', async ({ page }) => {
+    await nothing(page);
     await page.locator('#start [data-act="open-samples"]').click();
     await expect(page.locator('#map .map-th').first()).toBeVisible();
     await expect(page.locator('#start')).toBeHidden();
-    for (let left = 2; left > 0; left--) {
-        await setPanel(page);
-        await page.locator('#pside [data-act="close-ws"]').click();
-        await expect(drafts(page)).toHaveCount(left - 1);
-    }
-    await expect(page.locator('#start')).toBeVisible();
 });
 
 test('the drafts in the drafts folder are on the map, and one that is broken says why', async ({ page }) => {
@@ -50,7 +52,7 @@ test('the drafts in the drafts folder are on the map, and one that is broken say
     fs.mkdirSync(path.join(area, 'broken'));
     fs.writeFileSync(path.join(area, 'broken', 'dpm.json'), '{');
     // The drafts folder is chosen in New draft's form.
-    await page.locator('#start [data-act="new-pkg"]').click();
+    await page.locator('#new-btn').click();
     await chooseArea(page, area);
     await page.locator('#form [data-act="cancel"]').first().click();
     await expect(drafts(page)).toHaveText([/broken/, /my-beliefs\s*6/]);
@@ -172,11 +174,11 @@ test('the drafts folder is chosen with the folder picker, which can make a new f
     await expect(page.locator('#picker [data-pick="choose"]')).toBeDisabled();
 });
 
-test('closing the last belief set leaves the window empty, and it can be opened again', async ({ page }) => {
+test('closing the last draft takes it off the map, and it can be opened again', async ({ page }) => {
     await openFolder(page, sampleInHome('my-beliefs'));
     await setPanel(page);
     await page.locator('#pside [data-act="close-ws"]').click();
-    await expect(page.locator('#map .map-box:visible')).toHaveCount(0);
+    await expect(page.locator('#map .a-package.draft')).toHaveCount(0);
     await page.locator('#maplist [data-act="open-ws"]').click();
     await page.locator('#side [data-act="open-draft"]', { hasText: 'my-beliefs' }).click();
     await expect(drafts(page)).toHaveText([/my-beliefs\s*6/]);

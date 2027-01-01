@@ -120,16 +120,6 @@ test('the drafts show with no node, and do not move when its packages join', asy
     expect(await at()).toEqual(before);
 });
 
-test('whether every package shows is remembered', async ({ page }) => {
-    await launch(page, area('my-beliefs', 'kant-vs-mill'));
-    const all = page.locator('#maphead [data-act="show-all"]');
-    await expect(all).toHaveAttribute('aria-checked', 'true');
-    await all.click();
-    await page.reload();
-    await expect(box(page, 'my-beliefs')).toBeVisible();
-    await expect(all).toHaveAttribute('aria-checked', 'false');
-});
-
 test('choosing a drafts folder puts its drafts on the map', async ({ page }) => {
     await launch(page, area('my-beliefs'));
     await showList(page);

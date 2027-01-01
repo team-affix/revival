@@ -6,29 +6,6 @@
 #maphead .grow {
     flex: 1;
 }
-.switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 34px;
-    padding: 0 4px;
-    border: 0;
-    background: none;
-    font-size: 14px;
-}
-.switch::before {
-    content: '';
-    width: 30px;
-    height: 18px;
-    border-radius: 99px;
-    /* The knob is a picture on the track, so that it can slide. */
-    background: radial-gradient(circle, var(--bg) 6px, transparent 6.5px) -6px 50% / 30px 18px no-repeat var(--edge);
-    transition: background-position 0.15s;
-}
-.switch[aria-checked='true']::before {
-    background-color: var(--accent);
-    background-position: 6px 50%;
-}
 #maphead button:disabled {
     opacity: 0.45;
     cursor: default;
@@ -124,10 +101,5 @@
     #mapcards {
         padding-bottom: 50dvh;
         scroll-padding-bottom: 48dvh;
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .switch::before {
-        transition: none;
     }
 }

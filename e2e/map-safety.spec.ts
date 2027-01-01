@@ -143,7 +143,6 @@ fresh('a package with an oversized proposition empties neither the search nor th
     await expect(page.locator('#maplist section', { has: page.locator('.ml-all') }).locator('.ml-row')).toHaveCount(2);
     await moduleRow(page, 'Notes').first().click();
     await expect(page.locator('#map .map-th')).toHaveText(['small_one']);
-    await page.locator('#maphead [data-act="show-all"]').click();
     await expect(page.locator('#map .a-package')).toHaveCount(2);
     await page.fill('#q', 'small_one');
     await expect(page.locator('#results button', { hasText: 'small_one' })).toHaveCount(1);

@@ -22,7 +22,6 @@ export function createStart({ session, state }: App, showing: () => boolean, dra
         const html = startScreen({
             drafts: drafts(),
             draftsError: state.noDrafts,
-            packages: (node?.packages ?? []).map(({ cid, deps }) => ({ cid, deps, modules: session.modulesOf(cid) })),
             node: !node ? 'asking' : 'unlisted' in node && node.unlisted ? 'unlisted' : node.error ? 'silent' : 'ok',
             api: node?.api,
         });
@@ -37,7 +36,7 @@ export function createStart({ session, state }: App, showing: () => boolean, dra
         if (open) el.querySelector('details')?.setAttribute('open', '');
         if (on)
             Array.from(el.querySelectorAll('button'))
-                .find((b) => b.dataset.act === on.act && b.dataset.path === on.path && b.dataset.pkg === on.pkg)
+                .find((b) => b.dataset.act === on.act && b.dataset.path === on.path)
                 ?.focus();
     }
     return { draw };
