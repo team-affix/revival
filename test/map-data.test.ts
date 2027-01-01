@@ -60,8 +60,8 @@ describe('what is on the map', () => {
     it('is what a draft depends on that is not here too, with an arrow to it and nothing in it', () => {
         const { data, session } = app({ mine });
         const folder = { name: 'other', path: '/other', deps: [LACKS, cid('f')], files: {} };
-        session.work(session.takeIn({ folder, packages: [] }));
         session.node = { api: '', error: 'refused', packages: [] };
+        session.work(session.takeIn({ folder }));
         data.stale();
         const box = (pkg: string) => data.packages().find((p) => p.pkg === pkg);
         expect(box('other')!.deps).toEqual([pkgKey(LACKS), pkgKey(cid('f'))]);
