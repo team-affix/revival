@@ -1,0 +1,176 @@
+import { expect, test as base, type Page } from '@playwright/test';
+
+// The map itself, on the one page: its boxes open where they are, and what is picked stands out.
+
+const test = base.extend({
+    page: async ({ page }, use) => {
+        const errors: string[] = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.goto('/?map');
+        await expect(page.locator('#map .map-world')).toBeAttached();
+        // The samples, whichever part of the page has the button for them.
+        await page.evaluate(() => {
+            const b = document.createElement('button');
+            b.dataset.act = 'open-samples';
+            document.querySelector('#maphead')!.append(b);
+            b.click();
+            b.remove();
+        });
+        await expect(box(page, 'p:my-beliefs')).toBeVisible();
+        await expect(box(page, 'p:kant-vs-mill')).toBeVisible();
+        await use(page);
+        expect(errors, 'errors in the page').toEqual([]);
+    },
+});
+const box = (page: Page, key: string) => page.locator(`#map .map-box[data-key="${key}"]`);
+const theorem = (page: Page, name: string) => page.locator(`#map .map-th[data-box="t:my-beliefs::${name}"]`);
+const toggle = (page: Page, key: string) => box(page, key).locator('> .map-head .map-toggle');
+const face = (page: Page, key: string) => box(page, key).locator('> .map-head .map-face');
+const closeAll = (page: Page) => page.locator('#maphead [data-act="close-all"]').click();
+/** Where every package is, on the screen. */
+const places = (page: Page) =>
+    page.locator('#map .a-package').evaluateAll((els) =>
+        els.map((e) => {
+            const { x, y, width, height } = e.getBoundingClientRect();
+            return { key: (e as HTMLElement).dataset.key!, x, y, r: x + width, b: y + height };
+        }),
+    );
+
+test('a box opens and closes where it is, and nothing is ever over anything', async ({ page }) => {
+    await closeAll(page);
+    await expect(page.locator('#map .map-th')).toHaveCount(0);
+    const shut = await places(page);
+    expect(shut.length).toBeGreaterThan(5);
+    await toggle(page, 'p:my-beliefs').click();
+    await expect(toggle(page, 'p:my-beliefs')).toHaveAttribute('aria-expanded', 'true');
+    await expect(box(page, 'm:my-beliefs::Beliefs')).toBeVisible();
+    const open = await places(page);
+    const at = (ps: typeof shut, key: string) => ps.find((p) => p.key === key)!;
+    expect(at(open, 'p:my-beliefs').x).toBeCloseTo(at(shut, 'p:my-beliefs').x, 0);
+    expect(at(open, 'p:my-beliefs').y).toBeCloseTo(at(shut, 'p:my-beliefs').y, 0);
+    for (const [i, a] of open.entries())
+        for (const b of open.slice(i + 1))
+            expect(a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b, `${a.key} over ${b.key}`).toBe(false);
+    // What is in it opens in it, and the keyboard is still on its button.
+    await toggle(page, 'm:my-beliefs::Beliefs').click();
+    await expect(toggle(page, 'm:my-beliefs::Beliefs')).toBeFocused();
+    await expect(theorem(page, 'Beliefs.lie_is_wrong')).toBeVisible();
+    await toggle(page, 'p:my-beliefs').click();
+    await expect(page.locator('#map .map-th')).toHaveCount(0);
+    for (const p of await places(page)) {
+        expect(p.x).toBeCloseTo(at(shut, p.key).x, 0);
+        expect(p.y).toBeCloseTo(at(shut, p.key).y, 0);
+    }
+});
+
+test('what is picked stands out with what it rests on, until nothing is picked', async ({ page }) => {
+    await theorem(page, 'Beliefs.lie_harms').click();
+    await expect(theorem(page, 'Beliefs.lie_harms')).toHaveClass(/\bsel\b/);
+    await expect(theorem(page, 'Beliefs.honesty_matters')).not.toHaveClass(/\bdim\b/);
+    await expect(theorem(page, 'Beliefs.harm_is_wrong')).toHaveClass(/\bdim\b/);
+    await expect(page.locator('#map .map-line.hl').last()).toHaveAttribute('d', /^M/);
+    await expect(page.locator('#side')).toContainText('lie_harms');
+    const r = (await page.locator('#map').boundingBox())!;
+    await page.mouse.click(r.x + r.width - 12, r.y + r.height - 12);
+    await expect(page.locator('#map .dim:is(.map-box, .map-th)')).toHaveCount(0);
+    await expect(page.locator('#side')).toBeHidden();
+});
+
+test('a click counts even if the map is drawn again while the button is down', async ({ page }) => {
+    const at = (await theorem(page, 'Beliefs.lie_harms').boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + 14);
+    await page.mouse.down();
+    await toggle(page, 'p:kant-vs-mill').evaluate((b: HTMLElement) => b.click());
+    await expect(toggle(page, 'p:kant-vs-mill')).toHaveAttribute('aria-expanded', 'false');
+    await page.mouse.up();
+    await expect(theorem(page, 'Beliefs.lie_harms')).toHaveClass(/\bsel\b/);
+});
+
+test('moving and zooming the map picks and opens nothing; two clicks on a box open it', async ({ page }) => {
+    await closeAll(page);
+    const name = face(page, 'p:kant-vs-mill');
+    const was = (await name.boundingBox())!;
+    await page.mouse.move(was.x + 20, was.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(was.x + 90, was.y + 60, { steps: 4 });
+    await page.mouse.up();
+    const now = (await name.boundingBox())!;
+    expect(now.x - was.x).toBeCloseTo(70, 0);
+    expect(now.y - was.y).toBeCloseTo(40, 0);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -100);
+    await expect.poll(async () => (await name.boundingBox())!.width).toBeGreaterThan(now.width * 1.5);
+    await expect(page.locator('#map .map-box.open, #map .map-box.sel')).toHaveCount(0);
+    await name.dblclick();
+    await expect(box(page, 'p:kant-vs-mill')).toHaveClass(/\bopen\b/);
+});
+
+test('a box drawn with Shift picks the theorems in it, and Shift and a click adds one', async ({ page }) => {
+    const [a, b] = await Promise.all(
+        ['Beliefs.harm_is_wrong', 'Beliefs.honesty_matters'].map((n) => theorem(page, n).boundingBox()),
+    );
+    await page.keyboard.down('Shift');
+    await page.mouse.move(a!.x - 4, a!.y - 4);
+    await page.mouse.down();
+    await page.mouse.move(b!.x + b!.width, b!.y + 30, { steps: 4 });
+    await expect(page.locator('#map .map-select')).toBeVisible();
+    await page.mouse.up();
+    await expect(page.locator('#map .map-select')).toBeHidden();
+    await expect(page.locator('#map .map-th.sel')).toHaveCount(2);
+    await theorem(page, 'Beliefs.lie_is_wrong').evaluate((e) =>
+        e.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })),
+    );
+    await expect(page.locator('#map .map-th.sel')).toHaveCount(3);
+    await page.keyboard.up('Shift');
+});
+
+test('the arrow keys open a box, go into it, and out again', async ({ page }) => {
+    await closeAll(page);
+    await face(page, 'p:my-beliefs').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(box(page, 'p:my-beliefs')).toHaveClass(/\bopen\b/);
+    await expect(face(page, 'p:my-beliefs')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    const beliefs = face(page, 'm:my-beliefs::Beliefs');
+    await expect(beliefs).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('#map .map-th:focus')).toHaveCount(1);
+    await page.keyboard.press('ArrowLeft');
+    await expect(beliefs).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(box(page, 'm:my-beliefs::Beliefs')).not.toHaveClass(/\bopen\b/);
+});
+
+test('Enter on a theorem goes into its pop-up, and Escape back to it', async ({ page }) => {
+    await theorem(page, 'Beliefs.lie_harms').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#side:focus, #side :focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#side')).toBeHidden();
+    await expect(theorem(page, 'Beliefs.lie_harms')).toBeFocused();
+});
+
+test('the pointer on a theorem says what it means, and the legend what its mark is', async ({ page }) => {
+    await theorem(page, 'Beliefs.lie_harms').hover();
+    await expect(page.locator('#tip')).toContainText('Beliefs.lie_harms');
+    await expect(page.locator('#map .map-legend')).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(page.locator('#tip')).toBeHidden();
+    await closeAll(page);
+    await expect(page.locator('#map .map-legend')).toBeHidden();
+});
+
+test('on a phone, what is picked is above its pop-up', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 839 });
+    await expect(theorem(page, 'Beliefs.lie_harms')).toBeVisible();
+    await theorem(page, 'Trolley.pulling_the_lever_is_wrong').evaluate((b: HTMLElement) => b.click());
+    await expect(page.locator('#side')).toBeVisible();
+    const top = (await page.locator('#side').boundingBox())!.y;
+    await expect
+        .poll(async () => {
+            const r = (await theorem(page, 'Trolley.pulling_the_lever_is_wrong').boundingBox())!;
+            return r.y > 0 && r.y + r.height <= top;
+        })
+        .toBe(true);
+});
