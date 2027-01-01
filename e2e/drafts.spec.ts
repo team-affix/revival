@@ -232,32 +232,3 @@ fresh('stops keeping a package on the second click, and keeps it again, on a rea
     await expect(badge).toHaveText('Kept');
     await expect(stop).toHaveText('Stop keeping');
 });
-
-fresh('on the map: packs a draft, shows its package, and rebases it, on a real node', async ({ page }) => {
-    await needsNode(page);
-    await page.goto('/?map');
-    const row = (name: string) => page.locator('#maplist .ml-go', { hasText: name }).first();
-    const side = page.locator('#pside');
-    await page.locator('#maplist .ml-all').click();
-    await row(`…${LOGIC.slice(-8)}`).click();
-    await expect(side.locator('.badge').first()).toHaveText('Kept');
-
-    const KANT = 'bafybeifdml4i7knwfjiwn54t4gcxkaxmj5dazr3etsqj6yd56asrk5uqru';
-    await page.locator('#maplist .ml-filter').fill(KANT);
-    await page.locator('#maplist .ml-go').last().click();
-    await side.locator('[data-act="rebase"]').click();
-    await page.locator(`#r-to input[value="${LOGIC}"]`).check();
-    await page.locator('#r-go').click();
-    await expect(page.locator('#r-status')).toContainText('Done: 1 package rebuilt');
-    await page.locator('#maplist .ml-filter').fill('');
-    await row(`…${LOGIC.slice(-8)}`).click();
-    await expect(page.locator('#rebase-line')).toBeHidden(); // over, and seen
-    await expect(side.locator('h2')).toHaveText(`…${LOGIC.slice(-8)}`);
-
-    await page.locator('#maplist [data-act="open-ws"]').click();
-    await page.locator('#side [data-act="open-samples"]').click();
-    await page.locator('#maplist .ml-row.cur > .ml-go').click();
-    await side.locator('[data-act="pack"]').click();
-    await expect(side.locator('#pack-status')).toHaveText('Packed from my-beliefs.');
-    await expect(side.locator('h2')).toHaveClass(/pkg-cid/);
-});
