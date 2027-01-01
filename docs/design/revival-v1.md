@@ -185,7 +185,7 @@ modules in them ([below](#modules)) and the theorems in those. On a phone they a
 **Little at first, and where you are looking.** Revival shows only what it is asked for, and shows it where the
 click was. There is no side panel: the map has the window, but for the tree. A click on a theorem, a module or a package, in
 the tree or on the map, opens a **pop-up beside it**, which says what it is, in a line or two, with what can be
-done with it (**Open it**, **Edit**, **Pack**), and **More** has the rest. For a theorem, the pop-up
+done with it (**Expand**, **Edit**, **Pack**), and **More** has the rest. For a theorem, the pop-up
 says it in a plain sentence, then shows its proposition, its proof (for an inference) and its name, exactly as Unilog has them; More has the
 proposition laid out, the proof step by step, its description, where it is, what it rests on and what uses it.
 Unilog's syntax is drawn exactly as typed: `=>` is two characters, never a font's arrow. **Several theorems at
@@ -473,7 +473,7 @@ Every module on this computer is in the tree and on the map, in the package that
 
 Revival finds what an import names the way Unilog does: in the importing package, then in the packages it
 depends on. Selecting a module shows its package (with its full CID), its file, its axioms and inferences, what
-it imports and what imports it, each a link, and **Open it**, which shows its theorems.
+it imports and what imports it, each a link, and **Expand**, which shows its theorems.
 
 - **What isn't here.** A module that needs an unavailable package says which, and why (`Unavailable: could not be located`), never that
   it has no theorems.
