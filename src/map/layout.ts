@@ -159,7 +159,7 @@ function part(bodies: Body[], gap: number, firm: number): boolean {
 }
 
 /**
- * Finds places for `bodies`: `pulls` are kept about `apart` from each other, the rest further, all round the middle and
+ * Finds places for `bodies`: `pulls` end up about `apart` from each other, the rest further, all round the middle and
  * wider than tall, as windows are. Those that are `fixed` stay, and the rest settles round them. `loose`: they may still
  * cover each other, as something else takes them apart.
  */
