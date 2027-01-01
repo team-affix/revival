@@ -1,0 +1,128 @@
+/* Over the map and the cards: what is on them, and which of the two it is. */
+#maphead {
+    justify-content: flex-start;
+    padding-bottom: 10px;
+}
+#maphead .grow {
+    flex: 1;
+}
+.switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    font-size: 14px;
+}
+.switch::before {
+    content: '';
+    width: 30px;
+    height: 18px;
+    border-radius: 99px;
+    /* The knob is a picture on the track, so that it can slide. */
+    background: radial-gradient(circle, var(--bg) 6px, transparent 6.5px) -6px 50% / 30px 18px no-repeat var(--edge);
+    transition: background-position 0.15s;
+}
+.switch[aria-checked='true']::before {
+    background-color: var(--accent);
+    background-position: 6px 50%;
+}
+#maphead button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+/* The one page's boxes as cards: a package's heading, its modules under it, and the cards of those that are open. */
+#mapcards {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px max(16px, 2vw) 40px;
+}
+#mapcards .box-head,
+#mapcards .mod-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+    margin: 0;
+}
+#mapcards .box {
+    margin-top: 14px;
+}
+#mapcards .mod {
+    margin: 2px 0 8px 20px;
+    /* Out of sight, thousands of cards cost nothing to draw. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 200px;
+}
+#mapcards .tog {
+    flex: none;
+    width: 32px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--soft);
+    font-size: 15px;
+}
+#mapcards .tog:hover {
+    background: var(--panel);
+    color: var(--ink);
+}
+#mapcards .box-head .nm,
+#mapcards .mod-head .nm {
+    display: flex;
+    align-items: center;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    font-weight: 700;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+#mapcards .box-head .nm {
+    font-size: 16px;
+}
+#mapcards .box-head .nm.cid {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-variant-ligatures: none;
+}
+#mapcards .nm.sel:not(.card) {
+    outline: 2px solid var(--ink);
+}
+#mapcards .box-head code,
+#mapcards .holds {
+    color: var(--soft);
+    font-size: 13px;
+}
+#mapcards .grid,
+#mapcards .mod > .note,
+#mapcards .box > .note {
+    margin: 6px 0 12px 32px;
+}
+/* What is picked stands out, with what it is tied to. */
+#mapcards .faded:not(:hover, :focus-visible) {
+    opacity: 0.28;
+}
+@media (pointer: coarse) {
+    #mapcards .tog {
+        width: 44px;
+        min-height: 44px;
+    }
+}
+@media (max-width: 720px) {
+    #mapcards .mod,
+    #mapcards .grid {
+        margin-left: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .switch::before {
+        transition: none;
+    }
+}
