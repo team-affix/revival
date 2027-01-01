@@ -71,8 +71,8 @@ describe('the left column', () => {
     });
     const boxes = [
         box('mine', ['Trolley'], { title: 'mine', draft: true, count: 2 }),
-        box('aaa', ['Ethics.Core'], { nickname: 'core <b>', kept: true }),
-        box('bbb', ['Ethics.Core', 'Logic'], { kept: false, trouble: 'Needs …ccc' }),
+        box('aaa', ['Ethics.Core'], { nickname: 'core <b>', pinned: true }),
+        box('bbb', ['Ethics.Core', 'Logic'], { pinned: false, trouble: 'Needs …ccc' }),
     ];
     const list = (more: Partial<MapList> = {}): MapList => ({
         boxes,
@@ -116,7 +116,7 @@ describe('the left column', () => {
         );
         expect(html).toContain('core &lt;b&gt;');
         expect(html).not.toContain('<b>');
-        expect(plain(html)).toContain('Ethics.Core, Logic · not kept');
+        expect(plain(html)).toContain('Ethics.Core, Logic · not pinned');
         expect(html).toContain('title="Needs …ccc"');
     });
     it('marks one row: the package chosen under a module, or the module while it is folded', () => {

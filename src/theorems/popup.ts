@@ -152,12 +152,12 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
         );
     }
 
-    /** On a contradiction: what keeping a refutation of it in each of the open package folders would say. */
+    /** On a contradiction: what adding a refutation of it to each of the open package folders would say. */
     function refuteSection(d: Theorem, S: Load, rests: string[], targets: string[]) {
         const R = refutation(d, S.byKey);
         const intro =
-            `<p class="note contra-note">This set proves <b>false</b>, so the ${rests.length} axiom${rests.length === 1 ? '' : 's'} it rests on can't all be true together. ` +
-            `Any belief set can keep that as one theorem: <i>if all of these, then false</i>. It is true by logic alone, so keeping it believes none of them, and needs no import or dependency.</p>`;
+            `<p class="note contra-note">This proves <b>false</b>, so the ${rests.length} axiom${rests.length === 1 ? '' : 's'} it rests on can't all be true together. ` +
+            `Any draft can hold its refutation, as one theorem: <i>if all of these, then false</i>. It is true by logic alone, so adding it believes none of them, and needs no import or dependency.</p>`;
         const premises = `<ol class="premises">${R.hyps
             .map((k) => {
                 const x = S.byKey.get(k);
@@ -168,7 +168,7 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
         const buttons = others
             .map(
                 (t) =>
-                    `<button type="button" class="primary small" data-act="refute" data-ws="${esc(t)}">Keep it in ${esc(titleOf(t))}</button>`,
+                    `<button type="button" class="primary small" data-act="refute" data-ws="${esc(t)}">Add the refutation to ${esc(titleOf(t))}</button>`,
             )
             .join('');
         return (
@@ -176,7 +176,7 @@ export function createTheoremsPopup({ session, state, parts }: App, data: Theore
             `<div class="refute"><span>These can't all be true:</span>${premises}` +
             (others.length
                 ? `<div class="btn-row">${buttons}</div>`
-                : `<p class="note">Open another draft beside this one to keep it there.</p>`) +
+                : `<p class="note">Open another draft beside this one to add the refutation to it.</p>`) +
             `</div>`
         );
     }

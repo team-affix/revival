@@ -7,13 +7,13 @@ import { expect, fresh, pick, sampleInHome } from './fixtures';
 const ONE = `bafybei${'a'.repeat(44)}sharedb1`;
 const TWO = `bafybei${'a'.repeat(44)}sharedb2`;
 
-/** The map, with a node that keeps two packages with a Topic.Shared each. */
+/** The map, with a node that has two packages with a Topic.Shared each. */
 const test = fresh.extend({
     page: async ({ page }, use) => {
         const node = { api: 'http://127.0.0.1:5001', version: '1.2.3' };
         const packages = [
-            { cid: ONE, deps: [], kept: true, files: { 'Topic/Shared.ul': 'first : a;\n' } },
-            { cid: TWO, deps: [], kept: true, files: { 'Topic/Shared.ul': 'second : b;\n' } },
+            { cid: ONE, deps: [], pinned: true, files: { 'Topic/Shared.ul': 'first : a;\n' } },
+            { cid: TWO, deps: [], pinned: true, files: { 'Topic/Shared.ul': 'second : b;\n' } },
         ];
         await page.route('**/@revival/ping', (r) => r.fulfill({ json: node }));
         await page.route('**/@revival/node', (r) => r.fulfill({ json: { ...node, packages } }));

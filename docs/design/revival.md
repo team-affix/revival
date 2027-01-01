@@ -35,7 +35,7 @@ identity counts toward anything.
              │ fetch / publish by CID (DPM)                  │ "what cites this CID?" (several, in parallel)
              ▼                                               ▼
    IPFS: the user's own node (Kubo), on              Indexers: unilog-servers that also answer queries
-   the same computer                                 about the packages they keep. Anyone can run one.
+   the same computer                                 about the packages they pin. Anyone can run one.
              │                                               │
              └──────────── the same content, checked against its CID everywhere ─────────────┘
 ```
@@ -172,23 +172,23 @@ checked, a flood of them is useful.
 
 | Layer | Who provides it | What can go wrong, and what limits it |
 |---|---|---|
-| Content | IPFS, through DPM | Content can vanish if nobody keeps it. Everyone who reads a package can keep a verified copy; any yes to "do you have this CID?" is a perfect copy. |
-| Validity gate | unilog-servers (pinning services that only keep packages that check) | A server can refuse a valid package. Push to several; anyone can run one. |
+| Content | IPFS, through DPM | Content can vanish if nobody pins it. Everyone who reads a package can pin a verified copy; any yes to "do you have this CID?" is a perfect copy. |
+| Validity gate | unilog-servers (pinning services that only pin packages that check) | A server can refuse a valid package. Push to several; anyone can run one. |
 | Discovery | Indexers: the project's default servers and any others the user adds (below) | An indexer can hide results. It can't fake them: the client rechecks everything. Query several. |
 | Checking | The application itself, running Unilog on the user's computer | None. This is why the application must run Unilog itself. |
-| The app | Installers, published to IPFS as well as to ordinary download sites | A download site can be blocked. The same installers can be had by CID from anyone who keeps them. |
+| The app | Installers, published to IPFS as well as to ordinary download sites | A download site can be blocked. The same installers can be had by CID from anyone who pins them. |
 | Identity | Optional pseudonymous keys | Not required to publish. Nothing logical depends on it. |
 
 ### Default servers
 
 Like matrix.org for Matrix, the project runs public servers that Revival connects to out of the box, so it
 works on first launch with nothing to set up. Each one is an ordinary unilog-server with the indexer API:
-it keeps packages that check, and answers "what cites this CID?" and the other queries below. Using them is
+it pins packages that check, and answers "what cites this CID?" and the other queries below. Using them is
 optional. In settings, users can add their own or anyone else's servers, or remove the defaults.
 
 These servers are less central than matrix.org is to Matrix. A Matrix homeserver holds your account, and its
 copy of your rooms. A Revival server holds no accounts and nothing that exists only there: every package is
-addressed by its CID and also kept by its author's node, and by every reader's. Leaving a server loses
+addressed by its CID and also pinned by its author's node, and by every reader's. Leaving a server loses
 nothing. A server also can't fake an answer, because Revival rechecks everything it gets. The worst a server
 can do is leave things out.
 
@@ -196,9 +196,9 @@ To keep the defaults from becoming the platform in practice:
 
 - **Several defaults, run by different people where possible,** and Revival queries all of them, merging the
   answers. One server going down or hiding something doesn't hide it from users.
-- **Publishing pushes to every configured server,** so a package isn't kept only by the project's servers.
+- **Publishing pushes to every configured server,** so a package isn't pinned only by the project's servers.
 - **Revival works without any server** for everything already on the user's computer: reading, checking,
-  analysis and writing. Servers are only for finding new packages and keeping copies online.
+  analysis and writing. Servers are only for finding new packages and pinning copies.
 - **Running a server should take one command,** so a community or a university can run its own and share
   its address.
 
@@ -209,9 +209,9 @@ answers, but nothing names its replies. Revival needs "what cites this CID?", so
 that no one index matters:
 
 - **Indexers are unilog-servers that answer queries.** A unilog-server already fetches and checks every
-  package it keeps. An indexer adds a read API over them: reverse dependencies (`what depends on <cid>?`),
-  refutations and clashes involving a CID, `find` across all kept packages, atom search, and a feed of newly
-  kept CIDs with a cursor. Clients query several and merge, like Nostr clients and relays.
+  package it pins. An indexer adds a read API over them: reverse dependencies (`what depends on <cid>?`),
+  refutations and clashes involving a CID, `find` across all pinned packages, atom search, and a feed of newly
+  pinned CIDs with a cursor. Clients query several and merge, like Nostr clients and relays.
 - **Index snapshots are content too.** An index is a deterministic function of the set of CIDs it covers, so
   an indexer can publish it as an IPFS DAG. Two honest indexers with the same packages produce the same
   snapshot CID. Snapshots can be shared offline and merged, and any of them can be audited by recomputing it.
@@ -235,7 +235,7 @@ Revival is a window onto tools that already exist, running on the user's compute
   `rests-on`, `find`) feeds the analysis engine.
 - **Editing:** the existing language server (`unilog-lsp`) behind the composer's editor, so writing a move
   gets the same live errors and hovers as VS Code.
-- **Keeping:** whatever the user reads stays in their node, so every reader helps keep debates available.
+- **Pinning:** whatever the user reads stays in their node, so every reader helps make debates available.
 
 A debate on disk is therefore just a DPM project. Revival adds a good interface, the analysis, discovery and
 AI, and never a format of its own that the command line can't read.
@@ -331,7 +331,7 @@ mismatches.
 **unilog-server**
 
 - An optional read API that makes it an indexer: reverse dependencies, refutations and clashes, `find`, atom
-  search, a feed of new CIDs, and index snapshots. The data is already there: every package it keeps has been
+  search, a feed of new CIDs, and index snapshots. The data is already there: every package it pins has been
   fetched and checked.
 
 **A new `revival` repository** for the application: UI, analysis engine, prover and AI assistant, with installers

@@ -1,4 +1,4 @@
-// Writing: New theorem and Edit, New module, and keeping a refutation. Unilog checks each as it is typed, and nothing
+// Writing: New theorem and Edit, New module, and adding a refutation. Unilog checks each as it is typed, and nothing
 // is written that doesn't check.
 import { refutation } from '../model/refutation';
 import {
@@ -186,7 +186,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
       <label for="m-name">Name</label>
       <input id="m-name" placeholder="Stances">
       <p class="reading" id="m-file"></p>
-      <label for="m-desc">Description <span>optional, kept as a comment at the top of the file</span></label>
+      <label for="m-desc">Description <span>optional, written as a comment at the top of the file</span></label>
       <textarea id="m-desc" rows="3" placeholder="What this module is for"></textarea>
       <div class="form-foot"><p class="status" id="m-status" aria-live="polite"></p>
       <div class="actions"><button type="button" class="ghost" data-act="cancel">Cancel</button>
@@ -261,10 +261,10 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         nav.render();
     }
 
-    // ---------- Keeping a refutation ----------
+    // ---------- Adding a refutation ----------
 
-    /** Keeps a refutation of the selected contradiction in belief set t: opens New theorem there, filled in. */
-    function keepRefutation(t: string) {
+    /** Adds a refutation of the selected contradiction to belief set t: opens New theorem there, filled in. */
+    function addRefutation(t: string) {
         const S = currentLoad(),
             src = session.mine;
         const d = state.sel ? S.byKey.get(state.sel) : undefined;
@@ -312,7 +312,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
         return 'at' in found ? found.at.name : undefined;
     }
 
-    /** What a new theorem starts from: a theorem to copy, or a refutation to keep. */
+    /** What a new theorem starts from: a theorem to copy, or a refutation to add. */
     interface Start {
         name: string;
         prop: string;
@@ -352,7 +352,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
       <label for="f-proof">Proof <span>leave empty for an axiom</span></label>
       <textarea id="f-proof" rows="2" placeholder="Empty: an axiom"></textarea>
       <div id="f-imports"></div>
-      <label for="f-desc">Description <span>optional, kept as a comment above it</span></label>
+      <label for="f-desc">Description <span>optional, written as a comment above it</span></label>
       <textarea id="f-desc" rows="2" placeholder="What it means, in your words"></textarea>
       ${mode === 'new' ? draftField() : ''}
       <label for="f-module">Module</label>
@@ -673,7 +673,7 @@ export function createTheoremsForms({ session, state, nav }: App, data: Theorems
     return {
         openModuleForm,
         addModule,
-        keepRefutation,
+        addRefutation,
         openNew,
         openForm,
         closeForm,

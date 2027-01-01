@@ -74,7 +74,7 @@ describe("the page's side", () => {
             stop.abort(new Error('changed my mind'));
             return Promise.reject(signal!.reason as Error);
         });
-        const e = await serverHost.keep(SAMPLE, stop.signal).catch((e: unknown) => e);
+        const e = await serverHost.pin(SAMPLE, stop.signal).catch((e: unknown) => e);
         vi.unstubAllGlobals();
         expect(e).toEqual(new Error('changed my mind'));
     });
@@ -216,7 +216,7 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
             expect([events.status, events.body.includes('listening')], who).toEqual([403, false]);
         }
         const [, gateway] = others()[0]!;
-        const routes = ['ping', 'node', 'get', 'keep', 'unkeep', 'create', 'deps', 'pack', 'unpack', 'rebase'];
+        const routes = ['ping', 'node', 'get', 'pin', 'unpin', 'create', 'deps', 'pack', 'unpack', 'rebase'];
         for (const route of [...routes, 'open', 'samples', 'mkdir', 'drafts', 'no-such-route'])
             expect((await post(route, { cid: SAMPLE }, gateway)).status, route).toBe(403);
         expect(fs.readFileSync(module, 'utf8')).toBe('a : p;\n');
@@ -225,8 +225,8 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
     it.each([
         ['node', {}],
         ['get', { cid: OTHER }],
-        ['keep', { cid: SAMPLE }],
-        ['unkeep', { cid: SAMPLE }],
+        ['pin', { cid: SAMPLE }],
+        ['unpin', { cid: SAMPLE }],
         ['create', { area: home, name: 'never', deps: [SAMPLE] }],
         ['rebase', { root: SAMPLE, from: OTHER, to: SAMPLE }],
     ])('asks the node no more once the page gives up on a request: %s', async (route, q) => {
@@ -255,27 +255,27 @@ describe.each(['dev', 'preview'])('the %s server', (kind) => {
     });
 
     it.runIf(hasKubo())(
-        'has the node keep a package that ships with Revival, with what it depends on, and stop keeping it',
+        'pins a package that ships with Revival, with what it depends on, and unpins it',
         async () => {
             const real = await startKubo();
             vi.stubEnv('DPM_KUBO_API', real.api);
             try {
                 const { deps } = readManifest('samples/sets/my-beliefs');
-                const kept = deps.find((d) => readManifest(`samples/sets/my-beliefs/deps/${d}`).deps.length)!;
-                const under = [...readManifest(`samples/sets/my-beliefs/deps/${kept}`).deps];
+                const cid = deps.find((d) => readManifest(`samples/sets/my-beliefs/deps/${d}`).deps.length)!;
+                const under = [...readManifest(`samples/sets/my-beliefs/deps/${cid}`).deps];
                 // It grows as it goes.
                 for (const u of under)
                     for (const d of readManifest(`samples/sets/my-beliefs/deps/${u}`).deps)
                         if (!under.includes(d)) under.push(d);
-                const said = await post('keep', { cid: kept });
-                expect((JSON.parse(said.body) as string[]).sort()).toEqual([kept, ...under].sort());
+                const said = await post('pin', { cid });
+                expect((JSON.parse(said.body) as string[]).sort()).toEqual([cid, ...under].sort());
                 const pinned = () => real.ipfs('pin', 'ls', '--type=recursive', '-q').split('\n');
                 const pins = () =>
                     pinned()
-                        .filter((c) => [kept, ...under].includes(c))
+                        .filter((c) => [cid, ...under].includes(c))
                         .sort();
-                expect(pins()).toEqual([kept, ...under].sort());
-                expect((await post('unkeep', { cid: kept })).status).toBe(200);
+                expect(pins()).toEqual([cid, ...under].sort());
+                expect((await post('unpin', { cid })).status).toBe(200);
                 expect(pins()).toEqual([...under].sort());
             } finally {
                 vi.stubEnv('DPM_KUBO_API', 'http://127.0.0.1:9');

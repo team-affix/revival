@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 const api = 'http://127.0.0.1:5001';
 const cid = (c: string) => `bafybei${c.repeat(52)}`;
 const [LOGIC, ETHICS, GONE] = [cid('a'), cid('b'), cid('c')];
-/** A node that keeps two packages, one of which depends on a package nobody has. */
+/** A node that has two packages, one of which depends on a package nobody has. */
 const packages = [
     { cid: LOGIC, deps: [], files: { 'Logic.ul': 'modus : \\X. p X => p X;\n' } },
     { cid: ETHICS, deps: [LOGIC, GONE], files: { 'Ethics/Lies.ul': 'lying : \\X. lies X => wrong X;\n' } },
@@ -100,10 +100,10 @@ fresh("says that a node which won't list its packages isn't searched", async ({ 
         r.fulfill({ json: { api: 'http://127.0.0.1:1', version: '0.1', packages: [], unlisted: '403 Forbidden' } }),
     );
     await page.reload();
-    await expect(page.locator('#start')).toContainText("doesn't let Revival list what it keeps");
+    await expect(page.locator('#start')).toContainText("doesn't let Revival list its pins");
     await page.fill('#q', 'wrong');
     await expect(page.locator('#results')).toContainText("so those packages aren't searched");
-    await expect(page.locator('#results')).not.toContainText('keeps no packages');
+    await expect(page.locator('#results')).not.toContainText('No packages are pinned');
 });
 
 fresh('a pasted CID that Revival does not have can be got, and looked at', async ({ page }) => {

@@ -91,7 +91,7 @@ export function createSearch(session: Session) {
 
     /**
      * Everything there is to search: the set being worked in, the other open sets, then the packages no open set
-     * has, such as those only the IPFS node keeps. Each theorem is in it once, with the load that Unilog's own
+     * has, such as those only the IPFS node has. Each theorem is in it once, with the load that Unilog's own
      * queries can find it in. While a theorem is written, only what its proof can use. It loads one tree at a time,
      * so that whoever goes through it can stop in between.
      */
