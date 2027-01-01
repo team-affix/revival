@@ -76,14 +76,14 @@
 }
 .map-line {
     fill: none;
-    stroke: var(--edge);
+    stroke: color-mix(in srgb, var(--edge) 72%, var(--ink));
     stroke-width: 1.5;
 }
 .map-line.box {
     stroke-width: 2;
 }
 .map-arrow {
-    fill: var(--edge);
+    fill: color-mix(in srgb, var(--edge) 72%, var(--ink));
 }
 .map-line.hl {
     stroke: var(--accent);
@@ -185,7 +185,7 @@
     font-variant-numeric: tabular-nums;
 }
 /* Nothing in it, or nothing that can be read: a ring */
-.map-box.empty.a-package:not(.open) > .map-head .map-count,
+.map-box.hollow.a-package:not(.open) > .map-head .map-count,
 .map-box.unread.a-package:not(.open) > .map-head .map-count {
     border: 2.5px solid var(--c);
     background: var(--bg);
@@ -200,23 +200,46 @@
 .map-face:hover .map-count {
     filter: brightness(1.12);
 }
+/* ▸ is at the edge of the circle, up to the left */
 .map-toggle {
     position: absolute;
-    left: calc(-1 * var(--r) - 30px);
-    top: -14px;
-    width: 26px;
-    height: 28px;
+    z-index: 1;
+    left: calc(-0.78 * var(--r));
+    top: calc(-0.78 * var(--r));
+    translate: -50% -50%;
+    scale: var(--larger, 1);
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
     padding: 0;
-    font-size: 15px;
-    color: var(--soft);
-    border-radius: 50%;
 }
-.map-toggle:hover {
-    color: var(--ink);
-    background: color-mix(in srgb, var(--ink) 12%, transparent);
+.map-toggle span {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--c);
+    border-radius: 50%;
+    background: var(--bg);
+    font-size: 11px;
+    line-height: 1;
+}
+.map-toggle:hover span {
+    background: var(--ink);
+    color: var(--bg);
 }
 .map-who {
     max-width: 100%;
+}
+.map-world.far .map-box.a-package:not(.open) > .map-head .map-who {
+    scale: var(--larger);
+    transform-origin: 50% 0;
+    max-width: none;
+}
+.map-world.far .map-who small {
+    display: none;
 }
 .map-who b,
 .map-who small {
@@ -261,6 +284,7 @@
 .map-box.open > .map-head > * {
     position: static;
     translate: none;
+    scale: none;
     width: auto;
 }
 .map-box.open > .map-head > .map-toggle {
@@ -384,9 +408,9 @@
         width: 44px;
         height: 44px;
     }
-    .map-toggle {
-        left: calc(-1 * var(--r) - 44px);
-        top: -22px;
+    .map-toggle span {
+        width: 26px;
+        height: 26px;
     }
 }
 @media (prefers-reduced-motion: no-preference) {

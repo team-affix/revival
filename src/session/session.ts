@@ -92,7 +92,8 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
     const filesOf = (n: string): Files => (isLocal(n) ? local(n).files : published(n).files);
     const editable = () => isLocal(session.mine);
     const known = (n: string) => isLocal(n) || byName.has(n);
-    const PALETTE = ['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)', 'var(--p5)', 'var(--p6)', 'var(--p7)'];
+    const PALETTE = Array.from({ length: 12 }, (_, i) => `var(--p${i + 1})`);
+    const DRAFTS = Array.from({ length: 5 }, (_, i) => `var(--d${i + 1})`);
 
     // ---------- Packages ----------
 
@@ -133,16 +134,14 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         const ms = modulesOf(name);
         return ms.length > most ? `${ms.slice(0, most - 1).join(', ')} + ${ms.length - most + 1} more` : ms.join(', ');
     };
-    /** Where a package comes in the order Revival gives colours: the first open folder has its own, the published
-     * packages go from the start, and the other folders from the end, so that no colour changes as more are found. */
-    const colorIndex = (name: string): number =>
-        name === session.first
-            ? -1
-            : isLocal(name)
-              ? PALETTE.length - 1 - ([...session.locals.keys()].indexOf(name) % PALETTE.length)
-              : (number.get(name) ?? 0);
+    /** The first open folder has its own colour, and the other folders have some no package has. Each goes by its own
+     * order, so that no colour changes as more packages or folders are found. */
     const colorOf = (name: string): string =>
-        name === session.first ? 'var(--accent)' : PALETTE[colorIndex(name) % PALETTE.length]!;
+        name === session.first
+            ? 'var(--accent)'
+            : isLocal(name)
+              ? DRAFTS[[...session.locals.keys()].indexOf(name) % DRAFTS.length]!
+              : PALETTE[(number.get(name) ?? 0) % PALETTE.length]!;
 
     // ---------- Loading ----------
 
@@ -405,7 +404,6 @@ export function createSession(host: Host, banner: (p: Unilog.Problem | undefined
         tagOf,
         titleOf,
         holds,
-        colorIndex,
         colorOf,
         loadTree,
         browseLoad,

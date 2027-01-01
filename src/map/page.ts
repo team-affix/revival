@@ -130,6 +130,9 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function pick(what: Picked | null) {
         if (busy(what)) return;
         choose(what);
+        // What it needs and isn't here is got, once: looking at it is asking for it.
+        const pkg = what?.k === 'one' ? parseKey(what.key).pkg : null;
+        if (pkg && !session.isLocal(pkg)) void packages.getMissing(pkg);
         draw();
     }
     /** Makes it what is picked, and has its pop-up say what it says: nothing is drawn but that. */

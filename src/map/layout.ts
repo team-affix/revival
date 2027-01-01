@@ -110,7 +110,7 @@ function part(bodies: Body[], gap: number, firm: number): boolean {
  * Finds places for `bodies`: `pulls` are kept about `apart` from each other, the rest further, all round the middle and
  * wider than tall, as windows are. Those that are `fixed` stay, and the rest settles round them.
  */
-function settle(bodies: Body[], pulls: Pull[], apart: number, wide = 1.7): void {
+function settle(bodies: Body[], pulls: Pull[], apart: number, wide = 1.35): void {
     const n = bodies.length;
     if (!n) return;
     if (n > 260) return pack(bodies, pulls, wide);
@@ -132,7 +132,7 @@ function settle(bodies: Body[], pulls: Pull[], apart: number, wide = 1.7): void 
                 let [dx, dy] = [(b.x - a.x) / wide, b.y - a.y];
                 if (Math.abs(dx) + Math.abs(dy) < 0.5) [dx, dy] = scatter(a.key + b.key);
                 const d2 = dx * dx + dy * dy;
-                const f = Math.min(40, (apart * apart) / d2) * 0.34;
+                const f = Math.min(40, (apart * apart) / d2) * 0.16;
                 moved[i]!.x -= dx * f * wide;
                 moved[i]!.y -= dy * f;
                 moved[j]!.x += dx * f * wide;
@@ -152,8 +152,8 @@ function settle(bodies: Body[], pulls: Pull[], apart: number, wide = 1.7): void 
         for (let i = 0; i < n; i++) {
             const b = bodies[i]!;
             if (b.fixed) continue;
-            const x = moved[i]!.x - b.x * 0.16;
-            const y = moved[i]!.y - b.y * 0.16 * wide;
+            const x = moved[i]!.x - b.x * 0.3;
+            const y = moved[i]!.y - b.y * 0.3 * wide;
             const d = Math.hypot(x, y) || 1;
             const step = Math.min(d * 0.5, apart * 0.5 * heat);
             b.x += (x / d) * step;
@@ -196,34 +196,38 @@ function pack(bodies: Body[], pulls: Pull[], wide: number): void {
     for (let i = 0; i < 24 && part(bodies, 6, 0.9); i++);
 }
 
-/** The outline round these: their outer edge, `pad` off, soft at every corner. */
+/** How many sides an outline has. */
+const SIDES = 48;
+/** The outline round these, `pad` off or more: it bends the same way all round, and has no corners. */
 function outline(items: { x: number; y: number; room: Room }[], pad: number): Spot[] {
-    const points: Spot[] = [];
-    for (const { x, y, room } of items) {
-        const [cx, cy] = [x + (room.x0 + room.x1) / 2, y + (room.y0 + room.y1) / 2];
-        const [w, h] = [(room.x1 - room.x0) / 2, (room.y1 - room.y0) / 2];
-        for (let i = 0; i < 28; i++) {
-            const a = (i / 28) * Math.PI * 2;
-            const [c, s] = [Math.cos(a), Math.sin(a)];
-            // Between an oval and its box: a name's ends are in, and there are no corners.
-            const soft = (v: number) => Math.sign(v) * Math.abs(v) ** 0.72;
-            points.push({ x: cx + soft(c) * (w + pad), y: cy + soft(s) * (h + pad) });
+    const turn = (Math.PI * 2) / SIDES;
+    const ways = Array.from({ length: SIDES }, (_, i) => ({ x: Math.cos(i * turn), y: Math.sin(i * turn) }));
+    // How far it all reaches each way, each thing being an oval a little larger than itself.
+    const far = ways.map((u) => {
+        let most = -Infinity;
+        for (const { x, y, room } of items) {
+            const [cx, cy] = [x + (room.x0 + room.x1) / 2, y + (room.y0 + room.y1) / 2];
+            const [w, h] = [((room.x1 - room.x0) / 2) * 1.15, ((room.y1 - room.y0) / 2) * 1.15];
+            most = Math.max(most, cx * u.x + cy * u.y + Math.hypot(w * u.x, h * u.y) + pad);
         }
-    }
-    points.sort((a, b) => a.x - b.x || a.y - b.y);
-    const half = (ps: Spot[]) => {
-        const out: Spot[] = [];
-        for (const p of ps) {
-            while (out.length > 1) {
-                const [a, b] = [out.at(-2)!, out.at(-1)!];
-                if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) break;
-                out.pop();
-            }
-            out.push(p);
+        return most;
+    });
+    // The middle of how far it reaches that way and the ways beside it: that is what makes it round.
+    const at = (of: number[], i: number) => of[(i + SIDES) % SIDES]!;
+    const soft = far.map((_, i) => {
+        let [sum, all] = [0, 0];
+        for (let j = -5; j <= 5; j++) {
+            sum += at(far, i + j) * (6 - Math.abs(j));
+            all += 6 - Math.abs(j);
         }
-        return out.slice(0, -1);
-    };
-    return [...half(points), ...half(points.reverse())];
+        return sum / all;
+    });
+    const more = Math.max(0, ...far.map((d, i) => d - pad * 0.5 - soft[i]!));
+    return ways.map((u, i) => {
+        const d = soft[i]! + more;
+        const along = (at(soft, i + 1) - at(soft, i - 1)) / (2 * turn);
+        return { x: d * u.x - along * u.y, y: d * u.y + along * u.x };
+    });
 }
 function roomOf(blob: Spot[], title: string, size: number): Room {
     const room = { x0: 0, y0: 0, x1: 0, y1: 0 };
@@ -337,7 +341,7 @@ export class MapLayout {
         if (!missing.length) return;
         // Mostly new ones: it is worth finding all of them their places together.
         const afresh = missing.length > packages.length / 2;
-        const apart = Math.min(300, Math.max(170, 0.9 * Math.sqrt((1100 * 640) / packages.length)));
+        const apart = Math.min(210, Math.max(150, 0.55 * Math.sqrt((1100 * 640) / packages.length)));
         const bodies = packages.map((p, i): Body => {
             const was = afresh ? undefined : this.base.get(p.key);
             if (was) return { key: p.key, ...was, room: closedRoom(p), fixed: true };
@@ -554,7 +558,8 @@ function makeRoom(bodies: Body[], grown: Body): void {
 function closedRoom(p: PackageBox): Room {
     const r = sizeOf(p);
     const isCid = !p.draft && !p.nickname;
-    const w = Math.min(WIDEST.package, Math.max(nameOf(p).length * (isCid ? 8 : 7.6), underName(p).length * 6.2)) / 2;
+    const w =
+        Math.min(WIDEST.package, Math.max(nameOf(p).length * (isCid ? 8 : 7.6), underName(p).length * 6.6 + 8)) / 2;
     // ▸ is to the left of the circle.
     return { x0: -Math.max(w, r + 28), x1: Math.max(w, r + 6), y0: -r - 6, y1: r + 42 };
 }

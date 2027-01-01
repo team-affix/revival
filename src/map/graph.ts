@@ -103,8 +103,16 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     let gliding = 0;
     let moving = 0;
 
+    let nameSize = 1;
     const look = () => {
         world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;
+        // From far off, names are drawn larger, and what is under them not at all: they stay readable.
+        const larger = Math.round(Math.min(1.7, Math.max(1, 0.85 / cam.s)) * 20) / 20;
+        if (larger === nameSize) return;
+        nameSize = larger;
+        world.style.setProperty('--larger', `${larger}`);
+        world.classList.toggle('far', larger > 1.1);
+        if (now.size) drawLinks();
     };
     function glide(to: typeof cam) {
         cancelAnimationFrame(gliding);
@@ -198,7 +206,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
 
     function toggleHtml(p: Place, name: string) {
         const what = p.open ? 'Close' : 'Open';
-        return `<button type="button" class="map-toggle" data-act="box-toggle" data-box="${esc(p.key)}" aria-expanded="${p.open}" aria-label="${what} ${esc(name)}" title="${p.open ? 'Close it' : 'Open it here'}">${p.open ? '▾' : '▸'}</button>`;
+        return `<button type="button" class="map-toggle" data-act="box-toggle" data-box="${esc(p.key)}" aria-expanded="${p.open}" aria-label="${what} ${esc(name)}" title="${p.open ? 'Close it' : 'Open it here'}"><span>${p.open ? '▾' : '▸'}</span></button>`;
     }
     function packageHead(p: Place) {
         const { pkg, open } = p;
@@ -281,7 +289,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.classList.toggle('draft', p.pkg.draft);
         el.classList.toggle('current', p.pkg.current);
         el.classList.toggle('unread', p.pkg.read.k !== 'ok');
-        el.classList.toggle('empty', !(p.module ?? p.pkg).count);
+        el.classList.toggle('hollow', !(p.module ?? p.pkg).count);
         el.classList.toggle('broken', !!(p.pkg.lost || p.pkg.problem));
         const html = p.module ? moduleHead(p) : packageHead(p);
         if (html !== d.said) {
@@ -480,10 +488,14 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             at = { x: up.x + (p.x - goal.x) * up.f, y: up.y + (p.y - goal.y) * up.f };
         } else at = now.get(key)!;
         const edge = r + (p.theorem ? 3 : p.pkg.draft && !p.module ? 8 : 4);
+        // ▸ is at the edge of a circle: an arrow's head stays clear of it.
+        const knob = p.theorem ? 0 : 13 * nameSize;
         const covers = (x: number, y: number) =>
             blob
                 ? within(blob, x, y)
-                : x * x + y * y < edge * edge || (y > 0 && y < room.y1 && x > room.x0 - 3 && x < room.x1 + 3);
+                : (x + 0.78 * r) ** 2 + (y + 0.78 * r) ** 2 < knob * knob ||
+                  x * x + y * y < edge * edge ||
+                  (y > r && y < room.y1 && x > room.x0 - 3 && x < room.x1 + 3);
         return { x: at.x, y: at.y, covers };
     }
     /** Whether a spot is inside an outline that bends one way all round. */
