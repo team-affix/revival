@@ -59,6 +59,7 @@ export async function openDrafts(page: Page): Promise<string> {
         await expect(drafts(page).filter({ hasText: name })).toBeAttached();
     }
     await expect(page.locator('#map .map-th').first()).toBeVisible();
+    await page.locator('#map').dblclick({ position: { x: 5, y: 5 } }); // all of it in view, not only what came last
     return dir;
 }
 /** Each test starts with those drafts open, and nothing else. */

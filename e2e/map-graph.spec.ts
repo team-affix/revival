@@ -175,7 +175,6 @@ test('a circle goes where it is dragged, what is linked to it comes along, and i
 
     await page.reload();
     await expect(box(page, 'p:my-beliefs')).toBeVisible();
-    await closeAll(page);
     await expect.poll(() => spotOf('p:my-beliefs')).toEqual({ x: Math.round(now.x), y: Math.round(now.y) });
 });
 
