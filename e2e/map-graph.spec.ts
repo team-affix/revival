@@ -151,6 +151,25 @@ test('Enter on a theorem goes into its pop-up, and Escape back to it', async ({ 
     await expect(theorem(page, 'Beliefs.lie_harms')).toBeFocused();
 });
 
+for (const held of ['Shift', 'Control', 'Meta'])
+    test(`${held} and Enter adds a theorem and goes into its pop-up; a miss with it held drops none`, async ({
+        page,
+    }) => {
+        await theorem(page, 'Beliefs.harm_is_wrong').click();
+        await theorem(page, 'Beliefs.lie_harms').focus();
+        await page.keyboard.press(`${held}+Enter`);
+        await expect(page.locator('#map .map-th.sel')).toHaveCount(2);
+        await expect(page.locator('#side:focus, #side :focus')).toHaveCount(1);
+        await page.keyboard.press('Escape');
+        await expect(theorem(page, 'Beliefs.lie_harms')).toBeFocused();
+        await theorem(page, 'Beliefs.lie_harms').click();
+        const r = (await page.locator('#map').boundingBox())!;
+        await page.keyboard.down(held);
+        await page.mouse.click(r.x + r.width - 12, r.y + r.height - 12);
+        await page.keyboard.up(held);
+        await expect(page.locator('#map .map-th.sel')).toHaveCount(1);
+    });
+
 test('the pointer on a theorem says what it means, and the legend what its mark is', async ({ page }) => {
     await theorem(page, 'Beliefs.lie_harms').hover();
     await expect(page.locator('#tip')).toContainText('Beliefs.lie_harms');
