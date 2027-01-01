@@ -51,7 +51,7 @@ test("works in another draft from its box's name, and in a dependency only it ho
         .locator('#stage .node')
         .filter({ hasText: /^saving_lives_permitted$/ })
         .locator('.body')
-        .click({ force: true });
+        .click();
     await expect(page.locator('#scopes .ws.cur')).toContainText('kant-vs-mill');
     await expect(page.locator('#side .fields .formal code').first()).toHaveText('\\X. saves_lives X => permitted X');
 });
@@ -65,7 +65,7 @@ test('shows every module in the Modules view, with what it imports and what impo
     await nodes
         .filter({ has: page.locator('text.label', { hasText: /^Ethics\.Kant$/ }) })
         .locator('.body')
-        .click({ force: true });
+        .click();
     const side = page.locator('#mside');
     await expect(side.locator('h2')).toHaveText('Ethics.Kant');
     // Its package depends on the one holding Ethics.Core (see its dpm.json), but the module imports nothing.
@@ -79,7 +79,7 @@ test('shows every module in the Modules view, with what it imports and what impo
 
 test('goes from a package to one of its modules, and back', async ({ page }) => {
     await page.locator('#v-packages').click();
-    await page.locator('#pstage .node[data-id="my-beliefs"] .body').click({ force: true });
+    await page.locator('#pstage .node[data-id="my-beliefs"] .body').click();
     await more(page, '#pside');
     await page.locator('#pside .chip', { hasText: 'Beliefs' }).click();
     await expect(page.locator('#v-modules')).toHaveClass(/on/);
@@ -112,7 +112,7 @@ fresh(
         await expect(page.locator('#pstage .node')).toHaveCount(1);
         await expect(page.locator('#pstage .node text.label')).toHaveText(short(cid));
         await expect(empty).toBeHidden();
-        await page.locator('#pstage .node .body').click({ force: true });
+        await page.locator('#pstage .node .body').click();
         await page.locator('#pside [data-act="show-pkg"]').click();
         await expect(page.locator('#stage .node text.label')).toHaveText(['x']);
     },
@@ -137,7 +137,7 @@ fresh('a nickname shows wherever the package does, and is there after a reload',
     const [a] = many(3);
     await nodeHas(page, many(3));
     const node = page.locator(`#pstage .node[data-id="${a!.cid}"]`);
-    await node.locator('.body').click({ force: true });
+    await node.locator('.body').click();
     await more(page, '#pside');
     await page.locator('#pside [data-act="nickname"]').click();
     await page.fill('#n-name', 'my <core>');
@@ -152,7 +152,7 @@ fresh('a nickname shows wherever the package does, and is there after a reload',
 fresh('says whether a package is kept, and how it differs from one holding the same modules', async ({ page }) => {
     const [, b] = many(3);
     await nodeHas(page, many(3));
-    await page.locator(`#pstage .node[data-id="${b!.cid}"] .body`).click({ force: true });
+    await page.locator(`#pstage .node[data-id="${b!.cid}"] .body`).click();
     await expect(page.locator('#pside .badge')).toHaveText('Not kept');
     await expect(page.locator('#pside .pkg-alike')).toHaveText(
         `Another package holds the same modules. This one adds about_1 to ${short(many(1)[0]!.cid)}; lacks about_0.`,
@@ -181,7 +181,7 @@ fresh('while it gets what a package needs, it says so, and can be stopped', asyn
         if (asked++) await r.fulfill({ json: { packages: [], missing: [gone] } });
     });
     await nodeHas(page, [{ cid, deps: [gone], kept: true, files: { 'A.ul': 'import Gone;\n\nx : a;\n' } }]);
-    await page.locator('#pstage .node .body').click({ force: true });
+    await page.locator('#pstage .node .body').click();
     const why = page.locator('#pside .note.bad').first();
     await expect(why).toContainText('Getting what it needs: …cccccccc');
     await page.locator('#pside [data-act="pkg-cancel"]').click();

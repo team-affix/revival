@@ -4,7 +4,7 @@ import { plain } from '../src/ui/html';
 
 const holder = (id: string, more: Partial<Holder> = {}): Holder => ({
     pkg: { id, title: `…${id}`, color: 'red' },
-    id: `${id}::Ethics.Core`,
+    key: `m:${id}::Ethics.Core`,
     theorems: ['lying_is_wrong'],
     ...more,
 });
@@ -38,6 +38,12 @@ describe('the comparison panel', () => {
         expect(says).toContain("Can't be read yet.");
         expect(says).not.toContain('The same theorems');
         expect(plain(panel([holder('a'), holder('b', { theorems: undefined })]))).not.toContain('compared with');
+    });
+    it('says when the same theorems rest on other packages', () => {
+        const differs = { ...none, uses: ['…x'], spares: ['…y'] };
+        const says = plain(panel([holder('a'), holder('b', { differs })]));
+        expect(says).toContain('The same theorems.');
+        expect(says).toContain('imports from …x, not …y');
     });
     it('has nothing to compare when one package holds it', () => {
         const says = plain(panel([holder('a')]));

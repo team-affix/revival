@@ -179,7 +179,7 @@ export function modulePopup(m: ModuleView): string {
         (m.open !== undefined
             ? empty || m.reading.k !== 'read'
                 ? ''
-                : `<button type="button" class="${m.open ? 'ghost' : 'primary'}" data-act="toggle-box" data-id="${esc(m.id)}">${m.open ? 'Close it' : 'Open it'}</button>`
+                : `<button type="button" class="${m.open ? 'ghost' : 'primary'}" data-act="box-toggle" data-box="m:${esc(m.id)}">${m.open ? 'Close it' : 'Open it'}</button>`
             : m.reading.k === 'read' && !m.showing && !empty
               ? `<button type="button" class="primary" data-act="mod-theorems" data-id="${esc(m.id)}">Show its theorems</button>`
               : '') +
@@ -194,7 +194,7 @@ export function modulePopup(m: ModuleView): string {
         readingLine(m) +
         (actions ? `<div class="btn-row">${actions}</div>` : '') +
         (m.others
-            ? `<p class="note"><button type="button" class="linkish" data-act="same-name" data-name="${esc(m.name)}">${m.others === 1 ? 'Another package holds' : `${m.others} other packages hold`} a module of this name</button></p>`
+            ? `<p class="note"><button type="button" class="linkish" data-act="everywhere" data-module="${esc(m.name)}">${m.others === 1 ? 'Another package holds' : `${m.others} other packages hold`} a module of this name</button></p>`
             : '') +
         `<dl class="facts mod-links"><dt>Package</dt><dd>${pkgLink(m.pkg)}</dd>` +
         `<dt>Imports</dt><dd>${imports(m)}</dd>` +

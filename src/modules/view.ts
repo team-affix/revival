@@ -117,6 +117,11 @@ export function createModulesView({ host, session, state, nav, packages }: App, 
         if (id) look(id); // before view(), which then says that what it needs is being fetched
         const m = id ? view(id) : undefined;
         if (m?.draft) m.draft.deleting = deleting;
+        if (m && state.view === 'map') {
+            m.open = state.boxes.has(`m:${m.id}`);
+            const all = [...session.open, ...session.packages.map((p) => p.cid)];
+            m.others = all.filter((p) => p !== m.pkg.id && session.modulesOf(p).includes(m.name)).length;
+        }
         $('mside').innerHTML = m ? modulePopup({ ...m, more: moreOpen.has('module') }) : '';
     }
 
@@ -164,5 +169,5 @@ export function createModulesView({ host, session, state, nav, packages }: App, 
         close: () => choose(null),
         acts,
     };
-    return { ...page, mgraph, reveal };
+    return { ...page, mgraph, choose, reveal, renderSide: renderModSide };
 }
