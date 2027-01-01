@@ -32,7 +32,7 @@ fresh("finds theorems in the IPFS node's packages with nothing open, and shows t
     await expect(results).toBeHidden();
     await expect(page.locator('#map .map-th span')).toHaveText(['lying']);
     await expect(page.locator('#side .fields .formal code').first()).toHaveText('\\X. lies X => wrong X');
-    await expect(page.locator('#map .a-package .map-who').first()).toContainText('…bbbbbbbb');
+    await expect(page.locator('#map .a-package.open .map-who').first()).toContainText('…bbbbbbbb');
     // Another, in another package, from any tab; and a package by its CID.
     await page.locator('#maphead [data-tab="cards"]').click();
     await page.fill('#q', 'modus');

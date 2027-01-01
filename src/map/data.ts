@@ -23,8 +23,7 @@ export function createMapData(
     { lacking, readState }: Pick<PackagesData, 'lacking' | 'readState'>,
     state: MapState,
 ) {
-    const { browseLoad, colorOf, depsOf, filesOf, holderOf, isLocal, known, loadOf, modulesOf, titleOf, treeOf } =
-        session;
+    const { browseLoad, colorOf, depsOf, filesOf, holderOf, isLocal, loadOf, modulesOf, titleOf, treeOf } = session;
     const nicks = nicknames();
 
     /** A package's theorems, as the open drafts that hold it show them, the one worked in first; or else on its own. */
@@ -63,9 +62,7 @@ export function createMapData(
         const depth = depths();
         const drafts = session.open.filter((r) => depth.get(r) === 0);
         const used = [...depth].filter(([n]) => !drafts.includes(n)).sort((a, b) => a[1] - b[1]);
-        const rest = new Set([...(state.all ? published() : []), ...looked()]);
-        // A draft that isn't open is nowhere on the map.
-        const more = [...rest].filter((n) => known(n) && !isLocal(n) && !depth.has(n));
+        const more = published().filter((n) => !depth.has(n));
         return [...drafts.map((n): [string, number] => [n, 0]), ...used, ...more.map((n): [string, null] => [n, null])];
     }
 

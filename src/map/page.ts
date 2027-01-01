@@ -8,7 +8,6 @@ import type { Acts, App, Target } from '../shell/page';
 import { pkgOf } from '../session/session';
 import type { TheoremsData } from '../theorems/data';
 import { $ } from '../ui/html';
-import { setShowsAll, showsAll } from '../shell/remembered';
 import { createMapCards } from './cards';
 import { createCompare } from './compare';
 import { createMapData } from './data';
@@ -57,11 +56,10 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
         open,
         picked: null,
         also: [],
-        all: showsAll(),
     };
     const data = createMapData(session, packages, at);
 
-    const act: MapActions = { toggle, closeAll, showAll, pick, pickAlso, go, setTab };
+    const act: MapActions = { toggle, closeAll, pick, pickAlso, go, setTab };
     const context = { app, state: at, data, act };
     const graph = createMapGraph(context);
     const cards = createMapCards(context);
@@ -96,12 +94,6 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     function closeAll() {
         open.clear();
         if (at.picked?.k === 'one' && !at.picked.key.startsWith('p:')) choose(null);
-        draw();
-        graph.refit();
-    }
-    function showAll(on: boolean) {
-        at.all = on;
-        setShowsAll(on);
         draw();
         graph.refit();
     }
@@ -307,11 +299,9 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
     }
     let head = '';
     function drawHead() {
-        const n = session.packages.length;
         const tab = (to: Tab, says: string) =>
             `<button type="button" data-act="map-tab" data-tab="${to}"${(at.tab === 'list' ? 'map' : at.tab) === to ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}>${says}</button>`;
         const html =
-            `<button type="button" class="switch" role="switch" data-act="show-all" aria-checked="${at.all}"${n ? '' : ' disabled'}>${n || session.node ? `Show all ${n} package${n === 1 ? '' : 's'}` : 'Show all packages'}</button>` +
             `<button type="button" class="ghost small" data-act="close-all"${open.size ? '' : ' disabled'}>Close all</button><span class="grow"></span>` +
             `<div class="filters">${tab('map', 'Map')}${tab('cards', 'Cards')}</div>`;
         if (html === head) return;
@@ -340,16 +330,11 @@ export function createMapPage(app: App, theorems: TheoremsData, popups: Popups) 
             go({ k: 'everywhere', module });
         },
         'close-all': closeAll,
-        'show-all': () => showAll(!at.all),
         'map-tab': (el) => setTab(el.dataset.tab as Tab),
         close: () => pick(null),
         'mod-close': () => pick(null),
         'pkg-close': () => pick(null),
         'stop-looking': () => pick(null),
-        'all-packages': () => {
-            showAll(true);
-            void nav.askNode();
-        },
         unchoose: (el) => {
             const d = currentLoad().byKey.get(el.dataset.key ?? '');
             if (d) pickAlso([thmKey(pkgOf(d), d.key)], false);

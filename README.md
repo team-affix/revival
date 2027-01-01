@@ -17,8 +17,7 @@ Steps 1 and 3 of the design's delivery plan, and most of step 5, in the browser 
 - **The map.** Everything on one page: every package you look at is a box, with its modules as boxes inside it, and
   their theorems inside those. A closed box says how much it holds, and opens where it is. Lines show what depends on
   what: between packages, modules and theorems, as far as they are open. Revival
-  opens on it, with every draft it knows and every package your node has; **Show all** off leaves the drafts, and what
-  they depend on. **Cards** shows the same boxes as text to read, all of it
+  opens on it, with every draft it knows and every package your node has. **Cards** shows the same boxes as text to read, all of it
   or only the axioms or the inferences. On a phone, the list, the map and the cards are three tabs.
 - **The left column.** The open drafts, every module by name whichever packages hold it, and the packages, with one
   filter over all three. A module that several packages hold unfolds to them.
@@ -86,7 +85,7 @@ folder picker, which starts in your home folder and can make a new folder.
 **Close the draft** takes a draft off the map, and it stays off until you open it again. Its files stay as they are.
 
 Revival has no settings file. The browser remembers your drafts folder (where **New draft** and **Start a draft from it**
-make folders), the drafts you opened, closed and used last, whether **Show all** is on, and the nicknames you give
+make folders), the drafts you opened, closed and used last, and the nicknames you give
 packages. It keeps them for the address Revival is at, port included: at another, they aren't
 there. The page asks the server it runs on to read and write folders, and to talk to your IPFS
 node, and to list drafts and the folders the folder picker shows, so it needs `npm run dev` (or `npm run build` then

@@ -221,8 +221,7 @@ talks to answers, and where it is, checked every few seconds. The sketch above i
     It opens where it is, and only what it then covers moves. **Close all** closes every box.
   - **Lines go from what depends to what it depends on**, and join at the box that is closed: between packages, until
     modules are open, and between theorems once both their boxes are.
-  - **It starts with everything, closed:** every draft Revival knows, and every package there is. With **Show all** off,
-    which is remembered, it is the drafts and what they depend on, and looking at any other package puts it there.
+  - **It starts with everything, closed:** every draft Revival knows, and every package there is.
   - **Selecting** a theorem, a module or a package lights up what it rests on and what uses it, and fades the rest.
     Pointing at a theorem says it in words.
   - **One module in several packages.** Picking its name in the left column lights up each box that holds it, and a
@@ -512,8 +511,7 @@ theorem or CID.
 - **Your tree.** An open draft is the root, and every package it depends on is on the map with it. Everything in the tree
   is believed.
 - **On this computer.** The DPM packages your IPFS node keeps that hold Unilog (`.ul`) files, and aren't in your tree:
-  things you have, but don't believe. They are in the list, and on the map once they are looked at, or with **Show
-  all**. This part needs Kubo running. Without it, Revival shows your tree only.
+  things you have, but don't believe. They are in the list, and on the map. This part needs Kubo running. Without it, Revival shows your tree only.
 - **Selecting a package** opens its details: name and CID, its modules, how many beliefs and arguments it
   holds, what it depends on, which packages in your tree depend on it, any conflict involving it, and its
   statements as cards.
@@ -558,8 +556,7 @@ Since the package is the whole state, moving to another computer means opening i
 (a USB stick or git work fine), or its CID, once published.
 
 Revival keeps nothing of its own on disk, not even a settings file. Everything that lasts is in the package folders, and
-in your IPFS node. The browser remembers your drafts folder, which drafts you opened, closed and used last, whether **Show
-all** is on, and the nicknames you give packages. It keeps them for the address Revival is at, port included.
+in your IPFS node. The browser remembers your drafts folder, which drafts you opened, closed and used last, and the nicknames you give packages. It keeps them for the address Revival is at, port included.
 
 ### Drafts, and packages made from packages
 

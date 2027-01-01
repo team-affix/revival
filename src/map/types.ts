@@ -51,8 +51,6 @@ export interface MapState {
     readonly picked: Picked | null;
     /** The other theorems picked with it (shift and a click, or a box drawn). */
     readonly also: readonly Key[];
-    /** Whether every package is on the map, or only the drafts, what they use, and what is open or picked. */
-    readonly all: boolean;
 }
 
 /** A theorem, in an open module. */
@@ -136,7 +134,6 @@ export interface MapActions {
     /** Opens or closes a box. What was open inside it is open again when it is. */
     toggle(key: Key, open?: boolean): void;
     closeAll(): void;
-    showAll(on: boolean): void;
     /** Picks it where it is, and shows its pop-up. Null picks nothing. While a proof is written, a theorem goes in it. */
     pick(what: Picked | null): void;
     /** Adds theorems to those picked; `on` false takes them out, and left out, it is each the other way round. */

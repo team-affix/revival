@@ -1,12 +1,10 @@
 // The one page's cards, its three tabs on a phone, and going to what a search finds.
-import { expect, fresh } from './fixtures';
+import { expect, fresh, openSamples } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const test = fresh.extend({
     page: async ({ page }, use) => {
-        await page.goto('/');
-        await page.locator('#start [data-act="open-samples"]').click();
-        await expect(page.locator('#start')).toBeHidden();
+        await openSamples(page);
         await use(page);
     },
 });

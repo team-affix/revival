@@ -3,20 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { test as base, expect, type Page } from '@playwright/test';
 
-/**
- * Revival as it starts with no drafts, and "Show all packages" turned off before: its first screen. How it starts
- * otherwise is in map-launch.spec.ts. Each test fails if the page throws.
- */
+/** Revival as it starts with no drafts: the packages of the test's IPFS node are on the map. Each test fails if the page throws. */
 export const fresh = base.extend({
     page: async ({ page }, use) => {
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript(() => {
-            if (location.protocol !== 'about:' && !localStorage.getItem('revival.all'))
-                localStorage.setItem('revival.all', 'no');
-        });
         await page.goto('/');
-        await expect(page.locator('#start')).toBeVisible();
+        await expect(page.locator('#start, #map .a-package').filter({ visible: true }).first()).toBeVisible();
         await use(page);
         expect(errors, 'errors in the page').toEqual([]);
     },
