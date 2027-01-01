@@ -25,6 +25,8 @@ export const createState = () => ({
     setSel: false, // whether the belief set being worked in is chosen: its name was clicked
     pkgSel: null as string | null,
     modGraphSel: null as string | null, // selected module in the modules graph: "<package>::<module>"
+    mapPkgs: [] as string[], // the packages open or picked on the map
+    boxes: new Set() as ReadonlySet<string>, // the boxes open on the map, by key (src/map/types.ts)
     form: null as { mode: FormMode; key?: string } | null, // while a form is open
     lastModule: null as string | null, // where the last theorem or module was added
     shown: new Map<string, Theorem>(), // the theorems the graph shows, by graph id
