@@ -1,4 +1,4 @@
-// The modules in a belief set's tree (a package and everything it depends on), as Unilog sees them: what each file's
+// The modules in a tree (a package and everything it depends on), as Unilog sees them: what each file's
 // module is called, which package an import comes from, and why a module couldn't be read. Unilog looks for a module
 // in the whole tree at once, so the same module can read differently in two trees: every answer here is for one tree.
 import { UnilogError } from '@team-affix/unilog/dist/errors.js';
@@ -96,38 +96,35 @@ export function rootsWarning(files: Files, roots: readonly string[] | undefined)
 }
 
 // Reading a module's imports means parsing it, and the same texts are asked about again and again as things are drawn.
-const parsed = new Map<string, Outline>();
-interface Outline {
-    imports: string[];
-    theorems: number;
-    names: { name: string; axiom: boolean }[];
+const parsed = new Map<string, { imports: string[]; theorems: TheoremName[] }>();
+/** A theorem as it is written: its name, without its module's, and whether it has no proof. */
+export interface TheoremName {
+    name: string;
+    axiom: boolean;
 }
 const MOST = 2000;
 
 /**
- * The modules a module imports, each once, and how many theorems are written in it, without checking any of it. Of a
+ * The modules a module imports, each once, and the theorems written in it, in order, without checking any of it. Of a
  * text that doesn't parse, as near as can be.
  */
-export function outline(text: string): Outline {
+export function outline(text: string): { imports: string[]; theorems: TheoremName[] } {
     let out = parsed.get(text);
     if (!out) {
-        let names: string[], theorems: number;
-        let all: Outline['names'];
+        let names: string[], theorems: TheoremName[];
         try {
             const ds = parse(text, '');
             names = ds.flatMap((d) => (d.k === 'import' ? [d.path.join('.')] : []));
-            all = ds.flatMap((d) => (d.k === 'import' ? [] : [{ name: d.name, axiom: d.k === 'axiom' }]));
-            theorems = all.length;
+            theorems = ds.flatMap((d) => (d.k === 'import' ? [] : [{ name: d.name, axiom: d.k === 'axiom' }]));
         } catch {
             const ds = text.replace(/#.*/g, '').split(';');
             names = ds.flatMap((s) => /^\s*import\s+([\w'.]+)\s*$/.exec(s)?.[1] ?? []);
-            all = ds.flatMap((s) => {
-                const [, name, is] = /^\s*([\w']+)\s*([:=])/.exec(s) ?? [];
-                return name ? [{ name, axiom: is === ':' }] : [];
+            theorems = ds.flatMap((s) => {
+                const name = /^\s*([\w']+)\s*[:=]/.exec(s)?.[1];
+                return name ? [{ name, axiom: !/=(?!>)/.test(s) }] : [];
             });
-            theorems = all.length;
         }
-        out = { imports: [...new Set(names)], theorems, names: all };
+        out = { imports: [...new Set(names)], theorems };
         if (parsed.size >= MOST) parsed.clear();
         parsed.set(text, out);
     }
@@ -135,6 +132,15 @@ export function outline(text: string): Outline {
 }
 /** The modules a module imports, each once, as Unilog reads them. */
 export const importsOf = (text: string): string[] => outline(text).imports;
+
+/**
+ * The modules a module is nested in, of those in its package (`names`), the nearest first: Ethics.Core is in Ethics, if
+ * there is a module of that name.
+ */
+export function modulesAbove(name: string, names: ReadonlySet<string>): string[] {
+    const parts = name.split('.').slice(0, -1);
+    return parts.map((_, i) => parts.slice(0, parts.length - i).join('.')).filter((n) => names.has(n));
+}
 
 /** The packages that hold a module of this name, where Unilog looks for it. */
 const holding = (name: string, packages: readonly Held[]): string[] => {

@@ -9,12 +9,13 @@
 //   compare.ts  createCompare     what a pick of one module everywhere says,      Pop
 //                                 in #mapside
 //
-// page.ts draws the map's head (#maphead: show every package, close all, map or cards) and a phone's tabs (#tabs), and
+// page.ts draws the map's head (#maphead: close all, map or cards) and a phone's tabs (#tabs), and
 // shows a pop-up by asking the part that has it: a theorem's in #side, a module's in #mside, a package's or an open
 // draft's in #pside. Forms are where they always were: in #side and #pside.
 //
 // A button can call for an action by itself, wherever it is, with data-act and data-box or data-module: see acts in
 // page.ts. Others go to something with nav.go (src/shell/page.ts), which goes there on the map.
+import type { TheoremName } from '../model/modules';
 import type { ReadState } from '../packages/data';
 import type { App } from '../shell/page';
 
@@ -71,17 +72,18 @@ export interface TheoremBox {
 }
 export interface ModuleBox {
     key: Key;
+    /** Whole, dots and all. */
     name: string;
-    /** How many theorems are written in it, whether or not they can be read. */
+    /** The module it is nested in: Ethics.Core is in Ethics, when its package has that. Else it is in its package. */
+    parent?: Key;
+    /** How many theorems are written in it, whether or not they can be read: not those of the modules nested in it. */
     count: number;
+    /** Those theorems, in the order they are written, open or not. Nothing is loaded for them. */
+    names: readonly TheoremName[];
     /** The modules it imports, as far as they are found, in any package: drawn or not. */
     imports: Key[];
-    /** The nearest module above it, in the same package: Ethics for Ethics.Core. */
-    parent?: Key;
-    /** Every theorem written in it, in that order, open or not. */
-    names: { name: string; axiom: boolean }[];
     open: boolean;
-    /** Only while it is open: none when they can't be read, and then the package's `read` says why. */
+    /** Only while it and all it is in are open: none when they can't be read, and then the package's `read` says why. */
     theorems: TheoremBox[];
 }
 export interface PackageBox {
@@ -102,7 +104,7 @@ export interface PackageBox {
     deps: Key[];
     count: number;
     open: boolean;
-    /** All of them, by name, open or not. */
+    /** All of them, by name, open or not, those nested in another too. */
     modules: ModuleBox[];
     /** Whether all of it can be read. Closed, it says only what it needs that isn't here: the rest takes loading it. */
     read: ReadState;

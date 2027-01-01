@@ -1,4 +1,4 @@
-// Loads a belief set's tree from samples/ with Unilog, as Revival does: every module of every package in it.
+// Loads a draft's tree from samples/ with Unilog, as Revival does: every module of every package in it.
 import { readFolder, readPinned } from '../host/disk';
 import type { Files, Library, Package } from '../src/model/packages';
 import { moduleOfPath } from '../src/model/source';
