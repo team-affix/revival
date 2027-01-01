@@ -9,6 +9,7 @@ import {
     bendClear,
     countOf,
     hasNote,
+    isAway,
     MapLayout,
     moduleHasNote,
     nameIn,
@@ -51,6 +52,8 @@ interface Drawing {
     head?: HTMLElement;
     inside?: HTMLElement;
     blob?: SVGCircleElement;
+    /** Round what is open and not pinned: it glows. */
+    halo?: SVGCircleElement;
 }
 
 /** Where the packages were, and which of them somebody put there, for the next time Revival is opened: it is this browser that remembers. */
@@ -77,7 +80,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     ]
         .map((c) => `<path class="map-line box ${c}"/><path class="map-line ${c}"/><path class="map-arrow ${c}"/>`)
         .join('')}</svg><div class="map-things"></div></div>
-        <div class="legend map-legend" hidden><span><svg viewBox="-10 -10 20 20"><circle r="8" class="lg-ax"/></svg>Axiom</span><span><svg viewBox="-10 -10 20 20"><circle r="7" class="lg-inf"/><text y="3.5">∴</text></svg>Inference</span><span><svg viewBox="-10 -10 20 20"><circle r="8" class="lg-contra"/><text y="3.5">⊥</text></svg>Contradiction</span></div>
+        <div class="legend map-legend" hidden><span data-says="unpinned"><svg viewBox="-14 -14 28 28"><circle r="7" class="lg-halo"/><circle r="7" class="lg-ax"/></svg>Not pinned</span><span data-says="fetching"><svg viewBox="-10 -10 20 20"><circle r="8" class="lg-away"/><text y="3">…</text></svg>Fetching</span><span data-says="unavailable"><svg viewBox="-10 -10 20 20"><circle r="8" class="lg-away"/><text y="3.5">?</text></svg>Unavailable</span><span data-says="theorem"><svg viewBox="-10 -10 20 20"><circle r="8" class="lg-ax"/></svg>Axiom</span><span data-says="theorem"><svg viewBox="-10 -10 20 20"><circle r="7" class="lg-inf"/><text y="3.5">∴</text></svg>Inference</span><span data-says="theorem"><svg viewBox="-10 -10 20 20"><circle r="8" class="lg-contra"/><text y="3.5">⊥</text></svg>Contradiction</span></div>
         <div class="map-select" hidden></div>`;
     const world = map.querySelector<HTMLElement>('.map-world')!;
     const blobs = map.querySelector<SVGElement>('.map-blobs')!;
@@ -273,14 +276,23 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     function packageHead(p: Place) {
         const { pkg, open } = p;
         const name = pkg.title;
-        const count =
-            pkg.lost || pkg.problem ? '!' : pkg.read.k === 'ok' ? pkg.count : pkg.read.k === 'bad' ? '!' : '?';
+        const count = isAway(pkg)
+            ? pkg.here!.k === 'fetching'
+                ? '…'
+                : '?'
+            : pkg.lost || pkg.problem
+              ? '!'
+              : pkg.read.k === 'ok'
+                ? pkg.count
+                : pkg.read.k === 'bad'
+                  ? '!'
+                  : '?';
         const cid = !pkg.draft ? ' class="cid"' : '';
         return faceHtml(
             p,
             name,
             open ? '' : String(count),
-            `<b${cid}>${esc(name)}</b>${open ? '' : `<small>${esc(underName(pkg))}</small>`}`,
+            `<b${cid}>${esc(name)}</b>${open ? '' : `<small>${esc(underName(pkg))}</small>`}${pkg.here?.k === 'unavailable' ? `<small>${esc(pkg.here.why)}</small>` : ''}`,
         );
     }
     function moduleHead(p: Place) {
@@ -289,7 +301,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     }
     function faceHtml(p: Place, name: string, count: string, who: string) {
         return (
-            toggleHtml(p, name) +
+            // There is nothing to open in what isn't here.
+            (isAway(p.pkg) ? '' : toggleHtml(p, name)) +
             `<button type="button" class="map-face" data-act="box-pick" data-box="${esc(p.key)}">${p.open ? '' : `<span class="map-count">${count}</span>`}<span class="map-who">${who}</span></button>`
         );
     }
@@ -328,7 +341,9 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             const [head, , inside] = [...el.children] as HTMLElement[];
             const blob = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
             blobs.append(blob);
-            d = { up: p.up, el, said: '', face: el, head: head!, inside: inside!, blob };
+            let halo: SVGCircleElement | undefined;
+            if (!p.up) blob.before((halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle')));
+            d = { up: p.up, el, said: '', face: el, head: head!, inside: inside!, blob, halo };
             enlarge(head!);
             drawn.set(p.key, d);
             (p.up ? drawn.get(p.up)!.inside! : things).append(el);
@@ -343,6 +358,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.style.width = `${room.x1 - room.x0}px`;
         el.style.height = `${room.y1 - room.y0}px`;
         d.blob!.setAttribute('r', p.open ? `${r}` : '0');
+        d.halo?.setAttribute('r', p.open && p.pkg.pinned === false ? `${r}` : '0');
+        d.halo?.setAttribute('class', 'map-halo');
         el.style.setProperty('--note', `${p.note ?? 0}px`);
         d.blob!.setAttribute(
             'class',
@@ -352,6 +369,9 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.classList.toggle('draft', p.pkg.draft);
         el.classList.toggle('current', p.pkg.current);
         el.classList.toggle('unread', p.pkg.read.k !== 'ok');
+        el.classList.toggle('unpinned', p.pkg.pinned === false);
+        el.classList.toggle('away', isAway(p.pkg));
+        el.classList.toggle('unavailable', p.pkg.here?.k === 'unavailable');
         el.classList.toggle('hollow', !(p.module ? countOf(p.module, p.pkg) : p.pkg.count));
         el.classList.toggle('broken', !!(p.pkg.lost || p.pkg.problem));
         const html = p.module ? moduleHead(p) : packageHead(p);
@@ -422,6 +442,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             const d = drawn.get(key)!;
             d.el.remove();
             d.blob?.remove();
+            d.halo?.remove();
             drawn.delete(key);
         }
         light();
@@ -441,8 +462,17 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
                 .map(([, p]) => p);
         }
         fill();
-        legend.hidden = ![...places.values()].some((p) => p.theorem);
-        for (const [key, d] of drawn) if (d.head) lightUp(key, d.el, d.blob);
+        // It explains what there is to see, and no more.
+        const all = [...places.values()];
+        const says: Record<string, boolean> = {
+            unpinned: all.some((p) => p.pkg.pinned === false),
+            fetching: all.some((p) => p.pkg.here?.k === 'fetching'),
+            unavailable: all.some((p) => p.pkg.here?.k === 'unavailable'),
+            theorem: all.some((p) => p.theorem),
+        };
+        for (const e of legend.querySelectorAll<HTMLElement>('[data-says]')) e.hidden = !says[e.dataset.says!];
+        legend.hidden = !Object.values(says).includes(true);
+        for (const [key, d] of drawn) if (d.head) lightUp(key, d.el, d.blob, d.halo);
         // Until somebody moves it, or looks at something, the view shows everything there is.
         const more = allPackages().length !== many;
         many = allPackages().length;
@@ -536,7 +566,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             d.head!.style.transform = p.open && at.f < 1 ? `translateY(${p.r * (1 - at.f)}px)` : '';
             if (!p.open) continue;
             const { x, y, s } = real.get(p.key)!;
-            d.blob!.setAttribute('transform', `translate(${x} ${y}) scale(${s})`);
+            for (const c of [d.blob, d.halo]) c?.setAttribute('transform', `translate(${x} ${y}) scale(${s})`);
             d.inside!.style.transform = at.f < 1 ? `scale(${at.f})` : '';
         }
         drawLinks(onTheWay);
@@ -705,7 +735,8 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
             ),
         );
     }
-    function lightUp(key: Key, el: HTMLElement, blob?: SVGCircleElement) {
+    function lightUp(key: Key, el: HTMLElement, blob?: SVGCircleElement, halo?: SVGCircleElement) {
+        halo?.classList.toggle('dim', !!bright && !bright.has(key));
         blob?.classList.toggle('dim', !!bright && !bright.has(key));
         blob?.classList.toggle('sel', sel.has(key));
         blob?.classList.toggle('held', held.has(key));
@@ -730,6 +761,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         hideTip();
         act.menu(key, { x, y }, elementOf(key ?? undefined) ?? map);
     }
+    const canOpen = (key: Key) => !isAway(places.get(key)!.pkg);
     /** How long a finger stays where it went down to ask for the menu, in milliseconds. */
     const LONG = 500;
     let pressing = 0;
@@ -910,7 +942,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
     map.addEventListener('dblclick', (e) => {
         const key = keyAt(e);
         if (key) {
-            if ((e.target as Element).closest('.map-face')) act.toggle(key);
+            if ((e.target as Element).closest('.map-face') && canOpen(key)) act.toggle(key);
         } else if (!(e.target as Element).closest('button, a, .map-note')) fitAll();
     });
 
@@ -949,8 +981,9 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         const keys: Record<string, () => void> = {
             ArrowRight: () => {
                 if (p.theorem) focus(step(1));
-                else if (!p.open) act.toggle(p.key, true);
-                else focus([...places.values()].find((q) => q.up === p.key)?.key);
+                else if (!p.open) {
+                    if (canOpen(p.key)) act.toggle(p.key, true);
+                } else focus([...places.values()].find((q) => q.up === p.key)?.key);
             },
             ArrowLeft: () => {
                 if (p.open) act.toggle(p.key, false);
@@ -993,9 +1026,11 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         }
         if (module)
             return `<b>${esc(module.name)}</b><small>${plural(countOf(module, pkg))} · in ${where(pkg)}</small>`;
+        if (isAway(pkg))
+            return `<b>${esc(app.session.cidOf(pkg.pkg))}</b><small>${esc(underName(pkg))}${pkg.here?.k === 'unavailable' ? `: ${esc(pkg.here.why)}` : ''}</small>`;
         const holds = pkg.modules.map((m) => m.name);
         const more = holds.length > 12 ? ` and ${holds.length - 12} more` : '';
-        return `<b>${esc(pkg.draft ? pkg.pkg : app.session.cidOf(pkg.pkg))}</b><small>Holds ${esc(holds.slice(0, 12).join(', ') || 'no modules')}${more} · ${plural(pkg.count)}${pkg.draft ? ' · not published' : ''}</small>`;
+        return `<b>${esc(pkg.draft ? pkg.pkg : app.session.cidOf(pkg.pkg))}</b><small>Holds ${esc(holds.slice(0, 12).join(', ') || 'no modules')}${more} · ${plural(pkg.count)}${pkg.draft ? ' · not published' : pkg.pinned === false ? ' · not pinned' : ''}</small>`;
     }
     map.addEventListener('pointermove', (e) => {
         if (e.pointerType === 'touch' || dragged) return;
