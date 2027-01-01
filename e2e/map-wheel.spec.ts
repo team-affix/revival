@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { clickTheorem, expect, more, test } from './map-fixtures';
+import { clickTheorem, expect, more, test, theorem } from './map-fixtures';
 
 /** How far the map is zoomed in: its scale. */
 const zoomOf = async (page: Page) =>
@@ -35,7 +35,9 @@ test('a wheel that starts over a pop-up zooms the graph under it, unless the pop
 }) => {
     test.skip(page.viewportSize()!.width <= 720, 'On a phone the pop-up is a sheet along the bottom.');
     await page.setViewportSize({ width: 1280, height: 560 });
-    await clickTheorem(page, 'lie_is_wrong');
+    // The graph is fitted to the window again: the click waits until the theorem is still.
+    await theorem(page, 'lie_is_wrong').click();
+    await expect(page.locator('#side')).toBeVisible();
     const [x, y] = await middle(page, '#side');
     await page.mouse.move(x, y);
     // Nothing to scroll in it: the graph zooms.
