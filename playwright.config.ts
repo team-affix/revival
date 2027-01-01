@@ -18,14 +18,14 @@ export default defineConfig({
         {
             name: 'desktop',
             use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
-            testIgnore: /drafts\.spec\.ts/,
+            testIgnore: /(drafts|map-actions)\.spec\.ts/,
         },
         // Packing and rebasing add packages to the test's IPFS node, which every page lists: these run once the
         // others are done, so that what the others count stays the same.
         {
             name: 'node',
             use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
-            testMatch: /drafts\.spec\.ts/,
+            testMatch: /(drafts|map-actions)\.spec\.ts/,
             dependencies: ['desktop'],
         },
         { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /(layout|footer)\.spec\.ts/ },
