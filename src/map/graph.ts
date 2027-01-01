@@ -9,6 +9,7 @@ import {
     bendClear,
     countOf,
     hasNote,
+    glows,
     isAway,
     MapLayout,
     moduleHasNote,
@@ -358,7 +359,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.style.width = `${room.x1 - room.x0}px`;
         el.style.height = `${room.y1 - room.y0}px`;
         d.blob!.setAttribute('r', p.open ? `${r}` : '0');
-        d.halo?.setAttribute('r', p.open && p.pkg.pinned === false ? `${r}` : '0');
+        d.halo?.setAttribute('r', p.open && glows(p.pkg) ? `${r}` : '0');
         d.halo?.setAttribute('class', 'map-halo');
         el.style.setProperty('--note', `${p.note ?? 0}px`);
         d.blob!.setAttribute(
@@ -369,7 +370,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         el.classList.toggle('draft', p.pkg.draft);
         el.classList.toggle('current', p.pkg.current);
         el.classList.toggle('unread', p.pkg.read.k !== 'ok');
-        el.classList.toggle('unpinned', p.pkg.pinned === false);
+        el.classList.toggle('unpinned', glows(p.pkg));
         el.classList.toggle('away', isAway(p.pkg));
         el.classList.toggle('unavailable', p.pkg.here.k === 'unavailable');
         el.classList.toggle('hollow', !(p.module ? countOf(p.module, p.pkg) : p.pkg.count));
@@ -465,7 +466,7 @@ export function createMapGraph({ app, state, data, act }: MapContext): Graph {
         // It explains what there is to see, and no more.
         const all = [...places.values()];
         const says: Record<string, boolean> = {
-            unpinned: all.some((p) => p.pkg.pinned === false),
+            unpinned: all.some((p) => glows(p.pkg)),
             fetching: all.some((p) => p.pkg.here.k === 'fetching'),
             unavailable: all.some((p) => p.pkg.here.k === 'unavailable'),
             theorem: all.some((p) => p.theorem),

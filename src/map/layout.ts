@@ -75,6 +75,8 @@ export const moduleHasNote = (m: ModuleBox, p: PackageBox) =>
     !m.theorems.length && (m.count > 0 || !modulesIn(m.key, p).length);
 /** Whether a package is fetched still, or can't be had: nothing of it is known but its CID. */
 export const isAway = (p: PackageBox) => p.here.k !== 'ok';
+/** Whether it glows, as what isn't pinned does: what is unavailable isn't, unless the node says so. */
+export const glows = (p: PackageBox) => p.pinned === false || (p.here.k === 'unavailable' && !p.pinned);
 /** What an open one says, besides what is in it: why a package doesn't load, or what is wrong with a draft. */
 export const hasNote = (p: PackageBox) => p.read.k !== 'ok' || !!p.problem || !!p.lost;
 
@@ -472,6 +474,8 @@ export class MapLayout {
      * are instead, while one of them is being dragged.
      */
     place(packages: PackageBox[], open: ReadonlySet<Key>, at?: ReadonlyMap<Key, Spot>): Map<Key, Place> {
+        // One that isn't here any more is a circle with nothing in it, though it was open.
+        packages = packages.map((p) => (p.open && isAway(p) ? { ...p, open: false } : p));
         this.findBase(packages);
         const order = [...open];
         const first = (p: PackageBox) => order.indexOf(p.key);
