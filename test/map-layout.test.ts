@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowsOf, GAP, MapLayout, type Place } from '../src/map/layout';
+import { arrowsOf, MapLayout, type Place } from '../src/map/layout';
 import { modKey, parseKey, pkgKey, thmKey, type Key, type PackageBox } from '../src/map/types';
 
 const NONE: ReadonlySet<Key> = new Set<Key>();
@@ -52,8 +52,11 @@ const shown = (packages: PackageBox[], open: ReadonlySet<Key>) => {
 };
 const place = (layout: MapLayout, packages: PackageBox[], open = NONE) => layout.place(shown(packages, open), open);
 const allOf = (id: string) => [pkgKey(id), ...['M0', 'M1', 'M2'].map((m) => modKey(id, m))];
-const spots = (at: Map<Key, Place>) => [...at.values()].map((p) => [p.key, p.x, p.y, p.w, p.h]);
+const spots = (at: Map<Key, Place>) => [...at.values()].map((p) => [p.key, p.x, p.y, p.r, p.room]);
 const boxes = (at: Map<Key, Place>) => [...at.values()].filter((p) => !p.module);
+
+/** Where something's four sides are, its name's too. */
+const sides = ({ x, y, room }: Place) => [x + room.x0, y + room.y0, x + room.x1, y + room.y1] as const;
 
 describe('the map', () => {
     it('opens a box where it is, moves only what that covers, and closes back to just how it was', () => {
@@ -78,36 +81,70 @@ describe('the map', () => {
             const all = boxes(place(new MapLayout(), many(), new Set(open.flatMap(allOf))));
             all.forEach((a, i) => {
                 for (const b of all.slice(i + 1)) {
-                    const over = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+                    const [p, q] = [sides(a), sides(b)];
+                    const over = p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
                     expect(over, `${a.key} over ${b.key}, seed ${seed}`).toBe(false);
                 }
             });
         }
     });
 
-    it('moves a box just clear of the one that grew', () => {
-        const at = place(new MapLayout(), many(), new Set(allOf('d0')));
-        const [a, b] = [at.get(pkgKey('d0'))!, at.get(pkgKey('d1'))!];
-        expect(b.y).toBe(a.y + a.h + GAP);
-        expect(b.x).toBe(a.x);
+    it('puts packages near those they are linked to, and none in rows', () => {
+        const all = many();
+        for (const [i, p] of all.entries()) if (i < 20) p.deps = [all[20 + i]!.key];
+        const at = place(new MapLayout(), all);
+        const far = (a: PackageBox, b: PackageBox) => {
+            const [p, q] = [at.get(a.key)!, at.get(b.key)!];
+            return Math.hypot(p.x - q.x, p.y - q.y);
+        };
+        const mean = (ns: number[]) => ns.reduce((a, b) => a + b, 0) / ns.length;
+        const linked = all.slice(0, 20).map((p, i) => far(p, all[20 + i]!));
+        const not = all.slice(0, 20).map((p, i) => far(p, all[20 + ((i + 7) % 20)]!));
+        expect(mean(linked)).toBeLessThan(mean(not) / 2);
+        expect(new Set([...at.values()].map((p) => Math.round(p.y))).size).toBeGreaterThan(40);
     });
 
-    it('keeps what is in a box inside it, and each theorem below what it uses', () => {
+    it('remembers where packages were, and moves what is dragged, with what it is linked to', () => {
+        const all = many();
+        all[0]!.deps = [all[9]!.key];
+        const layout = new MapLayout();
+        const before = place(layout, all);
+        const [a, b] = [before.get(all[0]!.key)!, before.get(all[9]!.key)!];
+        const now = layout.drag(a.key, { x: a.x - 900, y: a.y }, boxes(before), arrowsOf(before));
+        layout.keep(a.key, before, now);
+        const after = place(new MapLayout(layout.base), all);
+        expect(after.get(a.key)!.x).toBe(a.x - 900);
+        expect(spots(after)).toEqual(spots(place(layout, all)));
+        expect(after.get(b.key)!.x).toBeLessThan(b.x - 200);
+    });
+
+    it('has a package that comes back give way to one that took its place', () => {
+        const layout = new MapLayout([
+            [pkgKey('a'), { x: 0, y: 0 }],
+            [pkgKey('b'), { x: 20, y: 10 }],
+        ]);
+        const before = place(layout, [box('a', 0, [1])]);
+        const after = place(layout, [box('a', 0, [1]), box('b', null, [1])]);
+        const [a, b] = [after.get(pkgKey('a'))!, after.get(pkgKey('b'))!];
+        expect([a.x, a.y]).toEqual([before.get(a.key)!.x, before.get(a.key)!.y]);
+        const [p, q] = [sides(a), sides(b)];
+        expect(p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3]).toBe(false);
+    });
+
+    it('keeps what is in a package or a module inside its outline', () => {
         const open = new Set(allOf('k3'));
         const all = shown(many(), open);
         const at = new MapLayout().place(all, open);
         const inside = [...at.values()].filter((p) => p.up);
         expect(inside).toHaveLength(3 + 40);
         for (const p of inside) {
-            const up = at.get(p.up!)!;
-            expect(p.x).toBeGreaterThanOrEqual(up.x);
-            expect(p.y).toBeGreaterThanOrEqual(up.y);
-            expect(p.x + p.w).toBeLessThanOrEqual(up.x + up.w);
-            expect(p.y + p.h).toBeLessThanOrEqual(up.y + up.h);
+            const [p0, up] = [sides(p), sides(at.get(p.up!)!)];
+            expect(p0[0]).toBeGreaterThanOrEqual(up[0]);
+            expect(p0[1]).toBeGreaterThanOrEqual(up[1]);
+            expect(p0[2]).toBeLessThanOrEqual(up[2]);
+            expect(p0[3]).toBeLessThanOrEqual(up[3]);
         }
-        const arrows = arrowsOf(at);
-        expect(arrows.length).toBeGreaterThan(20);
-        for (const l of arrows) expect(at.get(l.from)!.y).toBeGreaterThan(at.get(l.to)!.y);
+        expect(arrowsOf(at).length).toBeGreaterThan(20);
     });
 
     it('lays out a chain of 5,000 theorems, without a box 5,000 lines tall', () => {
@@ -118,7 +155,8 @@ describe('the map', () => {
         theorems.reverse();
         const at = new MapLayout().place([long], new Set([long.key]));
         expect(at.size).toBe(5002);
-        expect(at.get(long.key)!.h).toBeLessThan(10000);
+        const [, top, , low] = sides(at.get(long.key)!);
+        expect(low - top).toBeLessThan(10000);
     });
 
     it('keeps a package no draft uses where it is when others come and go', () => {

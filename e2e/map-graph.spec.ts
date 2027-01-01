@@ -35,7 +35,8 @@ const places = (page: Page) =>
     page.locator('#map .a-package').evaluateAll((els) =>
         els.map((e) => {
             const { x, y, width, height } = e.getBoundingClientRect();
-            return { key: (e as HTMLElement).dataset.key!, x, y, r: x + width, b: y + height };
+            const { dataset, style } = e as HTMLElement;
+            return { key: dataset.key!, middle: style.transform, x, y, r: x + width, b: y + height };
         }),
     );
 
@@ -49,8 +50,7 @@ test('a box opens and closes where it is, and nothing is ever over anything', as
     await expect(box(page, 'm:my-beliefs::Beliefs')).toBeVisible();
     const open = await places(page);
     const at = (ps: typeof shut, key: string) => ps.find((p) => p.key === key)!;
-    expect(at(open, 'p:my-beliefs').x).toBeCloseTo(at(shut, 'p:my-beliefs').x, 0);
-    expect(at(open, 'p:my-beliefs').y).toBeCloseTo(at(shut, 'p:my-beliefs').y, 0);
+    expect(at(open, 'p:my-beliefs').middle).toBe(at(shut, 'p:my-beliefs').middle);
     for (const [i, a] of open.entries())
         for (const b of open.slice(i + 1))
             expect(a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b, `${a.key} over ${b.key}`).toBe(false);
@@ -117,17 +117,17 @@ test('moving and zooming the map picks and opens nothing; two clicks on a box op
 
 test('a box drawn with Shift picks the theorems in it, and Shift and a click adds one', async ({ page }) => {
     const [a, b] = await Promise.all(
-        ['Beliefs.harm_is_wrong', 'Beliefs.honesty_matters'].map((n) => theorem(page, n).boundingBox()),
+        ['Beliefs.lie_harms', 'Beliefs.honesty_matters'].map((n) => theorem(page, n).boundingBox()),
     );
     await page.keyboard.down('Shift');
-    await page.mouse.move(a!.x - 4, a!.y - 4);
+    await page.mouse.move(Math.min(a!.x, b!.x) - 4, Math.min(a!.y, b!.y) - 4);
     await page.mouse.down();
-    await page.mouse.move(b!.x + b!.width, b!.y + 30, { steps: 4 });
+    await page.mouse.move(Math.max(a!.x + a!.width, b!.x + b!.width), Math.max(a!.y, b!.y) + 30, { steps: 4 });
     await expect(page.locator('#map .map-select')).toBeVisible();
     await page.mouse.up();
     await expect(page.locator('#map .map-select')).toBeHidden();
     await expect(page.locator('#map .map-th.sel')).toHaveCount(2);
-    await theorem(page, 'Beliefs.lie_is_wrong').evaluate((e) =>
+    await theorem(page, 'Beliefs.harm_is_wrong').evaluate((e) =>
         e.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })),
     );
     await expect(page.locator('#map .map-th.sel')).toHaveCount(3);

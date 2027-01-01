@@ -64,6 +64,8 @@ function scatter(text: string): [number, number] {
 interface Body extends Spot {
     key: Key;
     room: Room;
+    /** Its edge: what an outline goes round. */
+    edge: Spot[];
     /** It stays where it is. */
     fixed?: boolean;
 }
@@ -113,55 +115,83 @@ function part(bodies: Body[], gap: number, firm: number): boolean {
 function settle(bodies: Body[], pulls: Pull[], apart: number, wide = 1.35): void {
     const n = bodies.length;
     if (!n) return;
-    if (n > 260) return pack(bodies, pulls, wide);
-    const moved = bodies.map(() => ({ x: 0, y: 0 }));
+    if (n > 120) return pack(bodies, pulls, wide);
+    // Plain numbers, in arrays: this is gone through hundreds of times, for every two of them.
+    const [xs, ys] = [Float64Array.from(bodies, (b) => b.x / wide), Float64Array.from(bodies, (b) => b.y)];
+    const [mx, my] = [new Float64Array(n), new Float64Array(n)];
     const index = new Map(bodies.map((b, i) => [b, i]));
     const ends = pulls.map(([a, b]) => [index.get(a)!, index.get(b)!] as const);
-    const much = bodies.map(() => 0);
+    const much = new Float64Array(n);
     for (const [a, b] of ends) {
         much[a]!++;
         much[b]!++;
     }
-    const rounds = n > 120 ? 140 : 320;
+    const near = apart * apart;
+    const rounds = n > 30 ? 100 : 300;
     for (let round = 0; round < rounds; round++) {
         const heat = 1 - round / rounds;
-        for (const m of moved) m.x = m.y = 0;
+        mx.fill(0);
+        my.fill(0);
         for (let i = 0; i < n; i++)
             for (let j = i + 1; j < n; j++) {
-                const [a, b] = [bodies[i]!, bodies[j]!];
-                let [dx, dy] = [(b.x - a.x) / wide, b.y - a.y];
-                if (Math.abs(dx) + Math.abs(dy) < 0.5) [dx, dy] = scatter(a.key + b.key);
-                const d2 = dx * dx + dy * dy;
-                const f = Math.min(40, (apart * apart) / d2) * 0.16;
-                moved[i]!.x -= dx * f * wide;
-                moved[i]!.y -= dy * f;
-                moved[j]!.x += dx * f * wide;
-                moved[j]!.y += dy * f;
+                let dx = xs[j]! - xs[i]!,
+                    dy = ys[j]! - ys[i]!;
+                if (Math.abs(dx) + Math.abs(dy) < 0.5) [dx, dy] = scatter(bodies[i]!.key + bodies[j]!.key);
+                const f = Math.min(40, near / (dx * dx + dy * dy)) * 0.16;
+                mx[i]! -= dx * f * wide;
+                my[i]! -= dy * f;
+                mx[j]! += dx * f * wide;
+                my[j]! += dy * f;
             }
         for (const [i, j] of ends) {
-            const [a, b] = [bodies[i]!, bodies[j]!];
-            const [dx, dy] = [b.x - a.x, b.y - a.y];
+            const dx = (xs[j]! - xs[i]!) * wide,
+                dy = ys[j]! - ys[i]!;
             const d = Math.hypot(dx, dy) || 1;
             // One that much is linked to would pull all of it into a knot.
             const f = ((d - apart * 0.8) / d) * (0.5 / Math.sqrt(Math.min(much[i]!, much[j]!)));
-            moved[i]!.x += dx * f;
-            moved[i]!.y += dy * f;
-            moved[j]!.x -= dx * f;
-            moved[j]!.y -= dy * f;
+            mx[i]! += dx * f;
+            my[i]! += dy * f;
+            mx[j]! -= dx * f;
+            my[j]! -= dy * f;
         }
         for (let i = 0; i < n; i++) {
             const b = bodies[i]!;
             if (b.fixed) continue;
-            const x = moved[i]!.x - b.x * 0.3;
-            const y = moved[i]!.y - b.y * 0.3 * wide;
+            const x = mx[i]! - b.x * 0.3;
+            const y = my[i]! - b.y * 0.3 * wide;
             const d = Math.hypot(x, y) || 1;
             const step = Math.min(d * 0.5, apart * 0.5 * heat);
             b.x += (x / d) * step;
             b.y += (y / d) * step;
         }
-        if (heat < 0.6) part(bodies, 12, 0.5);
+        if (heat < 0.6 && !(round % 3)) part(bodies, 12, 0.7);
+        for (let i = 0; i < n; i++) {
+            xs[i] = bodies[i]!.x / wide;
+            ys[i] = bodies[i]!.y;
+        }
     }
-    for (let i = 0; i < 200 && part(bodies, 10, 1); i++);
+    clear(bodies, 10);
+}
+
+const meet = (a: Body, b: Body, gap: number) =>
+    a.x + a.room.x0 < b.x + b.room.x1 + gap &&
+    b.x + b.room.x0 < a.x + a.room.x1 + gap &&
+    a.y + a.room.y0 < b.y + b.room.y1 + gap &&
+    b.y + b.room.y0 < a.y + a.room.y1 + gap;
+/** Moves what isn't fixed until nothing covers anything. */
+function clear(bodies: Body[], gap: number): void {
+    for (let i = 0; i < 200; i++) if (!part(bodies, gap, 1)) return;
+    // Something is stuck between others: it goes to the nearest free spot.
+    const placed = bodies.filter((b) => b.fixed);
+    for (const b of bodies) {
+        if (b.fixed) continue;
+        const { x, y } = b;
+        for (let i = 1; placed.some((a) => meet(a, b, 4)); i++) {
+            b.x = x + Math.cos(i * 2.4) * 12 * Math.sqrt(i);
+            b.y = y + Math.sin(i * 2.4) * 12 * Math.sqrt(i);
+        }
+        placed.push(b);
+    }
 }
 
 /** As settle(), for hundreds or thousands: round the middle in a spiral, what is linked near each other. */
@@ -193,36 +223,47 @@ function pack(bodies: Body[], pulls: Pull[], wide: number): void {
         const far = step * Math.sqrt(i++);
         if (!b.fixed) [b.x, b.y] = [Math.cos(turn) * far * Math.sqrt(wide), (Math.sin(turn) * far) / Math.sqrt(wide)];
     }
-    for (let i = 0; i < 24 && part(bodies, 6, 0.9); i++);
+    for (let i = 0; i < 12 && part(bodies, 6, 0.9); i++);
 }
 
+const corners = ({ x0, y0, x1, y1 }: Room): Spot[] => [
+    { x: x0, y: y0 },
+    { x: x1, y: y0 },
+    { x: x0, y: y1 },
+    { x: x1, y: y1 },
+];
+/** The edge of a circle, and of the name under it. */
+const edgeOf = (r: number, room: Room): Spot[] => [
+    ...Array.from({ length: 16 }, (_, i) => ({
+        x: Math.cos((i * Math.PI) / 8) * r,
+        y: Math.sin((i * Math.PI) / 8) * r,
+    })),
+    ...corners({ ...room, y0: r + 4 }),
+];
 /** How many sides an outline has. */
 const SIDES = 48;
 /** The outline round these, `pad` off or more: it bends the same way all round, and has no corners. */
-function outline(items: { x: number; y: number; room: Room }[], pad: number): Spot[] {
+function outline(items: Pick<Body, 'x' | 'y' | 'edge'>[], pad: number): Spot[] {
     const turn = (Math.PI * 2) / SIDES;
     const ways = Array.from({ length: SIDES }, (_, i) => ({ x: Math.cos(i * turn), y: Math.sin(i * turn) }));
-    // How far it all reaches each way, each thing being an oval a little larger than itself.
+    // How far it all reaches each way.
     const far = ways.map((u) => {
         let most = -Infinity;
-        for (const { x, y, room } of items) {
-            const [cx, cy] = [x + (room.x0 + room.x1) / 2, y + (room.y0 + room.y1) / 2];
-            const [w, h] = [((room.x1 - room.x0) / 2) * 1.15, ((room.y1 - room.y0) / 2) * 1.15];
-            most = Math.max(most, cx * u.x + cy * u.y + Math.hypot(w * u.x, h * u.y) + pad);
-        }
-        return most;
+        for (const { x, y, edge } of items)
+            for (const p of edge) most = Math.max(most, (x + p.x) * u.x + (y + p.y) * u.y);
+        return most + pad;
     });
     // The middle of how far it reaches that way and the ways beside it: that is what makes it round.
     const at = (of: number[], i: number) => of[(i + SIDES) % SIDES]!;
     const soft = far.map((_, i) => {
         let [sum, all] = [0, 0];
-        for (let j = -5; j <= 5; j++) {
-            sum += at(far, i + j) * (6 - Math.abs(j));
-            all += 6 - Math.abs(j);
+        for (let j = -3; j <= 3; j++) {
+            sum += at(far, i + j) * (4 - Math.abs(j));
+            all += 4 - Math.abs(j);
         }
         return sum / all;
     });
-    const more = Math.max(0, ...far.map((d, i) => d - pad * 0.5 - soft[i]!));
+    const more = Math.max(0, ...far.map((d, i) => d - pad * 0.75 - soft[i]!));
     return ways.map((u, i) => {
         const d = soft[i]! + more;
         const along = (at(soft, i + 1) - at(soft, i - 1)) / (2 * turn);
@@ -258,6 +299,7 @@ interface Inside {
     spots: Map<Key, Spot>;
     blob: Spot[];
     room: Room;
+    edge: Spot[];
 }
 
 export class MapLayout {
@@ -285,7 +327,12 @@ export class MapLayout {
         const insides = new Map<Key, { inside: Inside; modules: Map<Key, Inside> }>();
         const bodies = new Map<Key, Body>();
         for (const p of packages)
-            bodies.set(p.key, { key: p.key, ...(at?.get(p.key) ?? this.base.get(p.key)!), room: closedRoom(p) });
+            bodies.set(p.key, {
+                key: p.key,
+                ...(at?.get(p.key) ?? this.base.get(p.key)!),
+                room: closedRoom(p),
+                edge: [],
+            });
         for (const p of packages.filter((p) => p.open).sort((a, b) => first(a) - first(b))) {
             const got = this.packageInside(p);
             insides.set(p.key, got);
@@ -335,32 +382,37 @@ export class MapLayout {
         return out;
     }
 
+    /** The packages there were the last time. */
+    private shown: PackageBox[] = [];
     /** Finds a place for the packages that have none: all at once at first, and later beside those that have. */
     private findBase(packages: PackageBox[]): void {
         const missing = packages.filter((p) => !this.base.has(p.key));
-        if (!missing.length) return;
-        // Mostly new ones: it is worth finding all of them their places together.
-        const afresh = missing.length > packages.length / 2;
+        // Those that were shown stay. What comes, or comes back, gives way.
+        const stays = new Set(this.shown.map((p) => p.key));
+        this.shown = packages;
+        if (packages.every((p) => stays.has(p.key))) return;
         const apart = Math.min(210, Math.max(150, 0.55 * Math.sqrt((1100 * 640) / packages.length)));
         const bodies = packages.map((p, i): Body => {
-            const was = afresh ? undefined : this.base.get(p.key);
-            if (was) return { key: p.key, ...was, room: closedRoom(p), fixed: true };
-            const near = p.deps.map((d) => this.base.get(d)).find((s) => s && !afresh);
+            const was = this.base.get(p.key);
+            if (was) return { key: p.key, ...was, room: closedRoom(p), edge: [], fixed: true };
+            const near = p.deps.map((d) => this.base.get(d)).find((s) => !!s);
             const [dx, dy] = scatter(p.key);
             const far = apart * 0.6 * Math.sqrt(i + 0.5);
             const mid = near ?? { x: Math.cos(i * 2.4) * far * 1.4, y: Math.sin(i * 2.4) * far * 0.8 };
-            return { key: p.key, x: mid.x + dx * apart * 0.6, y: mid.y + dy * apart * 0.6, room: closedRoom(p) };
+            return {
+                key: p.key,
+                x: mid.x + dx * apart * 0.6,
+                y: mid.y + dy * apart * 0.6,
+                room: closedRoom(p),
+                edge: [],
+            };
         });
         const by = new Map(bodies.map((b) => [b.key, b]));
-        settle(
-            bodies,
-            pullsOf(
-                packages.map((p) => [p.key, p.deps]),
-                by,
-            ),
-            apart,
-        );
-        for (const b of bodies) this.base.set(b.key, { x: b.x, y: b.y });
+        const links = packages.map((p): [Key, Key[]] => [p.key, p.deps]);
+        if (missing.length) settle(bodies, pullsOf(links, by), apart);
+        for (const b of bodies) b.fixed = stays.has(b.key);
+        clear(bodies, 4);
+        for (const b of bodies) this.base.set(b.key, whole(b));
     }
 
     private packageInside(p: PackageBox): { inside: Inside; modules: Map<Key, Inside> } {
@@ -371,48 +423,49 @@ export class MapLayout {
             p.modules.map((m) => [m.key, m.count, m.open, m.imports, m.open && this.known.get(m.key)?.what]),
         ]);
         const inside = this.remember(p.key, what, () => {
-            const closed = (m: ModuleBox): Body => ({ key: m.key, x: 0, y: 0, room: moduleRoom(m) });
+            const closed = (m: ModuleBox): Body => ({
+                key: m.key,
+                x: 0,
+                y: 0,
+                room: moduleRoom(m),
+                edge: edgeOf(sizeOfModule(m), moduleRoom(m)),
+            });
             // As with packages: places for all of them closed, and then room made for what is open.
             const spots = this.find(
                 p.key,
                 p.modules.map(closed),
                 p.modules.map((m) => [m.key, m.imports]),
-                105,
+                82,
             );
             for (const m of p.modules) {
                 const own = modules.get(m.key);
                 if (!own) continue;
                 const b = spots.find((s) => s.key === m.key)!;
                 b.room = own.room;
+                b.edge = own.edge;
                 makeRoom(spots, b);
             }
-            return around(
-                spots,
-                20,
-                hasNote(p) ? { x: 0, y: 0, room: { x0: -130, x1: 130, y0: -20, y1: 20 } } : null,
-                nameOf(p),
-                8.6,
-            );
+            return around(spots, 20, hasNote(p) ? { w: 260, h: 40 } : null, nameOf(p), 8.6);
         });
         return { inside, modules };
     }
     private moduleInside(m: ModuleBox, p: PackageBox): Inside {
         const what = JSON.stringify([m.theorems.map((t) => [t.key, t.uses]), p.read.k]);
         return this.remember(m.key, what, () => {
-            const dots = m.theorems.map((t): Body => ({ key: t.key, x: 0, y: 0, room: theoremRoom(t) }));
+            const dots = m.theorems.map((t): Body => ({
+                key: t.key,
+                x: 0,
+                y: 0,
+                room: theoremRoom(t),
+                edge: edgeOf(DOT, theoremRoom(t)),
+            }));
             const spots = this.find(
                 m.key,
                 dots,
                 m.theorems.map((t) => [t.key, t.uses]),
-                78,
+                62,
             );
-            return around(
-                spots,
-                16,
-                spots.length ? null : { x: 0, y: 0, room: { x0: -95, x1: 95, y0: -14, y1: 14 } },
-                m.name,
-                7.6,
-            );
+            return around(spots, 16, spots.length ? null : { w: 190, h: 24 }, m.name, 7.6);
         });
     }
     private remember(key: Key, what: string, make: () => Inside): Inside {
@@ -452,6 +505,7 @@ export class MapLayout {
             key: p.key,
             ...this.inner.get(p.key)!,
             room: p.room,
+            edge: [],
             fixed: p.key === key,
         }));
         const at = this.inner.get(key)!;
@@ -461,18 +515,31 @@ export class MapLayout {
     }
     /** Where packages go while one of them is dragged to `to`. */
     drag(key: Key, to: Spot, shown: Place[], arrows: Arrow[]): Map<Key, Spot> {
-        const bodies = shown.map((p): Body => ({ key: p.key, x: p.x, y: p.y, room: p.room, fixed: p.key === key }));
+        const bodies = shown.map((p): Body => ({
+            key: p.key,
+            x: p.x,
+            y: p.y,
+            room: p.room,
+            edge: [],
+            fixed: p.key === key,
+        }));
         follow(bodies, arrows, key, to);
         return new Map(bodies.map((b) => [b.key, { x: b.x, y: b.y }]));
     }
-    /** What was dragged stays: each package by as much as it moved on the map. */
-    keep(was: ReadonlyMap<Key, Spot>, now: ReadonlyMap<Key, Spot>): void {
-        for (const [k, b] of this.base) {
-            const [p, q] = [was.get(k), now.get(k)];
-            if (p && q) this.base.set(k, { x: b.x + q.x - p.x, y: b.y + q.y - p.y });
-        }
+    /** What was dragged, `key`, stays: each package by as much as it moved on the map, and clear of each other. */
+    keep(key: Key, was: ReadonlyMap<Key, Spot>, now: ReadonlyMap<Key, Spot>): void {
+        const bodies = this.shown.map((p): Body => {
+            const [b, from, to] = [this.base.get(p.key)!, was.get(p.key), now.get(p.key)];
+            const by = from && to ? { x: to.x - from.x, y: to.y - from.y } : { x: 0, y: 0 };
+            return { key: p.key, x: b.x + by.x, y: b.y + by.y, room: closedRoom(p), edge: [], fixed: p.key === key };
+        });
+        clear(bodies, 6);
+        for (const b of bodies) this.base.set(b.key, whole(b));
     }
 }
+
+/** As it is remembered, so that nothing is a little off the next time. */
+const whole = ({ x, y }: Spot): Spot => ({ x: Math.round(x), y: Math.round(y) });
 
 /** One step of a drag: what is linked to it comes along, and what it runs into gives way. */
 function follow(bodies: Body[], arrows: Arrow[], key: Key, to: Spot): void {
@@ -504,33 +571,37 @@ const pullsOf = (links: [Key, Key[]][], by: Map<Key, Body>): Pull[] =>
         [...new Set(to)].flatMap((k): Pull[] => (k !== from && by.has(k) ? [[by.get(from)!, by.get(k)!]] : [])),
     );
 
-/** The middle of it all becomes the middle. */
-function around(bodies: Body[], pad: number, more: Omit<Body, 'key'> | null, title: string, size: number): Inside {
-    const items: Omit<Body, 'key'>[] = [...bodies];
-    if (more) {
-        // Under the rest.
-        const low = bodies.reduce((y, b) => Math.max(y, b.y + b.room.y1), -20);
-        items.push({ ...more, y: bodies.length ? low + 30 : 0 });
+/** The middle of it all becomes the middle. `note` is the room of what it says, under the rest. */
+function around(
+    bodies: Body[],
+    pad: number,
+    note: { w: number; h: number } | null,
+    title: string,
+    size: number,
+): Inside {
+    const items: Pick<Body, 'x' | 'y' | 'edge'>[] = [...bodies];
+    if (note) {
+        const low = bodies.reduce((y, b) => Math.max(y, b.y + b.room.y1 + 8), -Infinity);
+        const edge = corners({ x0: -note.w / 2, x1: note.w / 2, y0: 0, y1: note.h });
+        items.push({ x: 0, y: bodies.length ? low : 0, edge });
     }
     const blob = outline(items, pad);
     const mid = roomOf(blob, '', 0);
     const [cx, cy] = [(mid.x0 + mid.x1) / 2, (mid.y0 + 28 + mid.y1) / 2];
     const shifted = blob.map((p) => ({ x: p.x - cx, y: p.y - cy }));
+    const w = (title.length * size) / 2 + 16;
+    const room = roomOf(shifted, title, size);
     return {
         spots: new Map(bodies.map((b) => [b.key, { x: b.x - cx, y: b.y - cy }])),
         blob: shifted,
-        room: roomOf(shifted, title, size),
+        room,
+        edge: [...shifted, { x: -w, y: room.y0 + 4 }, { x: w, y: room.y0 + 4 }],
     };
 }
 
 /** Moves whatever `grown` now covers straight away from it, just clear of everything: the nearest first. */
 function makeRoom(bodies: Body[], grown: Body): void {
     const GAP = 14;
-    const meet = (a: Body, b: Body, gap: number) =>
-        a.x + a.room.x0 < b.x + b.room.x1 + gap &&
-        b.x + b.room.x0 < a.x + a.room.x1 + gap &&
-        a.y + a.room.y0 < b.y + b.room.y1 + gap &&
-        b.y + b.room.y0 < a.y + a.room.y1 + gap;
     const far = (b: Body) => Math.hypot(b.x - grown.x, b.y - grown.y);
     const placed = [grown];
     for (const b of bodies.filter((b) => b !== grown).sort((a, b) => far(a) - far(b) || (a.key < b.key ? -1 : 1))) {
@@ -559,18 +630,18 @@ function closedRoom(p: PackageBox): Room {
     const r = sizeOf(p);
     const isCid = !p.draft && !p.nickname;
     const w =
-        Math.min(WIDEST.package, Math.max(nameOf(p).length * (isCid ? 8 : 7.6), underName(p).length * 6.6 + 8)) / 2;
-    // ▸ is to the left of the circle.
-    return { x0: -Math.max(w, r + 28), x1: Math.max(w, r + 6), y0: -r - 6, y1: r + 42 };
+        Math.min(WIDEST.package, Math.max(nameOf(p).length * (isCid ? 8.2 : 8.6) + 8, underName(p).length * 7 + 12)) /
+        2;
+    return { x0: -Math.max(w, r + 9), x1: Math.max(w, r + 9), y0: -r - 9, y1: r + 50 };
 }
 function moduleRoom(m: ModuleBox): Room {
     const r = sizeOfModule(m);
-    const w = Math.min(WIDEST.module, m.name.length * 7) / 2 + 2;
-    return { x0: -Math.max(w, r + 26), x1: Math.max(w, r + 4), y0: -r - 4, y1: r + 24 };
+    const w = Math.min(WIDEST.module, m.name.length * 7) / 2 + 6;
+    return { x0: -Math.max(w, r + 4), x1: Math.max(w, r + 4), y0: -r - 4, y1: r + 29 };
 }
 function theoremRoom(t: TheoremBox): Room {
     const w = Math.min(WIDEST.theorem, t.name.length * 7 + 6) / 2;
-    return { x0: -w, x1: w, y0: -DOT - 3, y1: DOT + 20 };
+    return { x0: -w, x1: w, y0: -DOT - 3, y1: DOT + 25 };
 }
 
 /** The bends tried, in this order, until an arrow is clear of what it has nothing to do with. */
@@ -585,13 +656,14 @@ export function onCurve(a: Spot, b: Spot, bend: number, t: number): Spot {
 export function bendClear(arrows: Arrow[], places: ReadonlyMap<Key, Place>): void {
     if (arrows.length > 1500) return;
     const SIDE = 120;
-    const grid = new Map<string, Place[]>();
+    const grid = new Map<number, Place[]>();
+    const cell = (i: number, j: number) => i * 100003 + j;
     for (const p of places.values()) {
         if (p.open) continue;
         const room = p.room;
         for (let i = Math.floor((p.x + room.x0 - 8) / SIDE); i <= Math.floor((p.x + room.x1 + 8) / SIDE); i++)
             for (let j = Math.floor((p.y + room.y0 - 8) / SIDE); j <= Math.floor((p.y + room.y1 + 8) / SIDE); j++) {
-                const k = `${i},${j}`;
+                const k = cell(i, j);
                 (grid.get(k) ?? grid.set(k, []).get(k)!).push(p);
             }
     }
@@ -603,7 +675,7 @@ export function bendClear(arrows: Arrow[], places: ReadonlyMap<Key, Place>): voi
             let cost = i * 0.01;
             for (let s = 1; s < steps && cost < least; s++) {
                 const { x, y } = onCurve(a, b, bend, s / steps);
-                for (const p of grid.get(`${Math.floor(x / SIDE)},${Math.floor(y / SIDE)}`) ?? []) {
+                for (const p of grid.get(cell(Math.floor(x / SIDE), Math.floor(y / SIDE))) ?? []) {
                     if (p === a || p === b || p.up === a.key || p.up === b.key) continue;
                     const [dx, dy] = [x - p.x, y - p.y];
                     if (dx * dx + dy * dy < (p.r + 7) ** 2) cost += 3;
