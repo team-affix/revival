@@ -16,7 +16,7 @@ const short = (i: number) => `…${cidOf(i).slice(-8)}`;
 const PACKAGES = Array.from({ length: 40 }, (_, i) => ({
     cid: cidOf(i),
     deps: [],
-    kept: i % 5 > 0,
+    pinned: i % 5 > 0,
     files: { [`${names[i % 6]!.replace('.', '/')}.ul`]: `about_${i} : \\X. p${i} X;\n` },
 }));
 
@@ -86,7 +86,7 @@ fresh('lists every package, finds one by its CID, and names it everywhere by its
     await page.locator('#maplist .ml-filter').fill(short(6));
     await packages.locator('.ml-go').click();
     await expect(page.locator(`${side} h2`)).toHaveText(short(6));
-    await expect(page.locator(`${side} .badge`)).toHaveText('Kept');
+    await expect(page.locator(`${side} .badge`)).toHaveText('Pinned');
     await page.locator(`${side} summary`).click();
     await page.locator(`${side} [data-act="nickname"]`).click();
     await page.fill('#n-name', 'core, corrected');

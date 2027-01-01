@@ -356,12 +356,12 @@ closing it. The panel also opens prefilled from **Disagree, and say what I belie
 
 The top of the window is one search box and nothing else (also **Ctrl+K**), ready to type in when Revival opens: the
 logo, the views and **+ New theorem** are in the left column. It searches everything on this computer that Revival
-knows: every open set and its dependencies, and every package your IPFS node keeps, **with nothing open too**.
+knows: every open set and its dependencies, and every package pinned in your IPFS node, **with nothing open too**.
 Up and down go through the results, **Enter** goes to one (the first, if none is chosen), and **Escape** puts them away.
 Choosing a result goes to it: in the open set that has it, or else in its package, looked
 at on its own. While a theorem is being written, it searches only what the proof can use, and a result is put in the
 proof. Pasting the CID of a package that isn't here offers to get it through your IPFS node, to look at; the node isn't asked
-to keep it. When the node doesn't answer, the results say that its packages weren't searched. Results are grouped by how
+to pin it. When the node doesn't answer, the results say that its packages weren't searched. Results are grouped by how
 they matched:
 
 - **Names:** declarations whose name contains the words (`lying` finds `lying_is_wrong`), and modules and
@@ -419,7 +419,7 @@ something about yours.
   shared.
 - Only the narrower scopes (a module, a dependency) show one set on its own.
 
-### Keeping a refutation
+### Adding a refutation
 
 This is how one shows that someone's beliefs are wrong. Step into their set, and derive a contradiction there
 with **inferences**: an inference makes explicit what the set already holds, so it adds nothing to what it
@@ -430,14 +430,14 @@ A theorem that proves `false` is a contradiction, drawn red with ⊥. It means t
 be true together. Another set can record that without believing any of them, and without depending on the
 package they come from.
 
-On a contradiction, the panel lists the axioms it rests on, under *These can't all be true*, and offers **Keep it
-in** each other open set. Revival builds one theorem from the contradiction's proof, mechanically:
+On a contradiction, the panel lists the axioms it rests on, under *These can't all be true*, and offers **Add
+the refutation to** each other open draft. Revival builds one theorem from the contradiction's proof, mechanically:
 
 - each axiom the contradiction rests on becomes a premise, an assumption of the proof;
 - each inference it goes through is written out in full, down to those axioms.
 
 The result is a single implication, *if A1 and … and An, then false*, read as *not all of: A1; …; An*. It rests on
-no axioms: it is true by logic alone, whatever anyone believes. So keeping it adopts none of A1…An, adds no
+no axioms: it is true by logic alone, whatever anyone believes. So adding it adopts none of A1…An, adds no
 import and no dependency, and is one theorem on the map, with no lines. Having a proof by contradiction is not
 believing its antecedents: it only says that all of them together force `false`. With one premise it is *not
 A1*. This is constructive: it is not a proof of "the opposite" of each belief, which would need excluded middle.
@@ -457,7 +457,7 @@ Its description names where each premise comes from: by CID if published, by fol
 theorem, filled in, in the module last written in, so it can be moved, renamed or reworded before it is added,
 and Unilog checks it like anything else. Building it could later move into Unilog itself, as a command.
 
-What it does for the set that keeps it: if that set holds all of the premises but one, Revival can find *not*
+What it does for the set it is added to: if that set holds all of the premises but one, Revival can find *not*
 that one in a step (the refutation applied to the others), so it shows which belief of the other set is at odds
 with this one. If the set holds every premise, it proves `false` itself, which is a conflict Revival shows.
 
@@ -510,14 +510,14 @@ theorem or CID.
   named by its folder.
 - **Your tree.** An open draft is the root, and every package it depends on is on the map with it. Everything in the tree
   is believed.
-- **On this computer.** The DPM packages your IPFS node keeps that hold Unilog (`.ul`) files, and aren't in your tree:
+- **On this computer.** The DPM packages pinned in your IPFS node that hold Unilog (`.ul`) files, and aren't in your tree:
   things you have, but don't believe. They are in the list, and on the map. This part needs Kubo running. Without it, Revival shows your tree only.
 - **Selecting a package** opens its details: name and CID, its modules, how many beliefs and arguments it
   holds, what it depends on, which packages in your tree depend on it, any conflict involving it, and its
   statements as cards.
-- **Keep** has your IPFS node keep a package, and everything it depends on. **Stop keeping**, clicked twice, lets go of that
-  package alone: what it depends on stays kept, since something else may need it. A package says whether it is **Kept**
-  or **Not kept**: the node may throw away one it doesn't keep, when it makes room.
+- **Pin** pins a package in your IPFS node, with everything it depends on. **Unpin**, clicked twice, unpins that
+  package alone: what it depends on stays pinned, since something else may need it. A package says whether it is **Pinned**
+  or **Not pinned**: the node may delete one that isn't, when it collects garbage.
 - **Nicknames.** A package can be given a nickname, to tell it from others wherever it is shown. It is yours alone: it stays in
   this browser, and is never in the package, in the node or on disk.
 - **Actions,** the rest of them, not all built: **Browse** (its statements, without believing them), **Adopt** (drag it into your tree, or the
@@ -527,7 +527,7 @@ theorem or CID.
 ### Starting, opening and moving
 
 Revival opens on the map, with every draft it knows (those in your drafts folder, and those opened before) and every
-package your IPFS node keeps, each a closed box. One draft alone is opened. The drafts show as soon as they are read, and
+package pinned in your IPFS node, each a closed box. One draft alone is opened. The drafts show as soon as they are read, and
 the packages join them, moving nothing, when the node answers. Starting only reads: nothing is fetched, pinned or
 written. A draft whose folder is missing or can't be read is there too, saying why.
 
@@ -535,7 +535,7 @@ Every draft on the map can be used at once. **+ New theorem** asks which one it 
 **Close the draft** takes one off the map, until it is opened again; its files stay as they are.
 
 With nothing at all to put on the map, there is a first screen instead: one sentence on what Revival is for, **New
-draft** and **Open the samples**, and what your IPFS node keeps, or why it shows nothing.
+draft** and **Open the samples**, and the packages pinned in your IPFS node, or why none show.
 **+ Open or create**, at the end of the list of drafts, opens or makes anything at any time, and it offers:
 
 - **Open a draft folder…:** a draft on disk, chosen in the folder picker, which marks each draft folder. Further packages open beside it,
@@ -544,7 +544,7 @@ draft** and **Open the samples**, and what your IPFS node keeps, or why it shows
 - **Open the samples.**
 
 To work from a package by CID, choose it in the left column (paste the CID in the search to get one that isn't
-here) and **Start a draft from it**.
+here) and **Unpack**.
 
 Nobody types a path. Every folder Revival asks for (a folder to open, the drafts folder) is chosen in the
 **folder picker**: a dialog that starts in the home folder (or where it was last), lists the folders in each
@@ -555,8 +555,8 @@ this can be the system's own folder dialog.
 Since the package is the whole state, moving to another computer means opening it there: a copy of the folder
 (a USB stick or git work fine), or its CID, once published.
 
-Revival keeps nothing of its own on disk, not even a settings file. Everything that lasts is in the package folders, and
-in your IPFS node. The browser remembers your drafts folder, which drafts you opened, closed and used last, and the nicknames you give packages. It keeps them for the address Revival is at, port included.
+Revival stores nothing of its own on disk, not even a settings file. Everything that lasts is in the package folders, and
+in your IPFS node. The browser remembers your drafts folder, which drafts you opened, closed and used last, and the nicknames you give packages. It remembers them for the address Revival is at, port included.
 
 ### Drafts, and packages made from packages
 
@@ -569,12 +569,12 @@ which has no CID until it is packed. Every open set has one, drawn as a box on t
 - **Dependencies**, on a draft's panel, sets what it depends on. Revival checks the set it would make with
   Unilog first, and changes nothing if it doesn't check; then it writes `dpm.json` and installs it.
 - **Pack** reads the draft again, refuses it if it doesn't check, and runs `dpm pack` on it: its package goes into your
-  IPFS node, which keeps it, with its CID, and other drafts can depend on it. The draft stays open, as it was, to keep
+  IPFS node, pinned, with its CID, and other drafts can depend on it. The draft stays open, as it was, to keep
   working in, and its panel says what it was packed as until it changes.
 - **Looking at a package** (its panel, or its theorems) gets what it depends on and this computer lacks, through your
-  IPFS node, as `dpm install` would: `dpm pack` keeps a package, not what it depends on. Nothing is pinned. If something
+  IPFS node, as `dpm install` would: `dpm pack` pins a package, not what it depends on. Nothing is pinned. If something
   can't be had, Revival says which modules can't be read, and what is missing.
-- **Start a draft from it**, on any package (the left column lists the packages your node keeps, even
+- **Unpack**, on any package (the left column lists the packages pinned in your node, even
   with nothing open), makes a new folder in your drafts folder with the package's files (`dpm unpack <cid>`, in the
   empty folder, then `dpm install`). Change it and pack it: a new package, made from the old one, which stays as
   it is. This is how a package is "edited": nothing published ever changes.
@@ -608,7 +608,7 @@ on disk, or (with DPM) one fetched by CID into Revival's cache. Nothing you brow
 changes nothing in your package. A stance on one of its statements writes a line in yours. Only **Adopt**
 makes it a dependency.
 
-Later: browsing over IPFS directly, without a local node, lists of what registries keep, and finding replies
+Later: browsing over IPFS directly, without a local node, lists of what registries pin, and finding replies
 to a statement ("who disagreed with this?"), which needs the indexes in the main design.
 
 ### Publishing
@@ -626,7 +626,7 @@ online. Revival then shows the new CID.
 
 Revival uses DPM's library, and the Kubo node the `dpm` command talks to (`dpm node`), for: making a draft with
 dependencies and setting a draft's dependencies (`dpm install`), packing (`dpm pack`), starting a draft from a
-package (`dpm unpack`), listing the DPM packages the node keeps (its pins), and rebasing, which is all of these
+package (`dpm unpack`), listing the DPM packages pinned in the node, and rebasing, which is all of these
 with a Unilog check before each pack. Everything else reads the files directly, which is why most of Revival
 works without DPM or Kubo:
 
@@ -738,7 +738,7 @@ Each step can be used on its own:
 5. **DPM.** Publish, open and browse by CID, adopt and drop packages, and packages pinned on this computer.
 
 Steps 1 and 3 are built, and most of step 5: drafts, dependencies, packing, drafts made from packages, the
-packages your node keeps, and rebasing. In the browser for now: the app in this repository (see [the README](../../README.md)),
+packages pinned in your node, and rebasing. In the browser for now: the app in this repository (see [the README](../../README.md)),
 with sample packages and the real Unilog checker. It began as a prototype in the Unilog repository.
 
 ## Open questions

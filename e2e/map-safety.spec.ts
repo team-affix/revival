@@ -28,12 +28,12 @@ const read = (...at: string[]) => fs.readFileSync(path.join(...at), 'utf8');
 const ONE = 'bafybeicrykc6zhov5yohr5hdyvb2jsiip46gk3xeuilluqf6ek3pwbxwiy';
 const TWO = 'bafybeic2kkhn4gj5t7g3dguq6yiekwur46mkfiezag5nersbwxtirrxbhe';
 
-/** Loads Revival again with a node that keeps just these packages. */
-async function nodeKeeping(page: Page, packages: Package[]) {
+/** Loads Revival again with a node that has just these packages. */
+async function nodeWith(page: Page, packages: Package[]) {
     const node: NodeStatus = {
         api: 'http://127.0.0.1:5001',
         version: '1.2.3',
-        packages: packages.map((p) => ({ ...p, kept: true })),
+        packages: packages.map((p) => ({ ...p, pinned: true })),
     };
     await page.route('**/@revival/ping', (r) => r.fulfill({ json: { api: node.api, version: node.version } }));
     await page.route('**/@revival/node', (r) => r.fulfill({ json: node }));
@@ -135,7 +135,7 @@ fresh("a stray file that can't be read is named, and stops no theorem in another
 
 fresh('a package with an oversized proposition empties neither the search nor the map', async ({ page }) => {
     const deep = 20_000;
-    await nodeKeeping(page, [
+    await nodeWith(page, [
         { cid: ONE, deps: [], files: { 'Huge.ul': `huge : ${'f ('.repeat(deep)}a${')'.repeat(deep)};\n` } },
         { cid: TWO, deps: [], files: { 'Notes.ul': 'small_one : a;\n' } },
     ]);
@@ -174,7 +174,7 @@ for (const seen of [true, false])
             await expect(page.locator('#pside')).not.toContainText('Packed as');
             expect(await holding(page, broken), 'packages made').toEqual([]);
         } finally {
-            // Were it packed, the node all the tests share would keep it, and other tests count what is there.
+            // Were it packed, the node all the tests share would have it, and other tests count what is there.
             const { api } = await theNode(page);
             for (const cid of await holding(page, broken))
                 // Not page.request: Kubo refuses what says it is a browser.
@@ -182,7 +182,7 @@ for (const seen of [true, false])
             expect(await holding(page, broken), 'broken packages left in the node').toEqual([]);
         }
     });
-/** The packages the node keeps that have this text in them. */
+/** The packages pinned in the node that have this text in them. */
 const holding = async (page: Page, text: string) =>
     (await theNode(page)).packages
         .filter((p) => Object.values(p.files).some((f) => f.includes(text)))
@@ -193,7 +193,7 @@ fresh("doesn't call a draft packed once it has changed since", async ({ page }) 
     const dir = logicInHome();
     await openFolder(page, dir);
     await setPanel(page);
-    // As it is, it packs to the package the node keeps already.
+    // As it is, it packs to the package the node has already.
     await page.locator('#pside [data-act="pack"]').click();
     // Its package is shown, and the draft says which that is.
     await expect(page.locator('#pack-status')).toHaveText('Packed from logic.');
@@ -228,7 +228,7 @@ fresh('gets what a module needs when it is looked at, and never counts what it h
         await held;
         await r.fulfill({ json: { packages: [uses, base], missing: [] } });
     });
-    await nodeKeeping(page, [uses]);
+    await nodeWith(page, [uses]);
     const listed = moduleRow(page, 'Uses');
     await expect(listed).toBeVisible();
     await expect(listed).not.toHaveText(noCount);
@@ -249,7 +249,7 @@ fresh("says what a module needs when that can't be had, and tries again", async 
     await page.route('**/@revival/get', (r) =>
         r.fulfill({ json: there ? { packages: [uses, base], missing: [] } : { packages: [uses], missing: [ONE] } }),
     );
-    await nodeKeeping(page, [uses]);
+    await nodeWith(page, [uses]);
     await moduleRow(page, 'Uses').click();
     const side = page.locator('#mside');
     await expect(side).toContainText("Can't be read yet");
@@ -264,7 +264,7 @@ fresh('shows the theorems of the module asked for, not of its whole package', as
     const files = Object.fromEntries(
         ['Logic/Prelude.ul', 'Logic/Quantifiers.ul'].map((f) => [f, read('samples/sources/logic', f)]),
     );
-    await nodeKeeping(page, [{ cid: TWO, deps: [], files }]);
+    await nodeWith(page, [{ cid: TWO, deps: [], files }]);
     await moduleRow(page, 'Logic.Prelude').click();
     await page.locator('#mside').getByRole('button', { name: 'Open it' }).click();
     // Prelude's 11.

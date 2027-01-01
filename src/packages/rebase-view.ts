@@ -21,8 +21,8 @@ export interface RebaseForm {
     groups: PackageGroup[];
 }
 
-const only = (groups: PackageGroup[], keep: (cid: string) => boolean): PackageGroup[] =>
-    groups.map((g) => ({ ...g, packages: g.packages.filter((p) => keep(p.cid)) }));
+const only = (groups: PackageGroup[], wanted: (cid: string) => boolean): PackageGroup[] =>
+    groups.map((g) => ({ ...g, packages: g.packages.filter((p) => wanted(p.cid)) }));
 
 const fromList = (o: RebaseForm): PackageList => ({
     id: 'r-from',
@@ -55,7 +55,7 @@ const WHY =
     'Makes a new package from this one, using another package in place of one it depends on. This one stays as it is.';
 const MORE =
     'Every package in between is made again too, from the bottom up, and Unilog checks each. The first that ' +
-    "doesn't check stops the rebase: those made before it are kept.";
+    "doesn't check stops the rebase: those made before it stay pinned.";
 
 export function rebaseForm(o: RebaseForm, title: TitleOf): string {
     const head =
@@ -133,7 +133,7 @@ const madeOf = (run: RebaseRun) => run.steps.filter((s) => s.state === 'made').l
 /** What is left behind when a rebase stops partway. */
 const leftBehind = (made: number) =>
     made
-        ? `${packages(made)} ${made === 1 ? 'was' : 'were'} made before that, and ${made === 1 ? 'is' : 'are'} kept.`
+        ? `${packages(made)} ${made === 1 ? 'was' : 'were'} made before that, and ${made === 1 ? 'is' : 'are'} pinned.`
         : 'Nothing was made.';
 
 /**

@@ -12,8 +12,8 @@
 //   POST /@revival/ping     {}                             the IPFS node: only whether it answers
 //   POST /@revival/node     {}                             the IPFS node: whether it answers, its DPM packages
 //   POST /@revival/get      { cid }                        a package and all it depends on, fetched if need be
-//   POST /@revival/keep     { cid }                        has the node keep a package and all it depends on: their CIDs
-//   POST /@revival/unkeep   { cid }                        has the node stop keeping that package, and only it
+//   POST /@revival/pin      { cid }                        pins a package and all it depends on in the node: their CIDs
+//   POST /@revival/unpin    { cid }                        unpins that package, and only it
 //   POST /@revival/create   { area, name, deps }  a new draft folder in the drafts folder
 //   POST /@revival/deps     { folder, deps }               sets what an open folder depends on, and installs it
 //   POST /@revival/pack     { folder }                     packs an open folder into the node: its new package
@@ -24,7 +24,7 @@
 // When the page gives up on a request (it goes away, or cancels it), what the node was asked for it is given up too.
 //
 // Every change is made on disk (or in the node), and the page reads the folder again to show it: what Revival
-// shows is always what is on disk. It keeps nothing of its own: what is open lives in the page, until it is closed.
+// shows is always what is on disk. It stores nothing of its own: what is open lives in the page, until it is closed.
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
@@ -36,13 +36,13 @@ import {
     createDraft,
     getTree,
     installedIn,
-    keep,
     packDraft,
+    pin,
     ping,
     rebase,
     setDeps,
     status,
-    stopKeeping,
+    unpin,
     unpackDraft,
 } from './node';
 import { watchTree } from './watch';
@@ -211,9 +211,9 @@ export function host(samples: Samples): Plugin {
             if (url === '/@revival/ping') return send(200, await ping());
             if (url === '/@revival/node') return send(200, await status(signal));
             if (url === '/@revival/get') return send(200, await getTree(text(q.cid, 'a CID'), bundled(), signal));
-            if (url === '/@revival/keep') return send(200, await keep(text(q.cid, 'a CID'), copies(), signal));
-            if (url === '/@revival/unkeep') {
-                await stopKeeping(text(q.cid, 'a CID'), signal);
+            if (url === '/@revival/pin') return send(200, await pin(text(q.cid, 'a CID'), copies(), signal));
+            if (url === '/@revival/unpin') {
+                await unpin(text(q.cid, 'a CID'), signal);
                 return send(200, {});
             }
             const deps = (): string[] => {

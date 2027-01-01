@@ -22,8 +22,8 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
     const getting = new Set<string>(); // packages being looked at, whose missing dependencies are being fetched
     const notFound = new Map<string, string>(); // those whose dependencies couldn't all be had, and why
     const cancelled = new Set<string>(); // of those, the ones whose fetching the user stopped
-    const keeping = new Set<string>(); // packages the node is being asked to keep
-    const stops = new Map<string, AbortController>(); // what is being fetched or kept, by package: to cancel it
+    const pinning = new Set<string>(); // packages being pinned
+    const stops = new Map<string, AbortController>(); // what is being fetched or pinned, by package: to cancel it
 
     /** Does `act` for a package, in a way that `cancel` can stop. */
     async function stoppable<T>(n: string, busy: Set<string>, act: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -37,7 +37,7 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
             if (stops.get(n) === stop) stops.delete(n);
         }
     }
-    /** Stops fetching or keeping a package. */
+    /** Stops fetching or pinning a package. */
     const cancel = (n: string) => stops.get(n)?.abort();
 
     /** The node changed, so it may have what wasn't found: looking at it asks again. What the user stopped stays so. */
@@ -67,7 +67,7 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
     }
 
     /**
-     * Gets a package by its CID, with what it depends on, to look at. It isn't kept. Throws if it can't be had; what
+     * Gets a package by its CID, with what it depends on, to look at. It isn't pinned. Throws if it can't be had; what
      * it depends on may still be missing (`lacking`).
      */
     async function openCid(cid: string): Promise<void> {
@@ -82,23 +82,23 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         if (got.missing.length) notFound.set(n, 'nobody your IPFS node can reach has it');
     }
 
-    // ---------- What the node keeps ----------
+    // ---------- What is pinned ----------
 
-    /** Whether the IPFS node keeps a package. Undefined when it didn't say. */
-    function keptOf(cid: string): boolean | undefined {
+    /** Whether a package is pinned in the IPFS node. Undefined when it didn't say. */
+    function pinnedOf(cid: string): boolean | undefined {
         const { node } = session;
         if (!node || node.error || node.unlisted) return undefined;
-        return node.packages.find((p) => p.cid === cid)?.kept ?? false;
+        return node.packages.find((p) => p.cid === cid)?.pinned ?? false;
     }
-    /** Has the node keep a package, with everything it depends on. Nothing is kept if any of that can't be had. */
-    async function keep(cid: string): Promise<void> {
-        if (keeping.has(cid)) return;
-        await stoppable(cid, keeping, (signal) => host.keep(cid, signal));
+    /** Pins a package, with everything it depends on. Nothing is pinned if any of that can't be had. */
+    async function pin(cid: string): Promise<void> {
+        if (pinning.has(cid)) return;
+        await stoppable(cid, pinning, (signal) => host.pin(cid, signal));
         await nav.askNode();
     }
-    /** Has the node stop keeping a package: this one only, not what it depends on. */
-    async function stopKeeping(cid: string): Promise<void> {
-        await host.stopKeeping(cid);
+    /** Unpins a package: this one only, not what it depends on. */
+    async function unpin(cid: string): Promise<void> {
+        await host.unpin(cid);
         await nav.askNode();
     }
     /** The packages being looked at: they stay while they are, whatever the node has. */
@@ -155,13 +155,13 @@ export function createPackagesData(host: Host, session: Session, state: UiState,
         mayFindNow,
         openCid,
         cancel,
-        keptOf,
-        keeping,
-        keep,
-        stopKeeping,
+        pinnedOf,
+        pinning,
+        pin,
+        unpin,
         onScreen,
         readState,
-        /** Why the node, which answers, didn't list what it keeps. */
+        /** Why the node, which answers, didn't list its pins. */
         get unlisted() {
             return session.node?.unlisted;
         },

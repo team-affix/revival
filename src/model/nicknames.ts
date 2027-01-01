@@ -5,14 +5,14 @@ const KEY = 'revival.nicknames';
 /** The most characters a nickname has. */
 export const LONGEST = 40;
 
-/** A nickname as it is kept: one line, no spaces around it, and not too long. Empty when nothing is left of it. */
+/** A nickname as it is saved: one line, no spaces around it, and not too long. Empty when nothing is left of it. */
 const tidy = (name: string): string => [...name.replace(/[\s\p{Cc}]+/gu, ' ').trim()].slice(0, LONGEST).join('').trim();
 
 export interface Nicknames {
     /** Every nickname, by CID. */
     all(): Map<string, string>;
     get(cid: string): string | undefined;
-    /** Gives a package a nickname, or takes it away when `name` is blank. False when the browser can't keep it. */
+    /** Gives a package a nickname, or takes it away when `name` is blank. False when the browser can't save it. */
     set(cid: string, name: string): boolean;
     /** Takes a package's nickname away. False when the browser can't. */
     clear(cid: string): boolean;
@@ -26,9 +26,9 @@ export function nicknames(storage: () => Pick<Storage, 'getItem' | 'setItem'> = 
     const all = (): Map<string, string> => {
         const out = new Map<string, string>();
         try {
-            const kept: unknown = JSON.parse(storage().getItem(KEY) ?? '{}');
-            if (typeof kept !== 'object' || kept === null || Array.isArray(kept)) return out;
-            for (const [cid, name] of Object.entries(kept))
+            const saved: unknown = JSON.parse(storage().getItem(KEY) ?? '{}');
+            if (typeof saved !== 'object' || saved === null || Array.isArray(saved)) return out;
+            for (const [cid, name] of Object.entries(saved))
                 if (typeof name === 'string' && tidy(name)) out.set(cid, tidy(name));
         } catch {
             // Blocked, or not JSON.

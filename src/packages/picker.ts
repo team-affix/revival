@@ -113,8 +113,8 @@ function row(o: PackageList, g: PackageGroup, p: GroupedPackage): string {
     const find = [p.cid, p.nickname ?? '', ...p.modules].join('\n').toLowerCase();
     const name = p.nickname ? `<b class="pkg-nick">${esc(p.nickname)}</b>` : '';
     const main = `${name}${alone ? `<span class="pkg-title" title="${esc(g.modules.join(', '))}">${esc(g.title)}</span>` : ''}${cidHtml(p.cid)}`;
-    const kept = badges(p);
-    const what = `<span class="pkg-main">${main}${kept}</span><span class="pkg-more">${facts(p).join(' · ')}</span><small class="pkg-hit" hidden></small>`;
+    const marks = badges(p);
+    const what = `<span class="pkg-main">${main}${marks}</span><span class="pkg-more">${facts(p).join(' · ')}</span><small class="pkg-hit" hidden></small>`;
     const on = o.chosen?.includes(p.cid) ?? false;
     return `<li class="pkg-row" data-find="${esc(find)}" data-theorems="${esc(names.join('\n'))}">${pick(o, p.cid, on, what)}</li>`;
 }
@@ -127,7 +127,7 @@ const absentRow = (o: PackageList, cid: string) =>
     `<li class="pkg-row" data-find="${esc(cid)}" data-theorems="">${pick(o, cid, true, `<span class="pkg-main">${cidHtml(cid)}</span><span class="pkg-more">Not here yet</span>`)}</li>`;
 
 const badges = (p: GroupedPackage) =>
-    badgesOf(p.kept, p.usedBy.drafts)
+    badgesOf(p.pinned, p.usedBy.drafts)
         .map((b) => `<small class="pkg-badge" title="${esc(b.tip)}">${esc(b.text)}</small>`)
         .join('');
 
